@@ -187,7 +187,7 @@ async function takenCode(request: APIRequestContext, label: string, minLength: n
   return { id, code, view: await untilPhase(id, ["taken"]) }
 }
 
-test("an order is answered again only for an exact resend, at any age of its signature; anything else meeting it is order_exists", async () => {
+test("an order is answered again only for an exact resend signed within the window, the same fields signed again included; anything else meeting it is order_exists", async () => {
   const label = uniqueLabel("cx")
   const draft = await draftOf(label)
   const built = await flow.orderRequest(draft)
@@ -196,9 +196,11 @@ test("an order is answered again only for an exact resend, at any age of its sig
   expect(first.status, JSON.stringify(first.json)).toBe(200)
   expect(first.json.amount, "the oracle's quote for the paid years").toBe(await oracleQuote(label, q.years))
   expect((await call("POST", "/api/invoice", invoiceBody(built.request, "btc", q.price))).json.invoiceId).toBe(first.json.invoiceId)
-  // the same fields signed long after are the same order
-  const late = await signedAt(draft.ownerCode, built.request, built.request.timestamp + 2 * SIGNED_WINDOW_S)
-  expect((await call("POST", "/api/invoice", invoiceBody(late, "btc", q.price))).json.invoiceId).toBe(first.json.invoiceId)
+  // the same fields signed again are the same order, and a resend signed outside the window is refused
+  const again = await signedAt(draft.ownerCode, built.request, built.request.timestamp + 60)
+  expect((await call("POST", "/api/invoice", invoiceBody(again, "btc", q.price))).json.invoiceId).toBe(first.json.invoiceId)
+  const old = await signedAt(draft.ownerCode, built.request, built.request.timestamp - 2 * SIGNED_WINDOW_S)
+  expect(await call("POST", "/api/invoice", invoiceBody(old, "btc", q.price))).toEqual({ status: 400, json: { type: "bad_request" } })
   // sealed again, paid another way, or with other links, it says nothing of the order it met
   const others: [api.SignedOrder, api.Method][] = [
     [(await flow.orderRequest(draft)).request, "btc"], [built.request, "xmr"],
@@ -998,12 +1000,14 @@ test("a reveal signed over other dispute days than its order's payment's is bad_
   await untilPhase(id, ["registered"])
 })
 
-test("a selection repeat is answered however old its signature, while a selection signed too long ago is bad_request", async ({ request }) => {
+test("a selection repeat is answered within its signature's window, while a selection signed too long ago is bad_request, a repeat included", async ({ request }) => {
   const { id, view } = await takenPaid(request, uniqueLabel("th"))
   const record = store.orderByRegistration(id)!
-  const old = Math.floor(Date.now() / 1000) - 2 * SIGNED_WINDOW_S
-  const repeat = await call("POST", `/api/registration/${id}/name`, await nameBody(record, view, api.signedTermsOf(view.terms), old))
+  const repeat = await call("POST", `/api/registration/${id}/name`, await nameBody(record, view))
   expect([repeat.status, repeat.json.version]).toEqual([200, view.version])
+  const old = Math.floor(Date.now() / 1000) - 2 * SIGNED_WINDOW_S
+  const staleRepeat = await call("POST", `/api/registration/${id}/name`, await nameBody(record, view, api.signedTermsOf(view.terms), old))
+  expect([staleRepeat.status, staleRepeat.json]).toEqual([400, { type: "bad_request" }])
   const stale = await call("POST", `/api/registration/${id}/name`, await nameBody(record, view, COMMUNITY_TERMS, old))
   expect([stale.status, stale.json]).toEqual([400, { type: "bad_request" }])
 })
