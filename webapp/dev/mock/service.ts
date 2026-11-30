@@ -1171,7 +1171,7 @@ const COMMAND_TAGS: Record<string, string> = {
 }
 
 export function newSession(): Record<string, unknown> {
-  const session = base64urlPadded(randomBytes(32))
+  const session = base64urlPadded(crypto.getRandomValues(new Uint8Array(32)))
   sessions.set(session, Date.now())
   return { session }
 }
