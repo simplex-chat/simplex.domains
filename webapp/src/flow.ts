@@ -198,10 +198,7 @@ export async function addOrder({ code, order, orders }: CodeOrder, reference: st
   const wallet = walletOf(code)!
   const records = new Map([[order, (await reopen(wallet, code, order)).record]])
   for (const found of orders.filter((o) => o !== order)) {
-    const reopened = await reopen(wallet, code, found).catch((e: unknown) => {
-      if (e instanceof api.ApiError && e.code === "not_found") return null
-      throw e
-    })
+    const reopened = await reopen(wallet, code, found).catch(() => null)
     if (reopened) records.set(found, reopened.record)
   }
   orders.forEach((found, i) => {
