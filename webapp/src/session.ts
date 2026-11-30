@@ -38,8 +38,8 @@ export interface Checkout {
   unavailable?: Method
   // why the service refused the code this checkout carried
   codeError?: string
-  // the order last sent and what it was made of, sent again exactly while that is unchanged, so a lost answer is safe to ask for again
-  sent?: { of: string; request: SentOrder; owner: string }
+  // the order last sent and what it was made of, sent again exactly while that is unchanged and it is fresh, so a lost answer is safe to ask for again
+  sent?: { of: string; request: SentOrder; owner: string; builtAt?: number }
   order?: { registrationId: string; method: Method | "code"; paid: number }
 }
 

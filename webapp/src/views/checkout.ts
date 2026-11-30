@@ -30,8 +30,9 @@ const CHECKOUT_NOTE = "checkout-note"
 const SAVED_LABEL = "I have saved my name code"
 // the dApp that registers a name paid for in ETH
 const DAPP_URL = "https://app.simplex.domains"
+const SENT_FRESH_MS = 600_000
 
-const years = (c: session.Checkout) => api.termYears(c.community, c.code?.years ?? c.years)
+const years =(c: session.Checkout) => api.termYears(c.community, c.code?.years ?? c.years)
 // a card order waiting for Stripe holds a second paid order; an order with a code, or with a taken order's payment, is no second charge, so it holds none
 const blockedBy = ({ checkout, waiting, codesOnly }: CheckoutState) => checkout.code || checkout.order || codesOnly ? null : waiting
 const payLabel = (c: session.Checkout, codesOnly: boolean) => c.code || c.order?.method === "code" || codeEntry(c, codesOnly) === "field" ? "Register with your code"
@@ -469,7 +470,8 @@ async function sendOrder(): Promise<void> {
   const draft: flow.Draft = { label: c.label, links, chain: c.chain, years: years(c), termStart: c.termStart, ownerCode: c.ownerCode!, terms, method: chosen }
   const of = JSON.stringify([draft, c.code?.display ?? method, c.price])
   try {
-    const built = c.sent?.of === of ? c.sent : { of, ...await flow.orderRequest(draft) }
+    const fresh = c.sent?.of === of && c.sent.builtAt !== undefined && api.serviceNow() - c.sent.builtAt < SENT_FRESH_MS
+    const built = fresh ? c.sent! : { of, ...await flow.orderRequest(draft), builtAt: api.serviceNow() }
     session.updateCheckout(c.label, { sent: built })
     try {
       if (c.order) {
