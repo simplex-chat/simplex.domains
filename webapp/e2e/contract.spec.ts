@@ -1,12 +1,16 @@
 // The store API contract's acceptance cases (plans/names-codes/2026-10-21-store-api.md) that the mock can show, against
 // the worker's mock directly. The page's own flows build and sign the requests.
+import { utf8ToBytes } from "@noble/hashes/utils"
 import { expect, type APIRequestContext } from "@playwright/test"
 import type { Hex } from "viem"
 import { CODE_LIMIT } from "../dev/mock/limits.ts"
 import * as api from "../src/api.ts"
 import { namesSite, readSite } from "../src/config.ts"
+import { base64urlPadded, fromBase64url } from "../src/crypto/code.ts"
 import { CHANNEL_KEY, CONTACT_KEY, labelHash, namehash, setTextDigest, YEAR_S } from "../src/crypto/registration.ts"
-import { checksumAddress, fromHex, hex, personalDigest, signDigest } from "../src/crypto/wallet.ts"
+import {
+  bindingFields, bindingMessage, checksumAddress, fromHex, hex, newRequestKey, personalDigest, personalDigestOf, requestMessage, requestPublicKey, signDigest, signRequest,
+} from "../src/crypto/wallet.ts"
 import * as flow from "../src/flow.ts"
 import * as store from "../src/store.ts"
 import {
@@ -1020,4 +1024,81 @@ test("a selection repeat is answered within its signature's window, while a sele
   expect([staleRepeat.status, staleRepeat.json]).toEqual([400, { type: "bad_request" }])
   const stale = await call("POST", `/api/registration/${id}/name`, await nameBody(record, view, COMMUNITY_TERMS, old))
   expect([stale.status, stale.json]).toEqual([400, { type: "bad_request" }])
+})
+
+type Bound = { owner: string; privateKey: Uint8Array; binding: string }
+
+function boundFor(ownerCode: string, scope: string[] = [], ahead = 3600, signedBy = ownerCode): Bound {
+  const owner = flow.walletOf(ownerCode)!
+  const privateKey = newRequestKey()
+  const fields = bindingFields(owner.address, requestPublicKey(privateKey), scope, api.serviceSeconds() + ahead)
+  const signature = signDigest(flow.walletOf(signedBy)!.privateKey, personalDigestOf(bindingMessage(fields)))
+  return { owner: checksumAddress(owner.address), privateKey, binding: base64urlPadded(new Uint8Array([...fields, ...signature])) }
+}
+
+async function sessionNow(): Promise<string> {
+  const { status, json } = await call("POST", "/api/session")
+  expect(status).toBe(200)
+  return json.session as string
+}
+
+async function namesCall(session: string | null, bound: Bound, command: Json, change: { owner?: string; key?: Uint8Array; signedBody?: string } = {}): Promise<[number, unknown]> {
+  const body = JSON.stringify({ owner: change.owner ?? bound.owner, binding: bound.binding, command })
+  const headers: Record<string, string> = { "content-type": "application/json" }
+  if (session !== null) {
+    const signed = requestMessage(fromBase64url(session), "/api/names", utf8ToBytes(change.signedBody ?? body))
+    Object.assign(headers, { "simplex-session": session, "simplex-signature": base64urlPadded(signRequest(change.key ?? bound.privateKey, signed)) })
+  }
+  const res = await ownFetch(`${MOCK}/api/names`, asClient({ method: "POST", headers, body }))
+  return [res.status, (await res.json() as Json).type]
+}
+
+const UNKNOWN_INVOICE = { type: "readInvoice", invoiceId: "nothing-here" }
+
+test("a request of the new form needs a session the service gave: none or an unknown one is session_expired", async () => {
+  const bound = boundFor(flow.newOwnerCode())
+  expect(await namesCall(null, bound, UNKNOWN_INVOICE)).toEqual([401, "session_expired"])
+  expect(await namesCall(base64urlPadded(crypto.getRandomValues(new Uint8Array(32))), bound, UNKNOWN_INVOICE)).toEqual([401, "session_expired"])
+  expect(await namesCall(await sessionNow(), bound, UNKNOWN_INVOICE)).toEqual([404, "not_found"])
+})
+
+test("a binding expired, over a day ahead, signed by another key or naming another owner, and a signature by another key or over another body, are bad_request", async () => {
+  const session = await sessionNow()
+  const [ownerCode, other] = [flow.newOwnerCode(), flow.newOwnerCode()]
+  const bound = boundFor(ownerCode)
+  const refused = [
+    await namesCall(session, boundFor(ownerCode, [], -60), UNKNOWN_INVOICE),
+    await namesCall(session, boundFor(ownerCode, [], 86400 + 600), UNKNOWN_INVOICE),
+    await namesCall(session, boundFor(ownerCode, [], 3600, other), UNKNOWN_INVOICE),
+    await namesCall(session, bound, UNKNOWN_INVOICE, { owner: boundFor(other).owner }),
+    await namesCall(session, bound, UNKNOWN_INVOICE, { key: newRequestKey() }),
+    await namesCall(session, bound, UNKNOWN_INVOICE, { signedBody: JSON.stringify({ owner: bound.owner, binding: bound.binding, command: { type: "find" } }) }),
+  ]
+  expect(refused).toEqual(Array(refused.length).fill([400, "bad_request"]))
+  expect(await namesCall(session, bound, UNKNOWN_INVOICE)).toEqual([404, "not_found"])
+})
+
+test("a binding's scope allows only the commands it lists, an empty scope every command, and a scope of unknown commands none", async () => {
+  const session = await sessionNow()
+  const ownerCode = flow.newOwnerCode()
+  const cancel = { type: "cancel", invoiceId: "nothing-here" }
+  expect(await namesCall(session, boundFor(ownerCode, ["read"]), UNKNOWN_INVOICE)).toEqual([404, "not_found"])
+  expect(await namesCall(session, boundFor(ownerCode, ["read"]), cancel)).toEqual([400, "bad_request"])
+  expect(await namesCall(session, boundFor(ownerCode, ["later"]), UNKNOWN_INVOICE)).toEqual([400, "bad_request"])
+  expect(await namesCall(session, boundFor(ownerCode), cancel)).toEqual([404, "not_found"])
+})
+
+test("an order of the new form is read and cancelled by its owner, while another owner's binding finds no such order", async () => {
+  const label = uniqueLabel("nf")
+  const draft = await draftOf(label)
+  const built = await flow.orderRequest(draft)
+  const invoice = await api.createOrder(flow.signerOf(draft.ownerCode), built.request, "btc", (await quote(label)).price, readSite().chainId)
+  const session = await sessionNow()
+  const other = boundFor(flow.newOwnerCode())
+  const read = { type: "readInvoice", invoiceId: invoice.invoiceId }
+  expect(await namesCall(session, other, read)).toEqual([404, "not_found"])
+  expect(await namesCall(session, other, { type: "readRegistration", registrationId: invoice.registration.id })).toEqual([404, "not_found"])
+  expect(await namesCall(session, other, { type: "cancel", invoiceId: invoice.invoiceId })).toEqual([404, "not_found"])
+  expect((await api.readInvoice(flow.signerOf(draft.ownerCode), invoice.invoiceId)).status).toBe("open")
+  expect((await api.cancelInvoice(flow.signerOf(draft.ownerCode), invoice.invoiceId)).status).toBe("expired")
 })

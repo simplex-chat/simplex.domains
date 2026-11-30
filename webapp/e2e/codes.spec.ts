@@ -1254,10 +1254,10 @@ test("a view whose sponsor nonce could not be read is read again after 5 then 15
   const label = uniqueLabel("unread")
   const reads: { at: number; held: boolean; unread: boolean }[] = []
   page.on("response", async (r) => {
-    const url = new URL(r.url())
-    if (!/^\/api\/registration\/[^/]+$/.test(url.pathname) || r.request().method() !== "GET") return
+    const command = commandIn(r.request())
+    if (command?.type !== "readRegistration") return
     const view = await r.json().catch(() => null) as { phase: { signature?: { toSign?: { type: string } } } } | null
-    if (view) reads.push({ at: Date.now(), held: url.searchParams.has("seenVersion"), unread: view.phase.signature?.toSign?.type === "unread" })
+    if (view) reads.push({ at: Date.now(), held: command.seenVersion !== undefined, unread: view.phase.signature?.toSign?.type === "unread" })
   })
   await payWithCode(page, label, code)
   // the order's stored reveal cleared at its register, and the service's reads of the sponsor's nonce fail for a while from then on

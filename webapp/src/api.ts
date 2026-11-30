@@ -337,9 +337,10 @@ const call = <T>(method: string, path: string, body?: unknown, signal?: AbortSig
   send<T>(method, path, body === undefined ? undefined : JSON.stringify(body), body === undefined ? {} : { "content-type": "application/json" }, signal, timeoutMs)
 
 const NAMES_PATH = "/api/names"
+const READS = new Set(["readInvoice", "readRegistration", "find"])
 let session: Promise<Uint8Array> | null = null
 
-const sessionOf = () => session ??= call<Record<string, unknown>>("POST", "/api/session").then(
+const sessionOf = () => session ??= send<Record<string, unknown>>("POST", "/api/session", undefined, {}, undefined, REQUEST_TIMEOUT_MS, false).then(
   (a) => {
     if (!isText(a.session)) throw noAnswer()
     return fromBase64url(a.session as string)
@@ -356,7 +357,7 @@ async function names<T>(signer: Signer, command: Record<string, unknown>, signal
     const text = JSON.stringify({ owner, binding, command })
     const signature = signRequest(privateKey, requestMessage(current, NAMES_PATH, utf8ToBytes(text)))
     const headers = { "content-type": "application/json", "simplex-session": base64urlPadded(current), "simplex-signature": base64urlPadded(signature) }
-    return send<T>("POST", NAMES_PATH, text, headers, signal, timeoutMs)
+    return send<T>("POST", NAMES_PATH, text, headers, signal, timeoutMs, !READS.has(String(command.type)))
   }
   const clock = clockChanges
   try {
@@ -371,14 +372,13 @@ async function names<T>(signer: Signer, command: Record<string, unknown>, signal
   }
 }
 
-async function send<T>(method: string, path: string, text: string | undefined, headers: Record<string, string>, signal?: AbortSignal, timeoutMs: number | null = REQUEST_TIMEOUT_MS): Promise<T> {
+async function send<T>(method: string, path: string, text: string | undefined, headers: Record<string, string>, signal?: AbortSignal, timeoutMs: number | null = REQUEST_TIMEOUT_MS, changes = method !== "GET"): Promise<T> {
   // one controller for the caller's signal and the time limit, without AbortSignal.any, which older browsers lack
   const stop = new AbortController()
   const onAbort = () => stop.abort()
   signal?.addEventListener("abort", onAbort)
   if (signal?.aborted) stop.abort()
   const timer = timeoutMs === null ? undefined : setTimeout(onAbort, timeoutMs)
-  const changes = method !== "GET"
   if (changes) changing++
   try {
     let res: Response
