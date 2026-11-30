@@ -361,6 +361,33 @@ describe("codeOrderOf and addOrder", () => {
     expect(store.orders().map((o) => o.registrationId)).toEqual(["reg1"])
   })
 
+  it("adds every order the code opens, and gives the one the link named, else the order the code restores", async () => {
+    const { flow, store } = await modules()
+    const mine = (await flow.orderRequest(draft())).request
+    answers["POST /api/registration/find"] = { registrations: [found("reg1", "taken", mine), found("reg0", "unpaid", mine)] }
+    answers["GET /api/registration/reg1"] = view(mine, { id: "reg1", phase: "taken" })
+    answers["GET /api/registration/reg0"] = view(mine, { id: "reg0", phase: "unpaid" })
+    const opened = await flow.codeOrderOf(OWNER_CODE) as CodeOrder
+    expect((await flow.addOrder(opened, "reg0")).registrationId).toBe("reg0")
+    expect(store.orders().map((o) => o.registrationId).sort()).toEqual(["reg0", "reg1"])
+    expect((await flow.addOrder(opened, "elsewhere")).registrationId).toBe("reg1")
+  })
+
+  it("leads an older closed invoice of the code to the order made after it", async () => {
+    const { flow, store } = await modules()
+    const mine = (await flow.orderRequest(draft())).request
+    const invoiced = (registrationId: string, phase: Phase) => ({ ...found(registrationId, phase, mine), invoiceId: `inv-${registrationId}` })
+    const invoice = (registrationId: string, status: string, phase: Phase) => ({
+      invoiceId: `inv-${registrationId}`, status, amount: 20000, currency: "usd", expiresAt: "2026-10-14T11:00:00Z", kind: "name", cryptoCurrency: "btc",
+      registration: view(mine, { id: registrationId, phase }),
+    })
+    answers["POST /api/registration/find"] = { registrations: [invoiced("reg2", "unpaid"), invoiced("reg1", "closed")] }
+    answers["GET /api/invoice/inv-reg2"] = invoice("reg2", "open", "unpaid")
+    answers["GET /api/invoice/inv-reg1"] = invoice("reg1", "expired", "closed")
+    await flow.addOrder(await flow.codeOrderOf(OWNER_CODE) as CodeOrder)
+    expect([store.orderByRegistration("reg1")?.replacedBy, store.orderByRegistration("reg2")?.replacedBy]).toEqual([store.orderUrl({ registrationId: "reg2", invoiceId: "inv-reg2" }), undefined])
+  })
+
   it("tells a code find lists no order of from one find lists only orders the code does not open", async () => {
     const { flow } = await modules()
     answers["POST /api/registration/find"] = { registrations: [] }

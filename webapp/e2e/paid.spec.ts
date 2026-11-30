@@ -5,7 +5,7 @@ import { dateOf } from "../src/format.ts"
 import { LINK_MAX_BYTES } from "../src/names.ts"
 import { CARD_FORM_TIMEOUT_MS } from "../src/stripe.ts"
 import {
-  blockTimeOf, chainExpiry, channelLink, CHECKOUT_KEY, checkoutOwnerCode, CODE_HEADING, codeField, commandIn, contactLink, control, fakeRegisteredName, fillLinks, FIT_SIZES, LINKS_HEADING, MOCK, mockRegistration, NAMES, onCommand, onStep, oracleQuote, payButton, plainRead, previewsShown, REGISTRATION_MS,
+  blockTimeOf, chainExpiry, channelLink, CHECKOUT_KEY, checkoutOwnerCode, CODE_HEADING, codeField, commandIn, contactLink, enterCodeFromOrder, control, fakeRegisteredName, fillLinks, FIT_SIZES, LINKS_HEADING, MOCK, mockRegistration, NAMES, onCommand, onStep, oracleQuote, payButton, plainRead, previewsShown, REGISTRATION_MS,
   offCentre, orderOwnerCode, qrText, registeredAnswer, registrationOf, restoreOrder, SAVED, AGREE, agreeToTerms, savedToReview, search, searchName, shot, shownCode, SLOW_FETCH_MS, startOrder, test, TERMS, toCodeStep, toFullReview, toReview, uniqueLabel, waitRegistered, withStripeKey, AVAILABLE_BRIEF, TAKEN_BRIEF,
 } from "./helpers.ts"
 
@@ -1110,7 +1110,7 @@ test("a part-paid invoice whose rate window ends in view swaps the countdown for
   await page.unrouteAll({ behavior: "ignoreErrors" })
 })
 
-test("a browser restored before another browser made a new invoice carries on with that invoice", async ({ page, browser, request }) => {
+test("a browser restored before another browser made a new invoice carries on with that invoice once its name code is entered again", async ({ page, browser, request }) => {
   const label = uniqueLabel("sib")
   const { invoiceId, ownerCode } = await startOrder(page, label, { method: "btc" })
   const other = await browser.newContext()
@@ -1124,6 +1124,7 @@ test("a browser restored before another browser made a new invoice carries on wi
   await page.close()
 
   await restored.goto(`/?order=${second}`)
+  await enterCodeFromOrder(restored, ownerCode)
   await expect(restored.getByRole("heading", { name: "Pay with Bitcoin" })).toBeVisible()
   // the adopted order carries the service's time of making it, which later searches for a newer order compare against
   const made = (await mockRegistration(request, second)).createdAt

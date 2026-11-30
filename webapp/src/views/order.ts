@@ -13,7 +13,7 @@ import { LIMITED_LEAD } from "../screens/hold.ts"
 import { termsToSign, ticked } from "../screens/terms.ts"
 import { CODES_ONLY, codesOnly } from "../mode.ts"
 import type { LinkKind } from "../names.ts"
-import { checkoutUrl, CODE_FROM_ORDER_URL, CODE_URL, editUrl } from "../screens/routes.ts"
+import { checkoutUrl, CODE_URL, codeFromOrderUrl, editUrl } from "../screens/routes.ts"
 import { hasLinks, linksAction } from "../screens/names.ts"
 import * as session from "../session.ts"
 import * as store from "../store.ts"
@@ -642,7 +642,7 @@ function cardStandIn(form: HTMLElement): void {
 }
 
 // what a browser without the order's record can do: take in the name code
-const withoutRecord = (cls: string, text = "Enter your name code") => btn(text, cls, () => go(CODE_FROM_ORDER_URL))
+const withoutRecord = (cls: string, text = "Enter your name code") => btn(text, cls, () => go(codeFromOrderUrl(state.reference)))
 // in codes-only mode a prepaid code is the only way to a name: nothing here orders or pays again
 const codeAction = () => btn("Register with code", "", () => go(CODE_URL))
 // a page opened before the service took codes only, refused a new invoice
@@ -1061,7 +1061,7 @@ export const REPLACE_LINK = "Replace or remove it to register the name."
 
 function buildNotOnDevice({ reference }: OrderState): HTMLElement {
   return outcome({ tone: "info", icon: "key", title: "The name code is not in this browser", text: "Please enter the name code you saved for this order.",
-    action: btn("Enter your name code", "", () => go(CODE_FROM_ORDER_URL)), reference })
+    action: btn("Enter your name code", "", () => go(codeFromOrderUrl(reference))), reference })
 }
 
 // a name of this browser's code needs nothing more from here; one of another browser's restores its code

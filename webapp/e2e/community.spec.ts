@@ -4,7 +4,7 @@
 import { createHash } from "node:crypto"
 import { expect, type APIRequestContext, type Locator, type Page } from "@playwright/test"
 import {
-  ACCEPT, acceptCommunityTerms, AGREE, agreeToTerms, commandIn, COMMUNITY_HEADING, control, MOCK, NAMES, onCommand, onStep, payButton, REGISTRATION_MS, registrationOf, restoreOrder, search,
+  ACCEPT, acceptCommunityTerms, AGREE, agreeToTerms, commandIn, COMMUNITY_HEADING, control, enterCodeFromOrder, MOCK, NAMES, onCommand, onStep, payButton, REGISTRATION_MS, registrationOf, restoreOrder, search,
   SAVED, startOrder, takenOrder, test, toCodeStep, toReview, uniqueLabel, waitRegistered, withStripeKey, acceptedOnChain, COMMUNITY_TERMS, COMMUNITY_TERMS_HASH, PLAIN_TERMS,
 } from "./helpers.ts"
 import { keccak256, toHex } from "viem"
@@ -310,6 +310,7 @@ test("a new invoice for the same name signs the order's own terms without asking
 
   await control(request, `expire/${second}`)
   await page.goto(`/?order=${second}`)
+  await enterCodeFromOrder(page, ownerCode)
   await expect(onStep(page).getByRole("heading", { name: "Invoice closed" })).toBeVisible()
   const again = onStep(page).getByRole("button", { name: "Get a new invoice" })
   const parts = [".notice", ".ref", ".actions-row .btn"]

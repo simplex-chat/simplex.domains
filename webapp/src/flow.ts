@@ -175,7 +175,7 @@ type Found = api.FoundOrder
 // The code's orders, newest first.
 const findOrders = async (code: string): Promise<Found[]> => (await api.findRegistrations(signerOf(code))).registrations
 
-export interface CodeOrder { code: string; name: string; order: Found }
+export interface CodeOrder { code: string; name: string; order: Found; orders: Found[] }
 
 // The order a name code restores, as chooseOrder picks it among the orders find lists whose sealed name opens with the
 // code and hashes to the order's label hash, with its name; "none" when find lists no order, "other" when it lists only
@@ -189,11 +189,30 @@ export async function codeOrderOf(text: string): Promise<CodeOrder | "none" | "o
   const opened = await Promise.all(listed.map(async (found) => ({ found, sealed: await unseal(wallet.seed, found.sealed) })))
   const open = opened.filter(({ found, sealed }) => sealed !== null && hex(labelHash(sealed.label)) === found.labelHash)
   if (open.length === 0) return "other"
-  const order = chooseOrder(open.map(({ found }) => found))
-  return { code: formatOwnerCode(parsed.entropy), name: open.find(({ found }) => found === order)!.sealed!.label, order }
+  const orders = open.map(({ found }) => found)
+  const order = chooseOrder(orders)
+  return { code: formatOwnerCode(parsed.entropy), name: open.find(({ found }) => found === order)!.sealed!.label, order, orders }
 }
 
-export const addOrder = async ({ code, order }: CodeOrder) => (await reopen(walletOf(code)!, code, order)).record
+export async function addOrder({ code, order, orders }: CodeOrder, reference: string | null = null): Promise<store.OrderRecord> {
+  const wallet = walletOf(code)!
+  const records = new Map([[order, (await reopen(wallet, code, order)).record]])
+  for (const found of orders.filter((o) => o !== order)) {
+    const reopened = await reopen(wallet, code, found).catch((e: unknown) => {
+      if (e instanceof api.ApiError && e.code === "not_found") return null
+      throw e
+    })
+    if (reopened) records.set(found, reopened.record)
+  }
+  orders.forEach((found, i) => {
+    const record = records.get(found)
+    if (i > 0 && record?.invoiceId && !record.replacedBy && (found.phase === "unpaid" || found.phase === "closed")) {
+      store.updateOrder(record.registrationId, { replacedBy: store.orderUrl(orders[i - 1]) })
+    }
+  })
+  const added = [...records.values()].find((r) => reference !== null && (r.invoiceId === reference || r.registrationId === reference)) ?? records.get(order)!
+  return store.orderByRegistration(added.registrationId) ?? added
+}
 
 // one paid into a registration is the order; otherwise the newest
 const chooseOrder = (found: Found[]) => found.find((r) => r.phase !== "unpaid" && r.phase !== "closed") ?? found[0]

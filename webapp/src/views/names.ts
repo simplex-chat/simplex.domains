@@ -406,14 +406,16 @@ let check: { verdict: CodeVerdict | null; restore: RestoreState } = { verdict: n
 let checkRoute = -1
 // opened from an order's page, to which a name code added here goes back
 let checkFromOrder = false
+let checkReference: string | null = null
 const CHECK_CODE = "check-code"
 const ADDING = "add"
 
-export function checkCodePage(fromOrder: boolean): void {
+export function checkCodePage(fromOrder: boolean, reference: string | null = null): void {
   // a page drawn again, as the header's code taken off draws it, keeps what its field judged
   const fresh = !isRedraw()
   if (fresh) check = { verdict: null, restore: initialRestore(tabHold()) }
   checkFromOrder = fromOrder
+  checkReference = reference
   checkRoute = currentRoute()
   showCheck()
   if (!fresh) return
@@ -451,7 +453,7 @@ async function addNameCode(verdict: Extract<CodeVerdict, { kind: "owner" }>): Pr
   }
   dispatchRestore({ type: "find-started" })
   try {
-    const record = await flow.addOrder(verdict.found)
+    const record = await flow.addOrder(verdict.found, checkReference)
     if (isRoute(checkRoute)) go(checkFromOrder ? store.orderUrl(record) : NAMES)
   } catch (e) {
     if (!isRoute(checkRoute)) return

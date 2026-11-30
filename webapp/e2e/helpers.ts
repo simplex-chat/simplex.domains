@@ -308,6 +308,12 @@ export async function addNameCode(page: Page, code: string): Promise<void> {
   await expect(onStep(page).getByRole("heading", { name: "Your names" })).toBeVisible()
 }
 
+export async function enterCodeFromOrder(page: Page, code: string): Promise<void> {
+  await onStep(page).getByRole("button", { name: "Enter your name code" }).click()
+  await codeField(page).fill(code)
+  await onStep(page).getByRole("button", { name: "Add to Your names" }).click()
+}
+
 // A name code added in another browser, whose order, not registered yet, is then opened from its row in Your names.
 export async function restoreOrder(page: Page, ownerCode: string, label: string): Promise<void> {
   await addNameCode(page, ownerCode)
