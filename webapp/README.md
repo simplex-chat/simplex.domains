@@ -139,10 +139,12 @@ BASE_URL=http://127.0.0.1:4173 npx playwright test e2e/offline.spec.ts e2e/track
 
 ### CI
 
-`.github/workflows/webapp.yml` runs on pull requests and on pushes to master that change the webapp, its fonts or images:
+`.github/workflows/webapp.yml` runs on every pull request, in the merge queue, and on pushes to master that change the webapp, its fonts or images:
 
-- `unit`: `npm test` and `npm run build`.
-- `e2e`, one job per browser (Chromium, Firefox, WebKit): the dev image of `dev/Dockerfile` runs `dev/start.sh` with 3 slots, 2 for WebKit, and the browser tests run against it; then the production build's tests run against `vite preview`.
+- `changes`: whether the pull request or the queued change touches the webapp, its fonts, images or this workflow; a push and a manual run always test.
+- `unit`: `npm test` and `npm run build`, when `changes` says so.
+- `e2e`, one job per browser (Chromium, Firefox, WebKit), when `changes` says so: the dev image of `dev/Dockerfile` runs `dev/start.sh` with 3 slots, 2 for WebKit, and the browser tests run against it; then the production build's tests run against `vite preview`.
+- `all-ok`: last in every run; it fails when a job failed or was cancelled, and a skipped job passes. It is the one check that branch protection requires, and a protected branch merges pull requests through its merge queue, which runs the workflow on the pull request merged with the branch. It needs every job of the workflow, and fails when one is missing from its needs.
 
 The image's layers are cached between runs, so the contracts compile only when the Dockerfile's commits change. A failed `e2e` job prints the backend's log and uploads `test-results/`.
 
