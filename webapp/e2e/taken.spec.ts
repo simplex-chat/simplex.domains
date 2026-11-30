@@ -43,8 +43,8 @@ test("a name taken first keeps its payment as its balance, with which a name sel
   const elsewhere = await page.context().browser()!.newContext()
   const stranger = await elsewhere.newPage()
   await stranger.goto(`/?order=${invoiceId}`)
-  await expect(stranger.getByText("Add it in Check your code to use the balance.")).toBeVisible()
-  await expect(onStep(stranger).getByRole("button", { name: "Choose another name" })).toBeDisabled()
+  await expect(onStep(stranger).getByRole("heading", { name: "The name code is not in this browser" })).toBeVisible()
+  await expect(onStep(stranger).getByRole("button", { name: "Choose another name" })).toHaveCount(0)
   await expect(onStep(stranger).getByText("Get a refund")).toHaveCount(0)
   await elsewhere.close()
 

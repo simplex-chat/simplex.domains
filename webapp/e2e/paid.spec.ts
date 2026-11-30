@@ -1262,9 +1262,9 @@ test("a forgotten order whose code's lookup is rate limited waits as asked, then
   await control(request, "search", { findLimitSeconds: 0 })
 })
 
-test("an unknown order link says so", async ({ page }) => {
+test("an order link this browser holds no order for asks for its name code", async ({ page }) => {
   await page.goto("/?order=nothing-here")
-  await expect(page.getByRole("heading", { name: "This link does not work" })).toBeVisible()
+  await expect(onStep(page).getByRole("heading", { name: "The name code is not in this browser" })).toBeVisible()
   await shot(page, "N11-unknown")
 })
 
@@ -1338,7 +1338,7 @@ test("a card form that does not load, in a browser without the order, leads to t
   await page.route("https://js.stripe.com/**", (route) => route.abort())
   await page.evaluate(() => localStorage.clear())
   await page.reload()
-  await expect(page.getByRole("heading", { name: "Card payment not confirmed" })).toBeVisible()
+  await expect(onStep(page).getByRole("heading", { name: "The name code is not in this browser" })).toBeVisible()
   await expect(page.getByRole("button", { name: "Get a new invoice" })).toHaveCount(0)
   await page.getByRole("button", { name: "Enter your name code" }).click()
   await expect(codeField(page)).toBeVisible()

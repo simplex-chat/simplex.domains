@@ -1867,19 +1867,22 @@ screen(2246, "order-price-changed", async (r) => {
   await press(r.page, "Get a new invoice")
   await heading(r.page, "The price changed")
 })
-screen(2248, "order-unreadable", async ({ page, id }) => {
-  await page.route(NAMES, onCommand("readInvoice", (route) => answer(route, 500, "internal"), `inv-${id}`))
-  await page.goto(`/?order=inv-${id}`)
-  await heading(page, "The order could not be loaded now")
+screen(2248, "order-unreadable", async (r) => {
+  await kept(r, `reg-${r.id}`, `inv-${r.id}`, r.id)
+  await r.page.route(NAMES, onCommand("readInvoice", (route) => answer(route, 500, "internal"), `inv-${r.id}`))
+  await r.page.goto(`/?order=inv-${r.id}`)
+  await heading(r.page, "The order could not be loaded now")
 })
-screen(2250, "order-loading", async ({ page, id }) => {
-  await page.route(NAMES, onCommand("readInvoice", held, `inv-${id}`))
-  await page.goto(`/?order=inv-${id}`)
-  await shown(page, "Opening the order")
+screen(2250, "order-loading", async (r) => {
+  await kept(r, `reg-${r.id}`, `inv-${r.id}`, r.id)
+  await r.page.route(NAMES, onCommand("readInvoice", held, `inv-${r.id}`))
+  await r.page.goto(`/?order=inv-${r.id}`)
+  await shown(r.page, "Opening the order")
 })
-screen(2252, "order-unknown-link", async ({ page }) => {
-  await page.goto("/?order=nothing-here")
-  await heading(page, "This link does not work")
+screen(2252, "order-unknown-link", async (r) => {
+  await kept(r, `reg-${r.id}`, "nothing-here", r.id)
+  await r.page.goto("/?order=nothing-here")
+  await heading(r.page, "This link does not work")
 })
 const REVERSED = { phase: { type: "closed", closedBy: "reversed" } }
 screen(2254, "order-closed-reversed", async (r) => {
