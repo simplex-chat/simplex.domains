@@ -151,9 +151,9 @@ async function readOrder(id: string, route: number): Promise<void> {
   try {
     await namesSite()
     if (o.invoiceId) {
-      invoice = await api.readInvoice(o.invoiceId)
+      invoice = await api.readInvoice(flow.signerOf(o.ownerCode), o.invoiceId)
       view = invoice.registration
-    } else view = await api.readRegistration(o.registrationId)
+    } else view = await api.readRegistration(flow.signerOf(o.ownerCode), o.registrationId)
   } catch (e) {
     // the service forgets an unpaid order some time after it closes
     if (e instanceof api.ApiError && e.code === "not_found" && await replaceWithNewer(o, route)) return
@@ -517,7 +517,8 @@ async function readEdit(route: number): Promise<void> {
   let answer: api.SearchAnswer
   let record = stored
   try {
-    view = stored.invoiceId ? (await api.readInvoice(stored.invoiceId)).registration : await api.readRegistration(stored.registrationId)
+    const signer = flow.signerOf(stored.ownerCode)
+    view = stored.invoiceId ? (await api.readInvoice(signer, stored.invoiceId)).registration : await api.readRegistration(signer, stored.registrationId)
     record = await flow.syncRecord(stored, view) ?? stored
     answer = await api.searchName(record.request.labelHash, record.label.length, (await namesSite()).chainId)
   } catch (e) {
