@@ -373,6 +373,16 @@ describe("codeOrderOf and addOrder", () => {
     expect((await flow.addOrder(opened, "elsewhere")).registrationId).toBe("reg1")
   })
 
+  it("adds the orders it can read when another order of the code cannot be read now", async () => {
+    const { flow, store } = await modules()
+    const mine = (await flow.orderRequest(draft())).request
+    answers["POST /api/registration/find"] = { registrations: [found("reg1", "taken", mine), found("reg0", "unpaid", mine)] }
+    answers["GET /api/registration/reg1"] = view(mine, { id: "reg1", phase: "taken" })
+    answers["GET /api/registration/reg0"] = {}
+    expect((await flow.addOrder(await flow.codeOrderOf(OWNER_CODE) as CodeOrder)).registrationId).toBe("reg1")
+    expect(store.orders().map((o) => o.registrationId)).toEqual(["reg1"])
+  })
+
   it("leads an older closed invoice of the code to the order made after it", async () => {
     const { flow, store } = await modules()
     const mine = (await flow.orderRequest(draft())).request
