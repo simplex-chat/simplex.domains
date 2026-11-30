@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest"
 import type { Acceptance, Community, InvoiceView, RegistrationView } from "../src/api.ts"
-import { NO_LEAD } from "../src/screens/hold.ts"
+import { LIMITED_LEAD, NO_LEAD } from "../src/screens/hold.ts"
 import {
   CARD_SLOW_MS, closedBalance, type ClosedCase, closedCase, costOf, destinationOf, lightningPayableUntil, failedAlert, failedLead, finished, initialState, type Note, type OrderEvent, type OrderKind,
   type OrderState, reduce, refusalsOf, RETRY_MS, retryRefusal, REVEAL_ATTEMPTS, revealDue, revealKey, screenOf, seenWords, STALL_MARGIN_MS, stalledAt, TX_STALL_MS, unreadDelay, wakeAt,
@@ -13,8 +13,8 @@ import { type ShortView as Short, viewOf } from "./registration-view.ts"
 const NOW = Date.parse("2026-10-17T12:00:00Z")
 const OWNER = "0x5aAeb6053F3E94C9b9A09f33669435E7Ef1BeAed"
 const COMMITMENT = "0x9c1185a5c5e9fc54612808977ee8f548b2258d31b6c0a94e1ab9e1e8c4d6a0f1"
-const USED: Note = { tone: "warn", icon: "key", title: "Your code was used for another name", text: "A code registers one name only." }
-const WARN: Note = { tone: "warn", icon: "alert", title: null, text: "The invoice could not be cancelled now. Try again in a moment." }
+const USED: Note = { tone: "warn", icon: "key", title: "Your code was used for another name", text: "" }
+const WARN: Note = { tone: "warn", icon: "alert", title: null, text: "The invoice was not cancelled. Please try again in a moment." }
 
 const registration = (change: Short = {}): RegistrationView => viewOf({
   id: "reg-1", version: 1, labelHash: "0x4f1b", label: null, owner: OWNER, commitment: COMMITMENT, sealed: "sealed-box", years: 2, duration: 2 * 365 * 86400,
@@ -275,12 +275,11 @@ describe("reduce", () => {
       const refused = reduce(STATES.failed, { type: "record-changed", record: kept, cardSubmittedAt: null })
       expect(reduce(refused, { type: "tick", now: NOW + 1000 })).toMatchObject({ codeRefused: true, note: USED })
     })
-    it("retryRefusal: each code error of a retry has its note, saying why for each kept for good; all but one held elsewhere are kept", () => {
+    it("retryRefusal: each code error of a retry that a page kept has its note, saying why", () => {
       expect(retryRefusal("code_used")).toEqual({ note: USED, kept: "code_used" })
       expect(retryRefusal("code_invalid")).toEqual({ note: { ...USED, title: "This code is not valid", text: "The service no longer accepts it." }, kept: "code_invalid" })
       expect(retryRefusal("code_expired")).toEqual({ note: { ...USED, title: "This code has expired", text: "An expired code cannot register a name." }, kept: "code_expired" })
-      expect(retryRefusal("code_reserved")).toEqual({ note: { ...USED, title: "Your code is held by another registration; try again later", text: "" }, kept: null })
-      for (const other of ["network", "bad_request", "constructor", "toString"]) expect(retryRefusal(other), other).toBeNull()
+      for (const other of ["network", "bad_request", "code_reserved", "constructor", "toString"]) expect(retryRefusal(other), other).toBeNull()
     })
     it("a kept value that is no service error, as a title an older page kept, is no refusal", () => {
       const old = record({ codeRefusal: "Your code was used for another name" as CodeRefusal })
@@ -288,7 +287,7 @@ describe("reduce", () => {
     })
     it("a code refused stays refused through a hold and a read of the same failed order", () => {
       const refused = { ...STATES.failed, codeRefused: true }
-      expect(reduce(refused, { type: "hold-started", until: NOW + 2000, lead: "Nothing changed. " }).codeRefused).toBe(true)
+      expect(reduce(refused, { type: "hold-started", until: NOW + 2000, lead: LIMITED_LEAD }).codeRefused).toBe(true)
       expect(reduce(refused, answered(refused, STATES.failed)).codeRefused).toBe(true)
     })
     it("code-checked marks the failed order's code kept, which a read of the same failed order keeps and another screen forgets", () => {
@@ -320,7 +319,7 @@ describe("reduce", () => {
       expect(reduce(working, { type: "price-changed", price: 2500 })).toMatchObject({ busy: null, price: 2500 })
     })
     it("a screen change leaves the last screen's note, action and hold words behind", () => {
-      const s = { ...paying, busy: "cancel" as const, note: WARN, hold: { until: NOW + 20_000, lead: "The invoice is still open. " } }
+      const s = { ...paying, busy: "cancel" as const, note: WARN, hold: { until: NOW + 20_000, lead: LIMITED_LEAD } }
       expect(reduce(s, answered(s, STATES["status:closed"]))).toMatchObject({ busy: null, note: null, hold: { until: NOW + 20_000, lead: NO_LEAD } })
     })
   })
@@ -328,11 +327,11 @@ describe("reduce", () => {
   describe("holds", () => {
     it("hold-started holds the actions, ending the one at work", () => {
       const working = reduce(STATES.failed, { type: "retry-started" })
-      expect(reduce(working, { type: "hold-started", until: NOW + 2000, lead: "Nothing changed. " })).toEqual({ ...STATES.failed, hold: { until: NOW + 2000, lead: "Nothing changed. " } })
+      expect(reduce(working, { type: "hold-started", until: NOW + 2000, lead: LIMITED_LEAD })).toEqual({ ...STATES.failed, hold: { until: NOW + 2000, lead: LIMITED_LEAD } })
     })
     it("a shorter hold met meanwhile does not cut a longer one", () => {
       const held = reduce(STATES.failed, { type: "hold-started", until: NOW + 20_000, lead: NO_LEAD })
-      expect(reduce(held, { type: "hold-started", until: NOW + 2000, lead: "Nothing changed. " }).hold).toEqual({ until: NOW + 20_000, lead: "Nothing changed. " })
+      expect(reduce(held, { type: "hold-started", until: NOW + 2000, lead: LIMITED_LEAD }).hold).toEqual({ until: NOW + 20_000, lead: LIMITED_LEAD })
     })
     it("hold-ended lets the actions go", () => {
       expect(reduce({ ...STATES.failed, hold: { until: NOW, lead: NO_LEAD } }, { type: "hold-ended" }).hold).toBeNull()
@@ -415,17 +414,17 @@ describe("failedLead", () => {
   const failed = (invoice: InvoiceView | null, change: Partial<OrderState> = {}) =>
     read(invoice, registration({ phase: "failed" }), { record: invoice ? record() : coded, ...change })
   it("an invoice's payment is kept, for support", () => {
-    expect(failedLead(failed(crypto({ status: "paid", paidInFull: true })))).toBe("Your payment is kept. Write to support.")
+    expect(failedLead(failed(crypto({ status: "paid", paidInFull: true })))).toBe("Your payment is kept.")
   })
-  it("a refused code says it can no longer pay", () => {
-    expect(failedLead(failed(null, { codeRefused: true }))).toBe("Your code can no longer be used for it. Write to support.")
+  it("a refused code is not said to be kept", () => {
+    expect(failedLead(failed(null, { codeRefused: true, codeKept: true }))).toBe("")
   })
   it("a code is said to be kept only once the service says so", () => {
-    expect(failedLead(failed(null, { codeKept: true }))).toBe("Your code is kept. Write to support.")
-    expect(failedLead(failed(null)), "the check has not answered, or failed").toBe("Write to support.")
+    expect(failedLead(failed(null, { codeKept: true }))).toBe("Your code is kept.")
+    expect(failedLead(failed(null)), "the check has not answered, or failed").toBe("")
   })
   it("a browser without the order's code is promised nothing of it, even once the service says it is unspent", () => {
-    expect(failedLead(failed(null, { record: null, codeKept: true }))).toBe("Write to support.")
+    expect(failedLead(failed(null, { record: null, codeKept: true }))).toBe("")
   })
 })
 
@@ -672,18 +671,17 @@ describe("a Lightning invoice", () => {
   it("paid in full after its cancellation is shown as paid late, the money kept as balance", () => {
     expect(closedCase(read(lightning({ status: "expired", paidInFull: true, cryptoAmountPaid: LN_AMOUNT, cryptoAmountDue: "0" })))).toBe("paid-late")
   })
-  it("seen paid is worded as arrived with registration starting, never as waiting for a confirmation", () => {
+  it("seen paid is worded as received with registration starting, never as waiting for a confirmation", () => {
     const seen = seenWords(lightning({ paidInFull: true, cryptoAmountPaid: LN_AMOUNT, cryptoAmountDue: "0" }), "ln")
-    expect(seen).toEqual({ title: "Payment received", alert: "Starting registration",
-      text: `${LN_AMOUNT} BTC arrived by Lightning. Registration starts in a moment; this page moves on by itself.` })
+    expect(seen).toEqual({ title: "Payment received", alert: "Starting registration", text: "Payment received by Lightning. Registration starts in a moment." })
     expect(Object.values(seen).join(" "), "the Lightning words").not.toMatch(/confirm/i)
   })
   it("is worded apart from a coin on chain, which is shown waiting for its confirmations, one when none is given in the invoice", () => {
     expect(seenWords(crypto({ paidInFull: true }), "btc")).toEqual({ title: "Confirming your payment", alert: "Waiting for 1\u00a0confirmation",
-      text: "0.00025 BTC arrived. Registration starts once it confirms; this page moves on by itself." })
+      text: "Payment received. Waiting for network confirmations." })
     expect(seenWords(crypto({ requiredConfirmations: 3 }), "btc").alert).toBe("Waiting for 3\u00a0confirmations")
     expect(seenWords(crypto({ requiredConfirmations: 0 }), "btc").alert).toBe("Waiting for the payment to settle")
-    expect(seenWords(crypto({ requiredConfirmations: undefined, cryptoCurrency: "xmr", cryptoAmount: "0.45" }), "xmr")).toMatchObject({ alert: "Waiting for 1\u00a0confirmation", text: expect.stringMatching(/^0\.45 XMR arrived\./) })
+    expect(seenWords(crypto({ requiredConfirmations: undefined, cryptoCurrency: "xmr", cryptoAmount: "0.45" }), "xmr").alert).toBe("Waiting for 1\u00a0confirmation")
   })
   it("is shown as its first 8 and last 6 characters under its own label, while an address is shown whole", () => {
     const head = "lnbcrt50"

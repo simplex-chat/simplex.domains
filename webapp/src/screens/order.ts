@@ -141,19 +141,18 @@ function apply(s: OrderState, e: OrderEvent): OrderState {
   }
 }
 
-const RETRY_CODE_NOTES: Record<CodeRefusal | "code_reserved", [string, string]> = {
-  code_used: ["Your code was used for another name", "A code registers one name only."],
-  code_reserved: ["Your code is held by another registration; try again later", ""],
+const RETRY_CODE_NOTES: Record<CodeRefusal, [string, string]> = {
+  code_used: ["Your code was used for another name", ""],
   code_invalid: ["This code is not valid", "The service no longer accepts it."],
   code_expired: ["This code has expired", "An expired code cannot register a name."],
 }
 
 // The service's refusal of a retry for the order's code, with the error to keep when no later retry gets past it.
-export function retryRefusal(error: string): { note: Note; kept: CodeRefusal | null } | null {
+export function retryRefusal(error: string): { note: Note; kept: CodeRefusal } | null {
   if (!Object.hasOwn(RETRY_CODE_NOTES, error)) return null
   const known = error as keyof typeof RETRY_CODE_NOTES
   const [title, text] = RETRY_CODE_NOTES[known]
-  return { note: { tone: "warn", icon: "key", title, text }, kept: known === "code_reserved" ? null : known }
+  return { note: { tone: "warn", icon: "key", title, text }, kept: known }
 }
 
 // A refusal this browser kept shows with the failed page itself, so a reload never offers Try again first.
@@ -171,8 +170,7 @@ export function reduce(state: OrderState, event: OrderEvent): OrderState {
 
 // The code is said to be kept only once the service says so; a browser that restored the order has not got its code.
 export function failedLead({ invoice, codeRefused, codeKept, record }: OrderState): string {
-  const kept = invoice ? "Your payment is kept. " : codeRefused ? "Your code can no longer be used for it. " : record?.prepaidCode && codeKept ? "Your code is kept. " : ""
-  return `${kept}Write to support.`
+  return invoice ? "Your payment is kept." : codeRefused ? "" : record?.prepaidCode && codeKept ? "Your code is kept." : ""
 }
 
 const FAILED_TITLES: Record<FailReason, string> = {
@@ -215,9 +213,8 @@ export function lightningPayableUntil(invoice: InvoiceView, now: number): number
 const confirmations = (n: number) => (n === 1 ? "Waiting for 1\u00a0confirmation" : n > 1 ? `Waiting for ${n}\u00a0confirmations` : "Waiting for the payment to settle")
 
 export function seenWords(invoice: InvoiceView, coin: Coin): { title: string; alert: string; text: string } {
-  const arrived = `${invoice.cryptoAmount} ${TICKER[coin]} arrived`
-  if (coin === "ln") return { title: "Payment received", alert: "Starting registration", text: `${arrived} by Lightning. Registration starts in a moment; this page moves on by itself.` }
-  return { title: "Confirming your payment", alert: confirmations(invoice.requiredConfirmations ?? 1), text: `${arrived}. Registration starts once it confirms; this page moves on by itself.` }
+  if (coin === "ln") return { title: "Payment received", alert: "Starting registration", text: "Payment received by Lightning. Registration starts in a moment." }
+  return { title: "Confirming your payment", alert: confirmations(invoice.requiredConfirmations ?? 1), text: "Payment received. Waiting for network confirmations." }
 }
 
 // What the order's name costs; null for a code, which costs nothing.

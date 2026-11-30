@@ -40,11 +40,11 @@ test("a cancelled Lightning order, its invoice paid at a node afterwards, is sho
   const { invoiceId } = await startOrder(page, uniqueLabel("lnlate"), { method: "ln" })
   const bolt11 = await scannedInvoice(page)
   await page.getByRole("button", { name: "Cancel this invoice" }).click()
-  await expect(page.getByText(/^This invoice was cancelled and nothing was received\. Its Lightning invoice can still be paid until \d\d:\d\d: don't pay it\.$/)).toBeVisible()
+  await expect(page.getByText(/^This invoice is closed\. No payment was received\. Its Lightning invoice can still be paid until \d\d:\d\d: don't pay it\.$/)).toBeVisible()
   await payAtNode(bolt11)
   await expect(async () => {
     await page.goto(`/?order=${invoiceId}`)
-    await expect(page.getByText("The payment arrived after this invoice had closed")).toBeVisible({ timeout: 2_000 })
+    await expect(page.getByText("The payment was received after the invoice closed.")).toBeVisible({ timeout: 2_000 })
   }).toPass({ timeout: PAYMENT_READ_MS })
   await expect(page.getByRole("heading", { name: "Invoice closed" })).toBeVisible()
 })

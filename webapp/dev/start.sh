@@ -2,8 +2,7 @@
 # Starts the local backend for the names webapp: a chain with the PR #51 contracts, the server of their terms' texts on
 # 127.0.0.1:8098 and the mock names service. Then run `npm run dev` for the page. Ctrl-C stops everything.
 #
-#   ENS_CONTRACTS_DIR  the compiled ens-contracts submodule (PR #51) of a simplex-namespace-contract checkout, whose
-#                      test/fixtures/terms/ the chain links as its terms
+#   ENS_CONTRACTS_DIR  a compiled ens-contracts checkout (PR #51)
 #   TERMS_HOST         the address the terms' texts are served on (default: 127.0.0.1)
 #   ANVIL              Foundry's anvil (default: anvil)
 #   MIN_COMMITMENT_AGE seconds every registration waits after its commit (default: 60, as the PR's deploy scripts)
@@ -11,7 +10,6 @@
 #   SLOTS              backends side by side, one per e2e worker: slot i has its chain on 8545+i, its deployment in
 #                      dev/local-chain-i.json and its mock on 8099+i (default: one, in dev/local-chain.json)
 #   MOCK_RESEND_MS     how often the mock tries again a transaction that did not go out (default: 5000)
-#   MOCK_RESENDS       how many times it tries (default: 12)
 #   MOCK_RETRY_AFTER_SECONDS  the wait the mock names for a rate limit injected with invoiceError (default: 30)
 #   CHAIN_START        the unix time of each chain's first block, for a run whose clock /control/clock sets (default: now)
 set -euo pipefail
