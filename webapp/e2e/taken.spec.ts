@@ -4,7 +4,7 @@ import { labelHash } from "../src/crypto/registration.ts"
 import { checksumAddress, hex } from "../src/crypto/wallet.ts"
 import { dateOf } from "../src/format.ts"
 import {
-  addNameCode, answersReserved, control, failedOrder, FIT_SIZES, keepOrder, MOCK, mockRegistration, onStep, REGISTRATION_MS, registrationOf,
+  addNameCode, answersReserved, commandIn, control, failedOrder, FIT_SIZES, keepOrder, MOCK, mockRegistration, NAMES, onCommand, onStep, REGISTRATION_MS, registrationOf,
   registrationView, offCentre, search, searchName, selectedToReview, sevenLetters, shot, startOrder, takenHeading, takenOrder, test, uniqueLabel, waitRegistered,
 } from "./helpers.ts"
 
@@ -13,8 +13,8 @@ async function paidOrder(page: Parameters<typeof keepOrder>[0], id: string, reg:
   const order = await keepOrder(page, `reg-${id}`, `inv-${id}`, "alicebakery")
   const invoice = { invoiceId: `inv-${id}`, status: "paid", amount: 10000, currency: "usd", expiresAt: new Date().toISOString(), kind: "name", registration: registrationView(order, reg),
     cryptoCurrency: "btc", cryptoAmount: "0.00156", cryptoAmountPaid: "0.00156", cryptoAmountDue: "0", paidInFull: true, address: "bcrt1qjhmc6927ct4w4vnas0g70pg3sdhgfdhcl8pd7s" }
-  await page.route(`**/api/invoice/inv-${id}*`, (route) => route.fulfill({ json: invoice }))
-  await page.route(`**/api/registration/reg-${id}*`, (route) => route.fulfill({ json: invoice.registration }))
+  await page.route(NAMES, onCommand("readInvoice", (route) => route.fulfill({ json: invoice }), `inv-${id}`))
+  await page.route(NAMES, onCommand("readRegistration", (route) => route.fulfill({ json: invoice.registration }), `reg-${id}`))
   await page.goto(`/?order=inv-${id}`)
 }
 
@@ -150,11 +150,11 @@ test("a failed registration keeps its payment for support, also in another tab",
 test("an order whose commitment lapses before its page signs is committed again by that page, which signs it then", async ({ page, request }) => {
   const label = uniqueLabel("lps")
   const { invoiceId } = await startOrder(page, label, { method: "btc" })
-  await page.route("**/api/registration/*/reveal", (route) => route.abort())
+  await page.route(NAMES, onCommand("reveal", (route) => route.abort()))
   await control(request, `stale/${await registrationOf(request, invoiceId)}`)
   await control(request, `settle/${invoiceId}`)
   await expect.poll(async () => (await mockRegistration(request, invoiceId)).phase, { timeout: REGISTRATION_MS }).toBe("committed")
-  const retried = page.waitForRequest((r) => r.method() === "POST" && r.url().endsWith("/retry"))
+  const retried = page.waitForRequest((r) => commandIn(r)?.type === "retry")
   await control(request, `lapse/${await registrationOf(request, invoiceId)}`)
   await retried
   await page.unrouteAll({ behavior: "wait" })
@@ -165,7 +165,7 @@ test("an order failed while its page was not read says until when the name stays
   const label = uniqueLabel("unr")
   const { invoiceId } = await startOrder(page, label, { method: "btc" })
   const registrationId = await registrationOf(request, invoiceId)
-  await page.route("**/api/registration/*/reveal", (route) => route.abort())
+  await page.route(NAMES, onCommand("reveal", (route) => route.abort()))
   await control(request, `stale/${registrationId}`)
   await control(request, `settle/${invoiceId}`)
   await expect.poll(async () => {

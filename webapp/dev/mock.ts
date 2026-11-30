@@ -2,9 +2,10 @@
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http"
 import { isIP } from "node:net"
 import { takeCodeToken } from "./mock/limits.ts"
+import type { Address } from "viem"
 import {
-  cancelInvoice, checkCode, controlClock, controlCommunity, controlCommunityTerms, controlCredit, controlEdits, controlGeneralTerms, controlInvoice, controlLate, controlMode, controlRate, controlRefund, controlRegistration, controlSearch, controlSeed, controlTake, controlUnregister, createInvoice, currentTerms, dump, editRecords, find, findLimited,
-  HttpError, issueCode, modeNow, oneOrderAtATime, setCodeState, previewLink, readInvoice, readRegistration, registerWithCode, retry, reveal, search, selectName, signFor, siteConfig,
+  cancelInvoice, checkCode, checkNamesRequest, codeOrderAs, controlClock, controlCommunity, controlCommunityTerms, controlCredit, controlEdits, controlGeneralTerms, controlInvoice, controlLate, controlMode, controlRate, controlRefund, controlRegistration, controlSearch, controlSeed, controlTake, controlUnregister, createInvoice, currentTerms, dump, editRecords, find, findAs, findLimited,
+  HttpError, invoiceOrderAs, issueCode, modeNow, newSession, oneOrderAtATime, setCodeState, previewLink, readInvoice, readRegistration, registerWithCode, retry, reveal, search, selectName, selectNameAs, signFor, siteConfig,
 } from "./mock/service.ts"
 
 const PORT = Number(process.env.MOCK_PORT ?? "8099")
@@ -31,7 +32,41 @@ type Handler = (match: RegExpMatchArray, body: Record<string, unknown>, query: U
 // a route's limit is taken once its method and path match, before its body is read
 type Limit = (client: string) => void
 
+const textOf = (v: unknown) => typeof v === "string" ? v : null
+const countOf = (v: unknown) => Number.isInteger(v) ? v as number : null
+const recordOf = (v: unknown) => typeof v === "object" && v !== null ? v as Record<string, unknown> : {}
+
+type Command = (owner: Address, c: Record<string, unknown>) => Promise<unknown> | unknown
+
+const commands: Record<string, [Command, Limit?]> = {
+  order: [(o, c) => oneOrderAtATime(() => invoiceOrderAs(o, c))],
+  codeOrder: [(o, c) => oneOrderAtATime(() => codeOrderAs(o, c)), codeLimited],
+  find: [(o) => findAs(o), findLimited],
+  readInvoice: [(o, c) => readInvoice(String(c.invoiceId), textOf(c.wait), countOf(c.seenVersion), textOf(c.seenPaid), c.seenFull === true, o)],
+  readRegistration: [(o, c) => readRegistration(String(c.registrationId), countOf(c.seenVersion), o)],
+  selectName: [(o, c) => oneOrderAtATime(() => selectNameAs(o, c))],
+  reveal: [(o, c) => reveal(String(c.registrationId), recordOf(c.reveal), o)],
+  retry: [(o, c) => retry(String(c.registrationId), o)],
+  cancel: [(o, c) => cancelInvoice(String(c.invoiceId), o)],
+}
+
+const headerOf = (req: IncomingMessage, name: string) => textOf(req.headers[name]) ?? undefined
+
+async function namesRequest(req: IncomingMessage, res: ServerResponse): Promise<void> {
+  try {
+    const { owner, command } = await checkNamesRequest(headerOf(req, "simplex-session"), headerOf(req, "simplex-signature"), await readText(req))
+    const [handle, limit] = commands[String(command.type)]
+    limit?.(clientOf(req))
+    reply(res, 200, await handle(owner, command))
+  } catch (e) {
+    if (e instanceof HttpError) return refused(res, e)
+    console.error(e)
+    reply(res, 500, { type: "internal" })
+  }
+}
+
 const routes: [string, RegExp, Handler, Limit?][] = [
+  ["POST", /^\/api\/session$/, () => newSession()],
   ["GET", /^\/api\/name\/([^/]+)$/, (m, _, q) => search(m[1], q.get("length"))],
   ["GET", /^\/api\/name\/([^/]+)\/sign$/, (m, _, q) => signFor(m[1], q.get("owner"))],
   ["POST", /^\/api\/link\/preview$/, (_, b) => previewLink(b)],
@@ -70,7 +105,7 @@ const routes: [string, RegExp, Handler, Limit?][] = [
   ["GET", /^\/control\/state$/, () => dump()],
 ]
 
-async function readBody(req: IncomingMessage): Promise<Record<string, unknown>> {
+async function readText(req: IncomingMessage): Promise<string> {
   const chunks: Buffer[] = []
   let size = 0
   for await (const chunk of req) {
@@ -78,9 +113,14 @@ async function readBody(req: IncomingMessage): Promise<Record<string, unknown>> 
     if (size > MAX_BODY) throw new HttpError(400, "bad_request")
     chunks.push(chunk)
   }
-  if (size === 0) return {}
+  return Buffer.concat(chunks).toString("utf8")
+}
+
+async function readBody(req: IncomingMessage): Promise<Record<string, unknown>> {
+  const text = await readText(req)
+  if (text.length === 0) return {}
   try {
-    const body = JSON.parse(Buffer.concat(chunks).toString("utf8"))
+    const body = JSON.parse(text)
     return typeof body === "object" && body !== null ? body : {}
   } catch {
     throw new HttpError(400, "bad_request")
@@ -98,6 +138,7 @@ function refused(res: ServerResponse, e: HttpError): void {
 
 const server = createServer(async (req, res) => {
   const url = new URL(req.url ?? "/", "http://mock")
+  if (req.method === "POST" && url.pathname === "/api/names") return namesRequest(req, res)
   const route = routes.find(([method, path]) => method === req.method && path.test(url.pathname))
   if (!route) return reply(res, 404, { type: "not_found" })
   try {
