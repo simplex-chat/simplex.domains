@@ -654,7 +654,7 @@ export function oneOrderAtATime<T>(f: () => Promise<T>): Promise<T> {
 const orderHashOf = (kind: "invoice" | "register", o: OrderBody, extra: unknown[]) =>
   createHash("sha256").update(JSON.stringify([kind, o.labelHash, o.length, o.duration, o.owner, o.commitment, o.sealed, o.terms, ...extra])).digest("hex")
 
-// The owner signs every order, so nobody can place one in another wallet's name; its age is checked only for a new order.
+// The owner signs every order, so nobody can place one in another wallet's name.
 async function checkOrderSigner(o: OrderBody, body: Record<string, unknown>): Promise<void> {
   if (!Number.isInteger(body.timestamp)) throw badRequest()
   const message = `simplex.domains order ${o.labelHash} ${o.length} ${o.duration} ${o.commitment} ${sha256Hex(o.sealed)} ${o.terms} ${body.timestamp}`
@@ -704,10 +704,10 @@ export async function createInvoice(body: Record<string, unknown>): Promise<Reco
   if (!Number.isInteger(body.price)) throw badRequest()
   await injectedRefusal(order.length)
   await checkOrderSigner(order, sent)
+  freshTimestamp(sent.timestamp)
   const orderHash = orderHashOf("invoice", order, [method, body.price])
   const resent = existingOrder(order, orderHash)
   if (resent) return invoiceView(invoices.get(resent.invoiceId!)!)
-  freshTimestamp(sent.timestamp)
   checkDuration(order.duration, YEARS)
   await checkTerms(order)
   await nameFree(order.labelHash)
@@ -807,10 +807,10 @@ export async function registerWithCode(body: Record<string, unknown>): Promise<R
   const { hash, row } = prepaidOf(body.code)
   if (!row) throw new HttpError(400, "code_invalid")
   await checkOrderSigner(order, sent)
+  freshTimestamp(sent.timestamp)
   const orderHash = orderHashOf("register", order, [hash])
   const resent = existingOrder(order, orderHash)
   if (resent) return { registrationId: resent.id }
-  freshTimestamp(sent.timestamp)
   checkDuration(order.duration, orderYears(order, row.years))
   await checkTerms(order)
   await nameFree(order.labelHash)
@@ -1140,17 +1140,15 @@ export async function selectName(registrationId: string, body: Record<string, un
   const sent = flatSigned(body)
   const order = orderBody({ ...sent, owner: reg.owner })
   const revealBody = objectOf(body.reveal)
-  await checkSigner(reg.owner, `simplex.domains name ${reg.id} ${order.labelHash} ${order.length} ${order.duration} ${order.commitment} ${sha256Hex(order.sealed)} ${order.terms} ${sent.timestamp}`, sent.timestamp, sent.signature)
+  await checkSigned(reg.owner, `simplex.domains name ${reg.id} ${order.labelHash} ${order.length} ${order.duration} ${order.commitment} ${sha256Hex(order.sealed)} ${order.terms} ${sent.timestamp}`, sent.timestamp, sent.signature)
   const current = reg.labelHash === order.labelHash && reg.length === order.length && reg.duration === order.duration && reg.commitment === order.commitment && reg.sealed === order.sealed
     && reg.terms === order.terms
-  // a repeat is answered however old its signature, as the service answers it before the age
   if (current) return registrationView(reg)
   // only an order taken first, with a new order's checks in a new order's sequence: a code order whose code is checked
   // again, or a paid order while its balance keeps its price
   if (reg.phase !== "taken") throw badRequest()
   const version = reg.version
   existingOrder(order, null, reg)
-  freshTimestamp(sent.timestamp)
   checkDuration(order.duration, orderYears(order, reg.years))
   await checkTerms(order)
   await nameFree(order.labelHash, reg)
