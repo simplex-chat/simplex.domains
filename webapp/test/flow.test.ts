@@ -334,6 +334,26 @@ describe("restore", () => {
   })
 })
 
+describe("signerOf", () => {
+  it("keeps a code's binding while it holds, past a change of the service's clock, and binds anew 5 minutes before it ends", async () => {
+    const { flow } = await modules()
+    const api = await import("../src/api.ts")
+    const mine = (await flow.orderRequest(draft())).request
+    const signer = flow.signerOf(OWNER_CODE)
+    const first = signer().binding
+    const AHEAD_MS = 120_000
+    answers["GET /api/registration/reg1"] = () => new Response(JSON.stringify(view(mine, { id: "reg1" })), { status: 200, headers: { date: new Date(Date.now() + AHEAD_MS).toUTCString() } })
+    await api.readRegistration(signer, "reg1")
+    expect(signer().binding).toBe(first)
+    vi.useFakeTimers({ toFake: ["Date"], now: Date.now() + (3600 - 300) * 1000 - AHEAD_MS + 1000 })
+    try {
+      expect(signer().binding).not.toBe(first)
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+})
+
 describe("paidWith", () => {
   it("records an answered invoice's own method and its order's worth, a card's having no coin", async () => {
     const { flow } = await modules()

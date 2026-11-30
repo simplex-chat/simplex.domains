@@ -4,6 +4,7 @@ import {
   ApiError, cancelInvoice, checkCode, createOrder, currentTerms, editRecords, EditLimited, previewLink, readInvoice, readRegistration, registerWithCode, retryDelay, searchName, seenOf, selectName, TermsChanged,
   communityAgreed, readerUrl, type RegistrationView, selectable, signedHash, termsFor, termsLink, termsText, termYears,
 } from "../src/api.ts"
+import { base64urlPadded } from "../src/crypto/code.ts"
 
 const HASH = "ab".repeat(32)
 const COMMIT = "4cb24444a1f2e3d4c5b6a7980716253443526170"
@@ -393,6 +394,23 @@ describe("service errors", () => {
       { type: "readRegistration", registrationId: "r1", seenVersion: 4 },
       { type: "readRegistration", registrationId: "r1", seenVersion: 0 },
     ])
+  })
+
+  it("asks for one new session when requests sent at once are refused for an expired session, and sends each again with it", async () => {
+    const FRESH = base64urlPadded(new Uint8Array(32).fill(2))
+    let refused = 0
+    let renewed = 0
+    vi.stubGlobal("fetch", vi.fn(async (path: string, init?: RequestInit) => {
+      if (path === "/api/session") {
+        if (refused > 0) renewed++
+        return new Response(JSON.stringify({ session: refused > 0 ? FRESH : base64urlPadded(new Uint8Array(32).fill(1)) }), { status: 200 })
+      }
+      if ((init!.headers as Record<string, string>)["simplex-session"] === FRESH) return new Response(JSON.stringify(REGISTRATION), { status: 200 })
+      refused++
+      return new Response(JSON.stringify({ type: "session_expired" }), { status: 401 })
+    }))
+    await Promise.all([readRegistration(SIGNER, "r1"), readRegistration(SIGNER, "r2")])
+    expect([refused, renewed]).toEqual([2, 1])
   })
 
   it("takes a link preview whose image is no image the page can show as no answer, and an image the service dropped as none", async () => {
