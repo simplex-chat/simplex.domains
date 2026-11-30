@@ -1,5 +1,7 @@
 // The QR encoder and drawing, as the badges webapp has them (simplex-chat apps/simplex-badge-service/web/src/qr.ts);
 // the encoder moves to @simplex-chat/store with the shared library.
+import type { Coin } from "./api.ts";
+
 const MODE_BYTE = 0b0100;
 const ECC_LEVEL_M_BITS = 0b00;
 const MIN_VERSION = 1;
@@ -377,13 +379,18 @@ export function encodeQr(payload: string): QrSymbol | null {
 }
 
 // Monero GUI, a laptop's wallet, opens only `monero://`; a phone's wallets and QR readers take `monero:`.
-export function paymentUri(method: "btc" | "ln" | "xmr", address: string, amount: string, desktop = false): string | null {
+export function paymentUri(method: Coin, address: string, amount: string, desktop = false): string | null {
   if (address === "" || amount === "") return null;
-  if (method === "ln") return `lightning:${encodeURIComponent(address)}`;
-  const scheme = method === "btc" ? "bitcoin:" : desktop ? "monero://" : "monero:";
-  const parameter = method === "btc" ? "amount" : "tx_amount";
   // The address is percent-encoded so that a `?`, `&`, or `#` in it cannot add its own parameters to the URI.
-  return `${scheme}${encodeURIComponent(address)}?${parameter}=${encodeURIComponent(amount)}`;
+  const destination = encodeURIComponent(address);
+  switch (method) {
+    case "btc":
+      return `bitcoin:${destination}?amount=${encodeURIComponent(amount)}`;
+    case "ln":
+      return `lightning:${destination}`;
+    case "xmr":
+      return `${desktop ? "monero://" : "monero:"}${destination}?tx_amount=${encodeURIComponent(amount)}`;
+  }
 }
 
 const SVG_NS = "http://www.w3.org/2000/svg";

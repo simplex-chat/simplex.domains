@@ -9,6 +9,7 @@ import {
   closedBalance, type ClosedCase, closedCase, coinOf, costOf, destinationOf, lightningPayableUntil, failedAlert, failedLead, finished, supportCase, type SupportCase, initialState, type Note, type OrderEvent, type OrderKind,
   type OrderState, readToSign, reduce, refusalsOf, RETRY_MS, retryDue, REVEAL_ATTEMPTS, revealDue, revealKey, screenOf, seenWords, stalledAt, TICKER, unpaidOrClosed, unreadDelay, wakeAt, askAgainDue, termsAskedAgain, termsToAgree,
 } from "../screens/order.ts"
+import { METHODS } from "../screens/checkout.ts"
 import { LIMITED_LEAD } from "../screens/hold.ts"
 import { termsToSign, ticked } from "../screens/terms.ts"
 import { CODES_ONLY, codesOnly } from "../mode.ts"
@@ -833,7 +834,8 @@ function coinLinks(s: OrderState): HTMLElement {
     if (s.busy !== null || s.hold !== null || unagreed(s)) pay.setAttribute("aria-disabled", "true")
     return pay
   }
-  return el("span", {}, coin("btc"), SEP, coin("ln"), SEP, coin("xmr"))
+  const coins = METHODS.filter((m): m is api.Coin => m !== "card")
+  return el("span", {}, ...coins.flatMap((m, i) => (i ? [SEP, coin(m)] : [coin(m)])))
 }
 
 // Once the service has seen a card payment, entering the card again could charge twice.

@@ -199,23 +199,41 @@ export const TICKER: Record<Coin, string> = { btc: "BTC", ln: "BTC", xmr: "XMR" 
 const INVOICE_HEAD = 8
 const INVOICE_TAIL = 6
 
+const wholeAddress = (address: string) => address
+const headAndTail = (invoice: string) => `${invoice.slice(0, INVOICE_HEAD)}…${invoice.slice(-INVOICE_TAIL)}`
+
+const DESTINATIONS: Record<Coin, { label: string; shown: (destination: string) => string }> = {
+  btc: { label: `${methodName("btc")} address`, shown: wholeAddress },
+  ln: { label: "Lightning invoice", shown: headAndTail },
+  xmr: { label: `${methodName("xmr")} address`, shown: wholeAddress },
+}
+
 export const destinationOf = (coin: Coin, address: string): { label: string; shown: string } =>
-  coin === "ln"
-    ? { label: "Lightning invoice", shown: `${address.slice(0, INVOICE_HEAD)}…${address.slice(-INVOICE_TAIL)}` }
-    : { label: `${methodName(coin)} address`, shown: address }
+  ({ label: DESTINATIONS[coin].label, shown: DESTINATIONS[coin].shown(address) })
+
+const PAYABLE_AFTER_CLOSE: Record<Coin, boolean> = { btc: false, ln: true, xmr: false }
 
 export function lightningPayableUntil(invoice: InvoiceView, now: number): number | null {
+  const coin = coinOf(invoice)
   const until = Date.parse(invoice.expiresAt)
-  return invoice.cryptoCurrency === "ln" && until > now ? until : null
+  return coin !== null && PAYABLE_AFTER_CLOSE[coin] && until > now ? until : null
 }
 
 // the count stays with its word on one line; a payment taken on first sight waits for no confirmation at all
 const confirmations = (n: number) => (n === 1 ? "Waiting for 1\u00a0confirmation" : n > 1 ? `Waiting for ${n}\u00a0confirmations` : "Waiting for the payment to settle")
 
-export function seenWords(invoice: InvoiceView, coin: Coin): { title: string; alert: string; text: string } {
-  if (coin === "ln") return { title: "Payment received", alert: "Starting registration", text: "Payment received by Lightning. Registration starts in a moment." }
-  return { title: "Confirming your payment", alert: confirmations(invoice.requiredConfirmations ?? 1), text: "Payment received. Waiting for network confirmations." }
+type SeenWords = { title: string; alert: string; text: string }
+
+const onChainSeen = (invoice: InvoiceView): SeenWords =>
+  ({ title: "Confirming your payment", alert: confirmations(invoice.requiredConfirmations ?? 1), text: "Payment received. Waiting for network confirmations." })
+
+const SEEN: Record<Coin, (invoice: InvoiceView) => SeenWords> = {
+  btc: onChainSeen,
+  ln: () => ({ title: "Payment received", alert: "Starting registration", text: "Payment received by Lightning. Registration starts in a moment." }),
+  xmr: onChainSeen,
 }
+
+export const seenWords = (invoice: InvoiceView, coin: Coin): SeenWords => SEEN[coin](invoice)
 
 // What the order's name costs; null for a code, which costs nothing.
 export const costOf = (view: RegistrationView, invoice: InvoiceView | null): number | null => invoice ? view.price : null
