@@ -351,8 +351,10 @@ const sessionOf = () => session ??= send<Record<string, unknown>>("POST", "/api/
   })
 
 async function names<T>(signer: Signer, command: Record<string, unknown>, signal?: AbortSignal, timeoutMs: number | null = REQUEST_TIMEOUT_MS): Promise<T> {
+  let used: Promise<Uint8Array> | null = null
   const sendSigned = async () => {
-    const current = await sessionOf()
+    used = sessionOf()
+    const current = await used
     const { owner, privateKey, binding } = signer()
     const text = JSON.stringify({ owner, binding, command })
     const signature = signRequest(privateKey, requestMessage(current, NAMES_PATH, utf8ToBytes(text)))
@@ -364,7 +366,7 @@ async function names<T>(signer: Signer, command: Record<string, unknown>, signal
     return await sendSigned()
   } catch (e) {
     if (e instanceof ApiError && e.code === "session_expired") {
-      session = null
+      if (session === used) session = null
       return sendSigned()
     }
     if (e instanceof ApiError && e.code === "bad_request" && clockChanges !== clock) return sendSigned()

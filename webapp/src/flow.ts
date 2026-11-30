@@ -26,17 +26,21 @@ export function walletOf(code: string): Wallet | null {
 
 const BINDING_SECONDS = 3600
 const REBIND_SECONDS = 300
-const requestKeys = new Map<string, api.RequestKey & { expires: number; clock: number }>()
+const MAX_BINDING_SECONDS = 86400
+const requestKeys = new Map<string, api.RequestKey & { expires: number }>()
+const wallets = new Map<string, Wallet>()
 
 export const signerOf = (ownerCode: string): api.Signer => () => {
   const held = requestKeys.get(ownerCode)
-  if (held && held.clock === api.clockVersion() && held.expires - now() > REBIND_SECONDS) return held
-  const wallet = walletOf(ownerCode)!
+  const left = held ? held.expires - now() : 0
+  if (held && left > REBIND_SECONDS && left <= MAX_BINDING_SECONDS) return held
+  const wallet = wallets.get(ownerCode) ?? walletOf(ownerCode)!
+  wallets.set(ownerCode, wallet)
   const privateKey = held?.privateKey ?? newRequestKey()
   const expires = now() + BINDING_SECONDS
   const fields = bindingFields(wallet.address, requestPublicKey(privateKey), [], expires)
   const signature = signDigest(wallet.privateKey, personalDigestOf(bindingMessage(fields)))
-  const key = { owner: checksumAddress(wallet.address), privateKey, binding: base64urlPadded(new Uint8Array([...fields, ...signature])), expires, clock: api.clockVersion() }
+  const key = { owner: checksumAddress(wallet.address), privateKey, binding: base64urlPadded(new Uint8Array([...fields, ...signature])), expires }
   requestKeys.set(ownerCode, key)
   return key
 }
