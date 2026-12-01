@@ -353,6 +353,19 @@ describe("signerOf", () => {
       vi.useRealTimers()
     }
   })
+
+  it("binds a new request key each time it binds, so a key ends with its binding, and never shares a key between codes", async () => {
+    const { flow } = await modules()
+    const signer = flow.signerOf(OWNER_CODE)
+    const first = signer().privateKey
+    expect(flow.signerOf(flow.newOwnerCode())().privateKey).not.toEqual(first)
+    vi.useFakeTimers({ toFake: ["Date"], now: Date.now() + (3600 - 300) * 1000 + 1000 })
+    try {
+      expect(signer().privateKey).not.toEqual(first)
+    } finally {
+      vi.useRealTimers()
+    }
+  })
 })
 
 describe("paidWith", () => {
