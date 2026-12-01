@@ -514,6 +514,44 @@ test("an order its tab built over 10 minutes ago is built anew when sent again, 
   await expect(page.getByRole("heading", { name: "Pay with Bitcoin" })).toBeVisible()
 })
 
+const SIGNED_BY_EARLIER_PAGE = { timestamp: 1700000000, signature: `0x${"ab".repeat(65)}` }
+
+test("a checkout the page before request keys kept, its order signed and aged, is built anew when sent again", async ({ page }) => {
+  await search(page, uniqueLabel("kept"))
+  await toReview(page)
+  const failing = onCommand("order", (route) => route.fulfill({ status: 500, json: { type: "internal" } }))
+  await page.route(NAMES, failing)
+  await payButton(page).click()
+  await expect(page.getByRole("heading", { name: "The order could not be placed" })).toBeVisible()
+  await page.unroute(NAMES, failing)
+  const HOURS_AGO_S = 2 * 3600
+  await page.evaluate(([key, ago, signed]) => {
+    const c = JSON.parse(sessionStorage.getItem(key)!)
+    const { builtAt: _, ...sent } = c.sent
+    sessionStorage.setItem(key, JSON.stringify({ ...c, sent: { ...sent, request: { ...sent.request, ...signed, duration: sent.request.duration + ago } } }))
+  }, [CHECKOUT_KEY, HOURS_AGO_S, SIGNED_BY_EARLIER_PAGE] as const)
+  await page.getByRole("button", { name: "Try again" }).click()
+  await expect(page.getByRole("heading", { name: "Pay with Bitcoin" })).toBeVisible()
+})
+
+test("an order the page before request keys recorded is read and cancelled in the new form", async ({ page, request }) => {
+  const label = uniqueLabel("rec")
+  const { invoiceId } = await startOrder(page, label, { method: "btc" })
+  await expect(page.getByRole("heading", { name: "Pay with Bitcoin" })).toBeVisible()
+  const registrationId = await registrationOf(request, invoiceId)
+  await page.evaluate(([key, signed]) => {
+    const record = JSON.parse(localStorage.getItem(key)!)
+    localStorage.setItem(key, JSON.stringify({ ...record, request: { ...record.request, ...signed } }))
+  }, [`simplex-names:order:${registrationId}`, SIGNED_BY_EARLIER_PAGE] as const)
+  const sent: string[] = []
+  page.on("request", (r) => { const type = commandIn(r)?.type; if (type) sent.push(type) })
+  await page.reload()
+  await expect(page.getByRole("heading", { name: "Pay with Bitcoin" })).toBeVisible()
+  await page.getByRole("button", { name: "Cancel this invoice" }).click()
+  await expect(page.getByRole("heading", { name: "Invoice closed" })).toBeVisible()
+  expect(sent).toEqual(expect.arrayContaining(["readInvoice", "cancel"]))
+})
+
 test("Find the order shows a wait met elsewhere in the tab", async ({ page, request }) => {
   await search(page, uniqueLabel("findh"))
   await toCodeStep(page)
