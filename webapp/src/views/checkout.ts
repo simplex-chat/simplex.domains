@@ -32,7 +32,7 @@ const SAVED_LABEL = "I have saved my name code"
 const DAPP_URL = "https://app.simplex.domains"
 const SENT_FRESH_MS = 600_000
 
-const years =(c: session.Checkout) => api.termYears(c.community, c.code?.years ?? c.years)
+const years = (c: session.Checkout) => api.termYears(c.community, c.code?.years ?? c.years)
 // a card order waiting for Stripe holds a second paid order; an order with a code, or with a taken order's payment, is no second charge, so it holds none
 const blockedBy = ({ checkout, waiting, codesOnly }: CheckoutState) => checkout.code || checkout.order || codesOnly ? null : waiting
 const payLabel = (c: session.Checkout, codesOnly: boolean) => c.code || c.order?.method === "code" || codeEntry(c, codesOnly) === "field" ? "Register with your code"
