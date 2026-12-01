@@ -1143,11 +1143,11 @@ test("a browser restored before another browser made a new invoice carries on wi
   await restored.goto(`/?order=${second}`)
   await enterCodeFromOrder(restored, ownerCode)
   await expect(restored.getByRole("heading", { name: "Pay with Bitcoin" })).toBeVisible()
-  // the adopted order carries the service's time of making it, which later searches for a newer order compare against
+  // the order added with the name code includes the service's time of making it, which later searches for a newer order compare against
   const made = (await mockRegistration(request, second)).createdAt
-  const adopted = await restored.evaluate((id) => Object.keys(localStorage).filter((k) => k.startsWith("simplex-names:order:"))
+  const added = await restored.evaluate((id) => Object.keys(localStorage).filter((k) => k.startsWith("simplex-names:order:"))
     .map((k) => JSON.parse(localStorage.getItem(k)!)).find((o: { invoiceId: string }) => o.invoiceId === id), second)
-  expect(adopted.createdAt).toBe(made)
+  expect(added.createdAt).toBe(made)
   await restored.goto("/#/names")
   await expect(restored.locator(".list-row:visible", { hasText: `${label}.simplex` }).locator(".chip")).toHaveText(["Waiting for payment"])
   await restored.goto(`/?order=${invoiceId}`)

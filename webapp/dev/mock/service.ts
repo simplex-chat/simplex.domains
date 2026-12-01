@@ -1205,8 +1205,9 @@ function bindingOf(text: unknown): Binding {
   return { owner: getAddress(toHex(bytes.slice(0, 20))), publicKey, scope, expires, fields: bytes.slice(0, at + 8), signature: bytes.slice(at + 8) }
 }
 
-export async function checkNamesRequest(session: string | undefined, signature: string | undefined, text: string, scopeOf: (type: string) => string | null): Promise<{ owner: Address; command: Record<string, unknown> }> {
+export async function checkNamesRequest(session: string | undefined, signature: string | undefined, read: () => Promise<string>, scopeOf: (command: Record<string, unknown>) => string | null): Promise<{ owner: Address; command: Record<string, unknown> }> {
   const sessionBytes = liveSession(session)
+  const text = await read()
   let body: Record<string, unknown>
   let binding: Binding
   try {
@@ -1216,13 +1217,18 @@ export async function checkNamesRequest(session: string | undefined, signature: 
     throw badRequest()
   }
   const command = objectOf(body.command)
-  const tag = scopeOf(String(command.type))
+  const tag = scopeOf(command)
   if (!tag) throw badRequest()
   const { owner } = binding
   const now = nowSeconds()
   if (binding.expires <= now || binding.expires > now + MAX_BINDING_SECONDS || (binding.scope.length > 0 && !binding.scope.includes(tag))) throw badRequest()
   if (await recoverAddress({ hash: toHex(personalDigestOf(bindingMessage(binding.fields))), signature: toHex(binding.signature) }) !== owner) throw badRequest()
-  const verified = signature !== undefined && ed25519.verify(fromBase64url(signature), requestMessage(sessionBytes, "/api/names", new TextEncoder().encode(text)), binding.publicKey)
+  let verified: boolean
+  try {
+    verified = signature !== undefined && ed25519.verify(fromBase64url(signature), requestMessage(sessionBytes, "/api/names", new TextEncoder().encode(text)), binding.publicKey)
+  } catch {
+    throw badRequest()
+  }
   if (!verified) throw badRequest()
   return { owner, command }
 }

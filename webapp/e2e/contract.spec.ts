@@ -1077,6 +1077,22 @@ test("a binding expired, over a day ahead or signed by another key, and a signat
   expect(await namesCall(session, bound, UNKNOWN_INVOICE)).toEqual([404, "not_found"])
 })
 
+test("a request of the new form is refused for its session before its body is read, and a malformed signature, a command without its fields or an unknown wait is bad_request", async () => {
+  const bound = boundFor(flow.newOwnerCode())
+  const post = async (headers: Record<string, string>, body: string): Promise<[number, unknown]> => {
+    const res = await ownFetch(`${MOCK}/api/names`, asClient({ method: "POST", headers: { "content-type": "application/json", ...headers }, body }))
+    return [res.status, (await res.json() as Json).type]
+  }
+  expect(await post({}, "a".repeat(20000))).toEqual([401, "session_expired"])
+  const session = await sessionNow()
+  const refused = [
+    await post({ "simplex-session": session, "simplex-signature": "AAAA" }, JSON.stringify({ binding: bound.binding, command: UNKNOWN_INVOICE })),
+    await namesCall(session, bound, { type: "readInvoice" }),
+    await namesCall(session, bound, { ...UNKNOWN_INVOICE, wait: "unpaid" }),
+  ]
+  expect(refused).toEqual(Array(refused.length).fill([400, "bad_request"]))
+})
+
 test("a binding's scope allows only the commands it lists, an empty scope every command, and a scope of unknown commands none", async () => {
   const session = await sessionNow()
   const ownerCode = flow.newOwnerCode()

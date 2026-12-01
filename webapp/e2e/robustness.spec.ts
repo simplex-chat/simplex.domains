@@ -4,6 +4,9 @@ import {
   shownCode, startOrder, restoreOrder, takenOrder, test, toCodeStep, toReview, uniqueLabel, useCode, waitRegistered, keepOrder, registeredPhase, registrationView, withStripeKey,
 } from "./helpers.ts"
 import { MAX_LABEL_LENGTH } from "../src/names.ts"
+import { fromBase64url } from "../src/crypto/code.ts"
+import { checksumAddress } from "../src/crypto/wallet.ts"
+import { walletOf } from "../src/flow.ts"
 
 test("a second tab's order survives a write from a tab opened earlier", async ({ browser, request }) => {
   const context = await browser.newContext()
@@ -145,6 +148,41 @@ test("Get a new invoice keeps an invoice the service would not cancel", async ({
   await page.getByRole("button", { name: "Get a new invoice" }).click()
   await expect(page.locator("[aria-hidden=true]", { hasText: /^Too many attempts\. Please try again in/ })).toBeVisible()
   await expect(page).toHaveURL(new RegExp(`order=${invoiceId}`))
+})
+
+test("a cancel answered after another order opened reads its own invoice with its own order's code", async ({ page }) => {
+  const { invoiceId, ownerCode } = await startOrder(page, uniqueLabel("signer"), { method: "card" })
+  const other = await keepOrder(page, "reg-signer-other", "inv-signer-other", uniqueLabel("other"))
+  await withStripeKey(page)
+  await page.route("https://js.stripe.com/**", (route) => route.abort())
+  await page.goto(`/?order=${invoiceId}`)
+  await expect(page.getByRole("heading", { name: "Card payment not confirmed" })).toBeVisible()
+  let held!: () => void
+  const cancelHeld = new Promise<void>((resolve) => { held = resolve })
+  let release!: () => void
+  const released = new Promise<void>((resolve) => { release = resolve })
+  await page.route(NAMES, onCommand("cancel", async (route) => {
+    held()
+    await released
+    await route.fulfill({ status: 409, json: { type: "not_open" } })
+  }, invoiceId))
+  const owners: string[] = []
+  await page.route(NAMES, onCommand("readInvoice", (route) => {
+    const { binding } = route.request().postDataJSON() as { binding: string }
+    owners.push(checksumAddress(fromBase64url(binding).slice(0, 20)))
+    return route.fallback()
+  }, (command) => command.invoiceId === invoiceId && command.wait === undefined))
+  await page.getByRole("button", { name: "Get a new invoice" }).click()
+  await cancelHeld
+  await page.evaluate((href) => {
+    const a = document.createElement("a")
+    a.href = href
+    document.body.append(a)
+    a.click()
+  }, `/?order=${other.invoiceId}`)
+  await expect(page).toHaveURL(new RegExp(`order=${other.invoiceId}`))
+  release()
+  await expect.poll(() => owners).toEqual([checksumAddress(walletOf(ownerCode)!.address)])
 })
 
 test("a registration link of an order paid by invoice points at its payment link", async ({ page, request }) => {

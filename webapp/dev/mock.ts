@@ -37,29 +37,35 @@ const countOf = (v: unknown) => Number.isInteger(v) ? v as number : null
 const recordOf = (v: unknown) => typeof v === "object" && v !== null ? v as Record<string, unknown> : {}
 
 type Command = (owner: Address, c: Record<string, unknown>) => Promise<unknown> | unknown
+type Fields = (c: Record<string, unknown>) => boolean
 
-const commands: Record<string, [Command, string, Limit?]> = {
-  order: [(o, c) => oneOrderAtATime(() => invoiceOrderAs(o, c)), "order"],
-  codeOrder: [(o, c) => oneOrderAtATime(() => codeOrderAs(o, c)), "codeOrder", codeLimited],
-  find: [(o) => findAs(o), "find", findLimited],
-  readInvoice: [(o, c) => readInvoice(String(c.invoiceId), textOf(c.wait), countOf(c.seenVersion), textOf(c.seenPaid), c.seenFull === true, o), "read"],
-  readRegistration: [(o, c) => readRegistration(String(c.registrationId), countOf(c.seenVersion), o), "read"],
-  selectName: [(o, c) => oneOrderAtATime(() => selectNameAs(o, c)), "selectName"],
-  reveal: [(o, c) => reveal(String(c.registrationId), recordOf(c.reveal), o), "reveal"],
-  retry: [(o, c) => retry(String(c.registrationId), o), "retry"],
-  cancel: [(o, c) => cancelInvoice(String(c.invoiceId), o), "cancel"],
+const has = (...fields: string[]): Fields => (c) => fields.every((field) => c[field] !== undefined)
+const INVOICE_STATUSES = ["open", "paid", "expired"]
+
+const commands: Record<string, [Command, string, Fields, Limit?]> = {
+  order: [(o, c) => oneOrderAtATime(() => invoiceOrderAs(o, c)), "order", has("order", "method", "price", "reveal")],
+  codeOrder: [(o, c) => oneOrderAtATime(() => codeOrderAs(o, c)), "codeOrder", has("order", "code", "reveal"), codeLimited],
+  find: [(o) => findAs(o), "find", has(), findLimited],
+  readInvoice: [(o, c) => readInvoice(String(c.invoiceId), textOf(c.wait), countOf(c.seenVersion), textOf(c.seenPaid), c.seenFull === true, o), "read",
+    (c) => has("invoiceId")(c) && (c.wait === undefined || INVOICE_STATUSES.includes(String(c.wait)))],
+  readRegistration: [(o, c) => readRegistration(String(c.registrationId), countOf(c.seenVersion), o), "read", has("registrationId")],
+  selectName: [(o, c) => oneOrderAtATime(() => selectNameAs(o, c)), "selectName", has("registrationId", "order", "reveal")],
+  reveal: [(o, c) => reveal(String(c.registrationId), recordOf(c.reveal), o), "reveal", has("registrationId", "reveal")],
+  retry: [(o, c) => retry(String(c.registrationId), o), "retry", has("registrationId")],
+  cancel: [(o, c) => cancelInvoice(String(c.invoiceId), o), "cancel", has("invoiceId")],
 }
 
 const headerOf = (req: IncomingMessage, name: string) => textOf(req.headers[name]) ?? undefined
 
 async function namesRequest(req: IncomingMessage, res: ServerResponse): Promise<void> {
   try {
-    const scopeOf = (type: string) => {
-      const known = commands[type]
-      known?.[2]?.(clientOf(req))
-      return known?.[1] ?? null
+    const scopeOf = (command: Record<string, unknown>) => {
+      const known = commands[String(command.type)]
+      if (!known?.[2](command)) return null
+      known[3]?.(clientOf(req))
+      return known[1]
     }
-    const { owner, command } = await checkNamesRequest(headerOf(req, "simplex-session"), headerOf(req, "simplex-signature"), await readText(req), scopeOf)
+    const { owner, command } = await checkNamesRequest(headerOf(req, "simplex-session"), headerOf(req, "simplex-signature"), () => readText(req), scopeOf)
     reply(res, 200, await commands[String(command.type)][0](owner, command))
   } catch (e) {
     if (e instanceof HttpError) return refused(res, e)
