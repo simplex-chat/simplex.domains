@@ -7,7 +7,7 @@ import { checksumAddress } from "../src/crypto/wallet.ts"
 import { walletOf } from "../src/flow.ts"
 import { dateOf } from "../src/format.ts"
 import {
-  agreeToTerms, answersReserved, blockTimeOf, chainExpiry, channelLink, CHECKOUT_KEY, checkoutOwnerCode, CODE_HEADING, codeField, contactLink, control, fakeRegisteredName, fillLinks, FIT_SIZES, keepOrder, LINKS_HEADING, MOCK, offCentre, onStep,
+  agreeToTerms, answersReserved, blockTimeOf, chainExpiry, channelLink, CHECKOUT_KEY, checkoutOwnerCode, CODE_HEADING, codeField, commandIn, contactLink, control, fakeRegisteredName, fillLinks, FIT_SIZES, keepOrder, LINKS_HEADING, MOCK, NAMES, offCentre, onCommand, onStep,
   payButton, previewsShown, qrText, registrationView, savedToReview, search, searchName, selectedToReview, sevenLetters, shot, shownCode, SLOW_FETCH_MS, startOrder, takenHeading, test, textChangesOf, toCodeStep, restoreOrder, toReview, uniqueLabel,
   useCode, waitRegistered,
   acceptedOnChain, COMMUNITY_TERMS_HASH, contractsOwnerLists, GENERAL_TERMS_HASH,
@@ -219,7 +219,7 @@ test("a code order registers its name with its links after its browser closed, a
   const other = await browser.newContext()
   const restored = await other.newPage()
   const reveals: string[] = []
-  restored.on("request", (r) => { if (r.method() === "POST" && r.url().endsWith(`/api/registration/${registrationId}/reveal`)) reveals.push(r.url()) })
+  restored.on("request", (r) => { const c = commandIn(r); if (c?.type === "reveal" && c.registrationId === registrationId) reveals.push(r.url()) })
   await restoreOrder(restored, ownerCode, label)
   await waitRegistered(restored, label)
   expect(reveals, "the restoring browser revealed nothing").toEqual([])
@@ -567,7 +567,7 @@ test("a code the service refuses as the order is sent says why on the review, wh
   await search(page, uniqueLabel("used"))
   await toReview(page)
   await expect(total(page)).toHaveText(FREE_TOTAL)
-  await page.route("**/api/name/register", (route) => route.fulfill({ status: 409, json: { type: "code_used" } }))
+  await page.route(NAMES, onCommand("codeOrder", (route) => route.fulfill({ status: 409, json: { type: "code_used" } })))
   await onStep(page).getByRole("button", { name: REGISTER_WITH_CODE }).click()
   await expect(page.getByText("This code was already used. Pay for the name here, or check another code.")).toBeVisible()
   await expect(total(page)).not.toHaveText(FREE_TOTAL)
@@ -587,10 +587,10 @@ test("an order refused once the tab moved on to another checkout draws that chec
   const other = uniqueLabel("movedto")
   await search(page, uniqueLabel("moved"))
   await toReview(page)
-  await page.route("**/api/invoice", async (route) => {
+  await page.route(NAMES, onCommand("order", async (route) => {
     await page.evaluate(([key, label]) => sessionStorage.setItem(key, JSON.stringify({ ...JSON.parse(sessionStorage.getItem(key)!), label })), [CHECKOUT_KEY, other])
     await route.fulfill({ status: 503, json: { type: "provider_unavailable" } })
-  })
+  }))
   await payButton(page).click()
   await expect(onStep(page).locator(".card.order")).toContainText(`${other}.simplex`)
   await expect(payButton(page), "the stale page's order is no longer on its way").toHaveText(/^Pay \$[\d.,]+ with Bitcoin/)
@@ -835,7 +835,7 @@ test("an order refused at checkout for a name taken meanwhile leaves no unfinish
   await page.getByLabel("Name", { exact: true }).fill(label)
   await page.getByLabel("Name", { exact: true }).press("Enter")
   await toReview(page)
-  await page.route("**/api/invoice", (route) => route.fulfill({ status: 409, json: { type: "name_taken" } }))
+  await page.route(NAMES, onCommand("order", (route) => route.fulfill({ status: 409, json: { type: "name_taken" } })))
   await payButton(page).click()
   await expect(onStep(page).getByRole("heading", { name: "This name is no longer available" })).toBeVisible()
   await page.getByRole("link", { name: "Your names" }).first().click()
@@ -847,7 +847,7 @@ test("an order refused at checkout for a name taken meanwhile leaves no unfinish
 test("an order refused at checkout for a link names the refused link's kind and goes back to the links step", async ({ page }) => {
   await search(page, uniqueLabel("plr"))
   await toReview(page)
-  await page.route("**/api/invoice", (route) => route.fulfill({ status: 400, json: { type: "invalid_link", kind: "channel" } }))
+  await page.route(NAMES, onCommand("order", (route) => route.fulfill({ status: 400, json: { type: "invalid_link", kind: "channel" } })))
   await payButton(page).click()
   await expect(onStep(page).getByRole("heading", { name: "The channel link is not a SimpleX short link to a channel." })).toBeVisible()
   await expect(onStep(page).getByText("Replace or remove it to register the name.")).toBeVisible()
@@ -891,7 +891,7 @@ test("Your names words a code order before its registration as a free name with 
   const queued = await keepOrder(page, "reg-code-queued", null, uniqueLabel("cq"))
   const committing = await keepOrder(page, "reg-code-committing", null, uniqueLabel("cm"))
   for (const [o, phase] of [[queued, "queued"], [committing, "committing"]] as const) {
-    await page.route(`**/api/registration/${o.registrationId}*`, (route) => route.fulfill({ json: registrationView(o, { phase: { type: phase }, payment: { type: "code" }, price: 0 }) }))
+    await page.route(NAMES, onCommand("readRegistration", (route) => route.fulfill({ json: registrationView(o, { phase: { type: phase }, payment: { type: "code" }, price: 0 }) }), o.registrationId))
   }
   await page.goto("/#/names")
   await expect(page.locator(".list-row", { hasText: `${queued.label}.simplex` }).locator(".sub")).toHaveText("Registering · free name with a code")
@@ -902,7 +902,7 @@ test("Your names words a code order before its registration as a free name with 
 test("a code order opened in a browser without its name code asks for the name code saved for it", async ({ page }) => {
   const order = { registrationId: "reg-code-elsewhere", invoiceId: null, label: uniqueLabel("ce"), ownerCode: "", owner: "0x5aAeb6053F3E94C9b9A09f33669435E7Ef1BeAed",
     request: { labelHash: `0x${"ab".repeat(32)}`, commitment: `0x${"01".repeat(32)}` } }
-  await page.route(`**/api/registration/${order.registrationId}*`, (route) => route.fulfill({ json: registrationView(order, { label: null, phase: { type: "queued" }, payment: { type: "code" }, price: 0 }) }))
+  await page.route(NAMES, onCommand("readRegistration", (route) => route.fulfill({ json: registrationView(order, { label: null, phase: { type: "queued" }, payment: { type: "code" }, price: 0 }) }), order.registrationId))
   await page.goto(`/?registration=${order.registrationId}`)
   await expect(onStep(page).getByRole("heading", { name: "The name code is not in this browser" })).toBeVisible()
   await expect(onStep(page).locator(".notice")).toContainText("Please enter the name code you saved for this order.")
@@ -930,11 +930,9 @@ test("a code order taken first asks a browser without its name code for the code
   const other = await browser.newContext()
   const stranger = await other.newPage()
   await stranger.goto(`/?registration=${registrationId}`)
-  await expect(stranger.getByRole("heading", { name: takenHeading(label) })).toBeVisible()
-  await expect(onStep(stranger).locator(".notice", { hasText: "The name code is not in this browser" }))
-    .toHaveText("The name code is not in this browserAdd it in Check your code to choose another name.")
-  await expect(onStep(stranger).getByRole("button", { name: "Choose another name" })).toBeDisabled()
-  await expect(onStep(stranger).getByRole("button", { name: "Search another name" })).toHaveCount(0)
+  await expect(onStep(stranger).getByRole("heading", { name: "The name code is not in this browser" })).toBeVisible()
+  await expect(onStep(stranger).locator(".notice")).toContainText("Please enter the name code you saved for this order.")
+  await expect(onStep(stranger).getByRole("button", { name: "Enter your name code" })).toBeVisible()
   await other.close()
   await page.goto("/#/names")
   await expect(page.locator(".list-row", { hasText: code }).locator(".chip")).toHaveText("In use")
@@ -1079,13 +1077,13 @@ test("an order restored in a browser without its code promises nothing of the co
 
 test("the registering page's clock tells the time left from the commit's wait", async ({ page, request }) => {
   const { registrationId } = await registerWithCode(page, request, "cwait")
-  await page.route(`**/api/registration/${registrationId}*`, async (route) => {
+  await page.route(NAMES, onCommand("readRegistration", async (route) => {
     const response = await route.fetch()
     const view = await response.json()
     const serviceNow = Date.parse(response.headers()["date"]!) / 1000
     await route.fulfill({ response, json: { ...view, label: null, commitTx: view.commitTx ?? `0x${"1".repeat(64)}`,
       phase: { type: "committed", revealAfter: serviceNow + WAIT_S, revealBefore: serviceNow + 5 * 3600 - 60, signature: { type: "awaiting", toSign: { type: "unread" } } } } })
-  })
+  }, registrationId))
   await page.reload()
   await expect(page.locator(".countdown b")).toHaveText(/^3:[12]\d$/)
   await expect(page.locator(".screen-head .lead")).toHaveText("Keep this page open until the name is registered.")
@@ -1151,7 +1149,7 @@ test("a name code whose order fails on the network to be read gives focus back t
   await page.goto("/#/code")
   await codeField(page).fill(ownerCode)
   await expect(page.locator(".code-entry .verdict")).toHaveText(`Name code of ${label}.simplex.`)
-  await page.route("**/api/invoice/*", (route) => route.abort())
+  await page.route(NAMES, onCommand("readInvoice", (route) => route.abort()))
   const add = page.getByRole("button", { name: "Add to Your names" })
   await add.focus()
   await page.keyboard.press("Enter")
@@ -1254,10 +1252,10 @@ test("a view whose sponsor nonce could not be read is read again after 5 then 15
   const label = uniqueLabel("unread")
   const reads: { at: number; held: boolean; unread: boolean }[] = []
   page.on("response", async (r) => {
-    const url = new URL(r.url())
-    if (!/^\/api\/registration\/[^/]+$/.test(url.pathname) || r.request().method() !== "GET") return
+    const command = commandIn(r.request())
+    if (command?.type !== "readRegistration") return
     const view = await r.json().catch(() => null) as { phase: { signature?: { toSign?: { type: string } } } } | null
-    if (view) reads.push({ at: Date.now(), held: url.searchParams.has("seenVersion"), unread: view.phase.signature?.toSign?.type === "unread" })
+    if (view) reads.push({ at: Date.now(), held: command.seenVersion !== undefined, unread: view.phase.signature?.toSign?.type === "unread" })
   })
   await payWithCode(page, label, code)
   // the order's stored reveal cleared at its register, and the service's reads of the sponsor's nonce fail for a while from then on
@@ -1331,7 +1329,7 @@ test("choosing another name shows the order's code or payment as the header chip
   const { code } = await control(request, "code", { minLength: 10 }) as { code: string }
   const coded = await keepOrder(page, "reg-chipcode", null, "chipcode-taken")
   await page.evaluate(([key, c]) => localStorage.setItem(key, JSON.stringify({ ...JSON.parse(localStorage.getItem(key)!), prepaidCode: c })), ["simplex-names:order:reg-chipcode", code] as const)
-  await page.route("**/api/registration/reg-chipcode*", (route) => route.fulfill({ json: registrationView(coded, { phase: { type: "taken" }, commitTx: "0x02", payment: { type: "code" }, price: 0 }) }))
+  await page.route(NAMES, onCommand("readRegistration", (route) => route.fulfill({ json: registrationView(coded, { phase: { type: "taken" }, commitTx: "0x02", payment: { type: "code" }, price: 0 }) }), "reg-chipcode"))
   await page.goto("/#/?order=reg-chipcode")
   await expect(page.getByLabel("Name", { exact: true })).toBeVisible()
   await expect(chip(page)).toHaveText("Code: 10+ letters, 2 years")
@@ -1340,7 +1338,7 @@ test("choosing another name shows the order's code or payment as the header chip
 
   const paid = await keepOrder(page, "reg-chippaid", null, "chippaid-taken")
   await page.evaluate((key) => localStorage.setItem(key, JSON.stringify({ ...JSON.parse(localStorage.getItem(key)!), method: "btc" })), "simplex-names:order:reg-chippaid")
-  await page.route("**/api/registration/reg-chippaid*", (route) => route.fulfill({ json: registrationView(paid, { phase: { type: "taken" }, commitTx: "0x02", balance: { amount: 10000, refunded: 0 } }) }))
+  await page.route(NAMES, onCommand("readRegistration", (route) => route.fulfill({ json: registrationView(paid, { phase: { type: "taken" }, commitTx: "0x02", balance: { amount: 10000, refunded: 0 } }) }), "reg-chippaid"))
   await page.goto("/#/?order=reg-chippaid")
   await expect(page.getByLabel("Name", { exact: true })).toBeVisible()
   await expect(chip(page)).toHaveText("$100 / 2 years")

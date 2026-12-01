@@ -1,4 +1,4 @@
-import { expect, test as base, type APIRequestContext, type Browser, type BrowserContext, type BrowserContextOptions, type Locator, type Page } from "@playwright/test"
+import { expect, test as base, type APIRequestContext, type Browser, type BrowserContext, type BrowserContextOptions, type Locator, type Page, type Request, type Route } from "@playwright/test"
 import { randomInt } from "node:crypto"
 import { mkdirSync, readFileSync } from "node:fs"
 import { createPublicClient, createTestClient, createWalletClient, encodeFunctionData, http, namehash, parseAbi, parseEventLogs, toFunctionSelector, type Hex } from "viem"
@@ -308,6 +308,12 @@ export async function addNameCode(page: Page, code: string): Promise<void> {
   await expect(onStep(page).getByRole("heading", { name: "Your names" })).toBeVisible()
 }
 
+export async function enterCodeFromOrder(page: Page, code: string): Promise<void> {
+  await onStep(page).getByRole("button", { name: "Enter your name code" }).click()
+  await codeField(page).fill(code)
+  await onStep(page).getByRole("button", { name: "Add to Your names" }).click()
+}
+
 // A name code added in another browser, whose order, not registered yet, is then opened from its row in Your names.
 export async function restoreOrder(page: Page, ownerCode: string, label: string): Promise<void> {
   await addNameCode(page, ownerCode)
@@ -542,6 +548,23 @@ export async function failedOrder(page: Page, request: APIRequestContext, label:
   return { ...order, registrationId }
 }
 
+export const NAMES = "**/api/names"
+
+export type Command = Record<string, unknown> & { type: string }
+
+export const commandIn = (request: Request): Command | null =>
+  request.url().endsWith("/api/names") ? (JSON.parse(request.postData() ?? "{}") as { command?: Command }).command ?? null : null
+
+export const commandOf = (route: Route): Command => commandIn(route.request()) ?? { type: "" }
+
+export const onCommand = (type: string, handle: (route: Route, command: Command) => unknown, of?: string | ((command: Command) => boolean)) => (route: Route) => {
+  const command = commandOf(route)
+  const ofIt = of === undefined || (typeof of === "string" ? command.invoiceId === of || command.registrationId === of : of(command))
+  return command.type === type && ofIt ? handle(route, command) : route.fallback()
+}
+
+export const plainRead = (invoiceId: string) => (command: Command) => command.invoiceId === invoiceId && command.wait === undefined
+
 // The page's searches of a name answer that it is reserved, as for one the controller's owner reserved after an order's commit.
 export const answersReserved = (page: Page, label: string) =>
   page.route(`**/api/name/${hex(labelHash(label))}*`, (route) => route.fulfill({ json: { found: { type: "reserved" } } }))
@@ -594,7 +617,7 @@ export async function fakeRegisteredName(page: Page, label: string, links: { con
   records: () => { links: { contact: string; channel: string }; nonce: number } = () => ({ links, nonce: 0 })): Promise<KeptOrder> {
   const order = await keepOrder(page, `reg-${label.slice(0, 12)}`, null, label, links)
   const expiresAt = Math.floor(Date.now() / 1000) + YEAR_S
-  await page.route(`**/api/registration/${order.registrationId}*`, (route) => route.fulfill({ json: registrationView(order, { phase: registeredPhase(expiresAt), commitTx: "0x02", registerTx: "0x03" }) }))
+  await page.route(NAMES, onCommand("readRegistration", (route) => route.fulfill({ json: registrationView(order, { phase: registeredPhase(expiresAt), commitTx: "0x02", registerTx: "0x03" }) }), order.registrationId))
   await page.route("**/api/name/**", (route) => {
     const now = records()
     return route.fulfill({ json: registeredAnswer(order.owner, expiresAt, now.links, [], now.nonce) })

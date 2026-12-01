@@ -7,7 +7,9 @@ import {
 } from "viem"
 import { communityAgreed, type FailReason, type Preview, signedHash, termsLink } from "../../src/api.ts"
 import type { NamesSite } from "../../src/config.ts"
-import { codeHash, parseNameCode } from "../../src/crypto/code.ts"
+import { ed25519 } from "@noble/curves/ed25519"
+import { base64urlPadded, codeHash, fromBase64url, parseNameCode } from "../../src/crypto/code.ts"
+import { bindingMessage, personalDigestOf, requestMessage } from "../../src/crypto/wallet.ts"
 import { CHANNEL_KEY, CONTACT_KEY, durationFor, YEAR_S } from "../../src/crypto/registration.ts"
 import { CODES_ONLY, type Mode } from "../../src/mode.ts"
 import { labelProblem, LINK_MAX_BYTES, linkKind, type LinkKind, linkProblem, MAX_LABEL_LENGTH, MIN_LABEL_LENGTH } from "../../src/names.ts"
@@ -705,6 +707,25 @@ export async function createInvoice(body: Record<string, unknown>): Promise<Reco
   await injectedRefusal(order.length)
   await checkOrderSigner(order, sent)
   freshTimestamp(sent.timestamp)
+  return invoiceOrder(order, method, body)
+}
+
+export async function invoiceOrderAs(owner: Address, command: Record<string, unknown>): Promise<Record<string, unknown>> {
+  const order = orderOfCommand(owner, command.order)
+  const method = command.method
+  if (!isMethod(method)) throw badRequest()
+  if (!Number.isInteger(command.price)) throw badRequest()
+  refuseWhenCodesOnly()
+  await injectedRefusal(order.length)
+  return invoiceOrder(order, method, command)
+}
+
+const orderOfCommand = (owner: Address, v: unknown) => {
+  const fields = objectOf(v)
+  return orderBody({ ...fields, terms: signedTermsOf(fields.terms), owner })
+}
+
+async function invoiceOrder(order: OrderBody, method: Method, body: Record<string, unknown>): Promise<Record<string, unknown>> {
   const orderHash = orderHashOf("invoice", order, [method, body.price])
   const resent = existingOrder(order, orderHash)
   if (resent) return invoiceView(invoices.get(resent.invoiceId!)!)
@@ -745,9 +766,22 @@ function newRegistration(order: OrderBody, extra: NewRegistration, rv: Reveal): 
   return reg
 }
 
-export async function readInvoice(invoiceId: string, wait: string | null, seenVersion: number | null, seenPaid: string | null, seenFull: boolean): Promise<Record<string, unknown>> {
+const ownedBy = (owner: Address | null, reg: Registration | undefined): reg is Registration => reg !== undefined && (owner === null || reg.owner === owner)
+
+const ownInvoice = (invoiceId: string, owner: Address | null): Invoice => {
   const inv = invoices.get(invoiceId)
-  if (!inv) throw new HttpError(404, "not_found")
+  if (!inv || !ownedBy(owner, registrations.get(inv.registrationId))) throw new HttpError(404, "not_found")
+  return inv
+}
+
+const ownRegistration = (registrationId: string, owner: Address | null): Registration => {
+  const reg = registrations.get(registrationId)
+  if (!ownedBy(owner, reg)) throw new HttpError(404, "not_found")
+  return reg
+}
+
+export async function readInvoice(invoiceId: string, wait: string | null, seenVersion: number | null, seenPaid: string | null, seenFull: boolean, owner: Address | null = null): Promise<Record<string, unknown>> {
+  const inv = ownInvoice(invoiceId, owner)
   expireIfDue(inv)
   const reg = registrations.get(inv.registrationId)!
   if (wait !== null) {
@@ -757,9 +791,8 @@ export async function readInvoice(invoiceId: string, wait: string | null, seenVe
   return invoiceView(inv)
 }
 
-export async function readRegistration(registrationId: string, seenVersion: number | null): Promise<Record<string, unknown>> {
-  const reg = registrations.get(registrationId)
-  if (!reg) throw new HttpError(404, "not_found")
+export async function readRegistration(registrationId: string, seenVersion: number | null, owner: Address | null = null): Promise<Record<string, unknown>> {
+  const reg = ownRegistration(registrationId, owner)
   if (seenVersion !== null) await hold(reg.id, () => reg.version === seenVersion)
   return registrationView(reg)
 }
@@ -770,9 +803,8 @@ function expireIfDue(inv: Invoice): void {
   if (overdue(inv)) close(inv)
 }
 
-export async function cancelInvoice(invoiceId: string): Promise<Record<string, unknown>> {
-  const inv = invoices.get(invoiceId)
-  if (!inv) throw new HttpError(404, "not_found")
+export async function cancelInvoice(invoiceId: string, owner: Address | null = null): Promise<Record<string, unknown>> {
+  const inv = ownInvoice(invoiceId, owner)
   expireIfDue(inv)
   if (inv.status !== "open") throw new HttpError(409, "not_open")
   if (inv.amountPaid) throw new HttpError(409, "funded")
@@ -808,6 +840,18 @@ export async function registerWithCode(body: Record<string, unknown>): Promise<R
   if (!row) throw new HttpError(400, "code_invalid")
   await checkOrderSigner(order, sent)
   freshTimestamp(sent.timestamp)
+  return codeOrder(order, hash, row, body.reveal)
+}
+
+export async function codeOrderAs(owner: Address, command: Record<string, unknown>): Promise<Record<string, unknown>> {
+  if (typeof command.code !== "string") throw badRequest()
+  const order = orderOfCommand(owner, command.order)
+  const { hash, row } = prepaidOf(command.code)
+  if (!row) throw new HttpError(400, "code_invalid")
+  return codeOrder(order, hash, row, command.reveal)
+}
+
+async function codeOrder(order: OrderBody, hash: string, row: PrepaidCode, revealBody: unknown): Promise<Record<string, unknown>> {
   const orderHash = orderHashOf("register", order, [hash])
   const resent = existingOrder(order, orderHash)
   if (resent) return { registrationId: resent.id }
@@ -817,7 +861,7 @@ export async function registerWithCode(body: Record<string, unknown>): Promise<R
   const error = CODE_ERRORS[stateOf(row)]
   if (error) throw new HttpError(error === "code_invalid" ? 400 : 409, error)
   if (order.length < row.minLength) throw new HttpError(409, "code_not_covering")
-  const rv = await orderReveal({ ...order, disputeDays: DISPUTE_DAYS.code }, body.reveal)
+  const rv = await orderReveal({ ...order, disputeDays: DISPUTE_DAYS.code }, revealBody)
   const reg = newRegistration(order, { years: row.years, paid: 0, method: "code", prepaidCode: hash, phase: "queued", orderHash }, rv)
   row.state = "reserved"
   row.registrationId = reg.id
@@ -1100,9 +1144,8 @@ async function orderReveal(o: Ordered, body: unknown): Promise<Reveal> {
   return rv
 }
 
-export async function reveal(registrationId: string, body: Record<string, unknown>): Promise<Record<string, unknown>> {
-  const reg = registrations.get(registrationId)
-  if (!reg) throw new HttpError(404, "not_found")
+export async function reveal(registrationId: string, body: Record<string, unknown>, owner: Address | null = null): Promise<Record<string, unknown>> {
+  const reg = ownRegistration(registrationId, owner)
   const signature = checkSignature(body.signature)
   if (reg.label !== null) {
     if (reg.label === body.label && reg.intent?.signature === signature) return {}
@@ -1117,6 +1160,71 @@ export async function reveal(registrationId: string, body: Record<string, unknow
   changed(reg)
   void advance(reg)
   return {}
+}
+
+const SESSION_IDLE_MS = 3600_000
+const MAX_BINDING_SECONDS = 86400
+const ED25519_SPKI = "302a300506032b6570032100"
+const sessions = new Map<string, number>()
+
+export function newSession(): Record<string, unknown> {
+  const session = base64urlPadded(crypto.getRandomValues(new Uint8Array(32)))
+  sessions.set(session, Date.now())
+  return { session }
+}
+
+function liveSession(session: string | undefined): Uint8Array {
+  const last = session === undefined ? undefined : sessions.get(session)
+  if (last === undefined || Date.now() - last > SESSION_IDLE_MS) {
+    if (session !== undefined) sessions.delete(session)
+    throw new HttpError(401, "session_expired")
+  }
+  sessions.set(session!, Date.now())
+  return fromBase64url(session!)
+}
+
+interface Binding { owner: Address; publicKey: Uint8Array; scope: string[]; expires: number; fields: Uint8Array; signature: Uint8Array }
+
+function bindingOf(text: unknown): Binding {
+  if (typeof text !== "string") throw badRequest()
+  const bytes = fromBase64url(text)
+  const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength)
+  let at = 21
+  if (bytes.length < at || bytes[20] !== 44 || Buffer.from(bytes.slice(at, at + 12)).toString("hex") !== ED25519_SPKI) throw badRequest()
+  const publicKey = bytes.slice(at + 12, at + 44)
+  at += 44
+  const scope: string[] = []
+  for (let n = bytes[at++]; n > 0; n--) {
+    const tag = new TextDecoder().decode(bytes.slice(at + 1, at + 1 + bytes[at]))
+    if (!/^[A-Za-z0-9]+$/.test(tag)) throw badRequest()
+    scope.push(tag)
+    at += 1 + bytes[at]
+  }
+  if (bytes.length !== at + 8 + 65) throw badRequest()
+  const expires = Number(view.getBigInt64(at))
+  return { owner: getAddress(toHex(bytes.slice(0, 20))), publicKey, scope, expires, fields: bytes.slice(0, at + 8), signature: bytes.slice(at + 8) }
+}
+
+export async function checkNamesRequest(session: string | undefined, signature: string | undefined, text: string, scopeOf: (type: string) => string | null): Promise<{ owner: Address; command: Record<string, unknown> }> {
+  const sessionBytes = liveSession(session)
+  let body: Record<string, unknown>
+  let binding: Binding
+  try {
+    body = objectOf(JSON.parse(text))
+    binding = bindingOf(body.binding)
+  } catch {
+    throw badRequest()
+  }
+  const command = objectOf(body.command)
+  const tag = scopeOf(String(command.type))
+  if (!tag) throw badRequest()
+  const { owner } = binding
+  const now = nowSeconds()
+  if (binding.expires <= now || binding.expires > now + MAX_BINDING_SECONDS || (binding.scope.length > 0 && !binding.scope.includes(tag))) throw badRequest()
+  if (await recoverAddress({ hash: toHex(personalDigestOf(bindingMessage(binding.fields))), signature: toHex(binding.signature) }) !== owner) throw badRequest()
+  const verified = signature !== undefined && ed25519.verify(fromBase64url(signature), requestMessage(sessionBytes, "/api/names", new TextEncoder().encode(text)), binding.publicKey)
+  if (!verified) throw badRequest()
+  return { owner, command }
 }
 
 // --- signed requests from the owner code's key
@@ -1141,6 +1249,15 @@ export async function selectName(registrationId: string, body: Record<string, un
   const order = orderBody({ ...sent, owner: reg.owner })
   const revealBody = objectOf(body.reveal)
   await checkSigned(reg.owner, `simplex.domains name ${reg.id} ${order.labelHash} ${order.length} ${order.duration} ${order.commitment} ${sha256Hex(order.sealed)} ${order.terms} ${sent.timestamp}`, sent.timestamp, sent.signature)
+  return selected(reg, order, revealBody)
+}
+
+export async function selectNameAs(owner: Address, command: Record<string, unknown>): Promise<Record<string, unknown>> {
+  const reg = ownRegistration(String(command.registrationId), owner)
+  return selected(reg, orderOfCommand(reg.owner, command.order), objectOf(command.reveal))
+}
+
+async function selected(reg: Registration, order: OrderBody, revealBody: Record<string, unknown>): Promise<Record<string, unknown>> {
   const current = reg.labelHash === order.labelHash && reg.length === order.length && reg.duration === order.duration && reg.commitment === order.commitment && reg.sealed === order.sealed
     && reg.terms === order.terms
   if (current) return registrationView(reg)
@@ -1181,9 +1298,8 @@ function codeReservable(row: PrepaidCode, reg: Registration, length: number): vo
   if (length < row.minLength) throw new HttpError(409, "code_not_covering")
 }
 
-export async function retry(registrationId: string): Promise<Record<string, unknown>> {
-  const reg = registrations.get(registrationId)
-  if (!reg) throw new HttpError(404, "not_found")
+export async function retry(registrationId: string, owner: Address | null = null): Promise<Record<string, unknown>> {
+  const reg = ownRegistration(registrationId, owner)
   // only a commitment that lapsed unsigned is committed again
   if (control.writeDelayMs) await sleep(control.writeDelayMs)
   if (!lapsed(reg)) throw badRequest()
@@ -1205,6 +1321,10 @@ export async function find(body: Record<string, unknown>): Promise<Record<string
   if (typeof owner !== "string" || !isAddress(owner)) throw badRequest()
   const address = getAddress(owner)
   await checkSigned(address, `simplex.domains find ${address.toLowerCase()} ${body.timestamp}`, body.timestamp, body.signature)
+  return findAs(address)
+}
+
+export function findAs(address: Address): Record<string, unknown> {
   const all = [...registrations.values()].filter((r) => r.owner === address).reverse()
   // a balance never expires, so an older order holding one is listed after the newest
   const found = [...all.slice(0, FOUND_MAX), ...all.slice(FOUND_MAX).filter((r) => (balances.get(r.id)?.amount ?? 0) > 0)]

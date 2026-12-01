@@ -2,7 +2,7 @@ import { type APIRequestContext, expect, type Page } from "@playwright/test"
 import { labelHash } from "../src/crypto/registration.ts"
 import { hex } from "../src/crypto/wallet.ts"
 import {
-  AGREE, agreeToTerms, CHECKOUT_KEY, codeField, control, keepOrder, MOCK, onStep, payButton, recordedFrames, recordFrames, registrationView, savedToReview, search, shot, startOrder, takenOrder, test, toCodeStep, toFullReview, toReview,
+  AGREE, agreeToTerms, CHECKOUT_KEY, codeField, commandIn, control, keepOrder, MOCK, NAMES, onCommand, onStep, payButton, recordedFrames, recordFrames, registrationView, savedToReview, search, shot, startOrder, takenOrder, test, toCodeStep, toFullReview, toReview,
   uniqueLabel, useCode, waitRegistered,
 } from "./helpers.ts"
 
@@ -46,12 +46,13 @@ function apiCalls(page: Page): string[] {
   const calls: string[] = []
   page.on("request", (r) => {
     const url = new URL(r.url())
-    if (url.pathname.startsWith("/api/")) calls.push(`${r.method()} ${url.pathname}`)
+    const command = commandIn(r)
+    if (url.pathname.startsWith("/api/")) calls.push(`${r.method()} ${url.pathname}${command ? ` ${command.type}` : ""}`)
   })
   return calls
 }
 
-const PAYMENT_CALL = /^POST \/api\/invoice$/
+const PAYMENT_CALL = /^POST \/api\/names order$/
 
 // No control of the page's that pays or chooses how: methods, Pay, a new invoice or Pay with ETH.
 async function noPaymentUi(page: Page): Promise<void> {
@@ -207,7 +208,7 @@ test("a valid prepaid code opens the search for the names it covers and register
   await page.waitForURL(/\?registration=/)
   await waitRegistered(page, label)
   expect(calls.filter((c) => PAYMENT_CALL.test(c)), "nothing was paid").toEqual([])
-  expect(calls).toContain("POST /api/name/register")
+  expect(calls).toContain("POST /api/names codeOrder")
 })
 
 test("a code taken off on Check your order leaves the code field in place of payment, and a code there registers", async ({ page, request }) => {
@@ -268,7 +269,7 @@ test("a registration ended in its dispute period is shown with Register with cod
   await setMode(request, "codes")
   const label = uniqueLabel("endc")
   const order = await keepOrder(page, `reg-${label}`, null, label)
-  await page.route(`**/api/registration/${order.registrationId}*`, (route) => route.fulfill({ json: registrationView(order, { phase: { type: "ended" }, commitTx: "0x02", registerTx: "0x03" }) }))
+  await page.route(NAMES, onCommand("readRegistration", (route) => route.fulfill({ json: registrationView(order, { phase: { type: "ended" }, commitTx: "0x02", registerTx: "0x03" }) }), order.registrationId))
   await page.goto(`/?registration=${order.registrationId}`)
   await expect(onStep(page).getByRole("heading", { name: "Registration cancelled" })).toBeVisible()
   await expect(onStep(page).getByRole("button", { name: "Search a name" })).toHaveCount(0)

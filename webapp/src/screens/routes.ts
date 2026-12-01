@@ -20,4 +20,6 @@ export const CODE_URL = "/#/code"
 export const editUrl = (registrationId: string) => `/#/edit/${registrationId}`
 // Check your code opened from an order's page, which goes on to the order a name code finds rather than to Your names
 export const CODE_FROM_ORDER_URL = `${CODE_URL}?from=order`
+export const codeFromOrderUrl = (reference: string) => `${CODE_FROM_ORDER_URL}&reference=${encodeURIComponent(reference)}`
 export const fromOrder = (hashQuery: URLSearchParams) => hashQuery.get("from") === "order"
+export const orderReference = (hashQuery: URLSearchParams) => hashQuery.get("reference")

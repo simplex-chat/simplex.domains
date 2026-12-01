@@ -43,6 +43,7 @@ export interface OrderState {
   hold: Hold | null
   price: number | null
   gone: boolean
+  notHeld: boolean
   codeRefused: boolean
   // the service said the order's code is unspent, which the failed page waits for before saying so
   codeKept: boolean
@@ -60,6 +61,7 @@ export type OrderEvent =
   | { type: "record-changed"; record: OrderRecord | null; cardSubmittedAt: string | null }
   | { type: "read-failed" }
   | { type: "not-found" }
+  | { type: "not-held" }
   | { type: "tick"; now: number }
   | { type: "card-started" }
   | { type: "card-submitted"; at: string }
@@ -88,7 +90,7 @@ export type OrderEvent =
   | { type: "hold-ended" }
 
 export function initialState(reference: string, hold: Hold | null, reveal: Reveal | null = null): OrderState {
-  return { reference, seq: 0, now: 0, invoice: null, view: null, record: null, cardSubmittedAt: null, cardFailed: false, reveal, busy: null, note: null, hold, price: null, gone: false, codeRefused: false, codeKept: false, codeCheckAt: null, ask: null, nameStatus: null, since: null }
+  return { reference, seq: 0, now: 0, invoice: null, view: null, record: null, cardSubmittedAt: null, cardFailed: false, reveal, busy: null, note: null, hold, price: null, gone: false, notHeld: false, codeRefused: false, codeKept: false, codeCheckAt: null, ask: null, nameStatus: null, since: null }
 }
 
 const stageOf = (view: RegistrationView) => `${view.id} ${view.phase.type}${view.phase.type === "committed" && view.label !== null ? " signed" : ""}`
@@ -103,12 +105,13 @@ function apply(s: OrderState, e: OrderEvent): OrderState {
     case "answered":
       if (e.seq <= s.seq) return s
       // a reveal the view shows as stored is no longer sending, so one the service clears is signed again under the same key
-      return { ...s, seq: e.seq, now: e.now, invoice: e.invoice, view: e.view, record: e.record, cardSubmittedAt: e.cardSubmittedAt, ask: askKept(s.ask, e.record?.label ?? e.view.label),
+      return { ...s, seq: e.seq, now: e.now, invoice: e.invoice, view: e.view, record: e.record, notHeld: false, cardSubmittedAt: e.cardSubmittedAt, ask: askKept(s.ask, e.record?.label ?? e.view.label),
         nameStatus: e.nameStatus, since: sinceOf(s.since, e.view, e.now), reveal: e.view.label !== null && s.reveal ? { ...s.reveal, sending: false } : s.reveal,
         busy: s.busy === "retry" && !lapsedOf(e.view) ? null : s.busy }
     case "record-changed": return { ...s, record: e.record, cardSubmittedAt: e.cardSubmittedAt, ask: askKept(s.ask, e.record?.label ?? null) }
     case "read-failed": return s
     case "not-found": return { ...s, gone: true }
+    case "not-held": return { ...s, notHeld: true }
     case "tick": return { ...s, now: e.now }
     case "card-submitted": return { ...s, cardSubmittedAt: e.at }
     case "card-failed": return { ...s, cardFailed: true }
@@ -198,6 +201,7 @@ export const costOf = (view: RegistrationView, invoice: InvoiceView | null): num
 
 export function screenOf(s: OrderState): OrderKind {
   if (s.gone) return "status:unknown-link"
+  if (s.notHeld) return "not-on-device"
   if (s.price !== null) return "status:price-changed"
   const { invoice, view, record } = s
   if (!view) return "status:unreadable"

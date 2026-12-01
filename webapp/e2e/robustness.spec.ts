@@ -1,6 +1,6 @@
 import { expect, type Page, type Route } from "@playwright/test"
 import {
-  channelLink, contactLink, recordedFrames, recordFrames, CHECKOUT_KEY, checkoutOwnerCode, CODE_HEADING, codeField, control, mockRegistration, okPreview, onStep, payButton, REGISTRATION_MS, registeredAnswer, registrationOf, savedToReview, search, selectedToReview, shot,
+  channelLink, commandIn, contactLink, recordedFrames, recordFrames, CHECKOUT_KEY, checkoutOwnerCode, CODE_HEADING, codeField, control, mockRegistration, NAMES, okPreview, onCommand, onStep, payButton, REGISTRATION_MS, registeredAnswer, registrationOf, savedToReview, search, selectedToReview, shot,
   shownCode, startOrder, restoreOrder, takenOrder, test, toCodeStep, toReview, uniqueLabel, useCode, waitRegistered, keepOrder, registeredPhase, registrationView, withStripeKey,
 } from "./helpers.ts"
 import { MAX_LABEL_LENGTH } from "../src/names.ts"
@@ -134,13 +134,14 @@ test("Get a new invoice keeps an invoice the service would not cancel", async ({
     { status: 503, body: { type: "provider_unavailable" }, text: "The invoice was not cancelled." },
   ]
   for (const answer of answers) {
-    await page.route("**/api/invoice/*/cancel", (route) => route.fulfill({ status: answer.status, json: answer.body }))
+    const refused = onCommand("cancel", (route) => route.fulfill({ status: answer.status, json: answer.body }))
+    await page.route(NAMES, refused)
     await page.getByRole("button", { name: "Get a new invoice" }).click()
     await expect(page.getByText(answer.text)).toBeVisible()
     await expect(page).toHaveURL(new RegExp(`order=${invoiceId}`))
-    await page.unroute("**/api/invoice/*/cancel")
+    await page.unroute(NAMES, refused)
   }
-  await page.route("**/api/invoice/*/cancel", (route) => route.fulfill({ status: 429, headers: { "retry-after": "2" }, json: { type: "rate_limited" } }))
+  await page.route(NAMES, onCommand("cancel", (route) => route.fulfill({ status: 429, headers: { "retry-after": "2" }, json: { type: "rate_limited" } })))
   await page.getByRole("button", { name: "Get a new invoice" }).click()
   await expect(page.locator("[aria-hidden=true]", { hasText: /^Too many attempts\. Please try again in/ })).toBeVisible()
   await expect(page).toHaveURL(new RegExp(`order=${invoiceId}`))
@@ -163,8 +164,8 @@ test("a registered order opened in a browser without its code offers restore", a
   const other = await browser.newContext()
   const page2 = await other.newPage()
   await page2.goto(`/?order=${invoiceId}`)
-  await expect(page2.getByText("Its name code is not in this browser.")).toBeVisible()
-  await page2.getByRole("button", { name: "Restore with your name code" }).click()
+  await expect(onStep(page2).getByRole("heading", { name: "The name code is not in this browser" })).toBeVisible()
+  await page2.getByRole("button", { name: "Enter your name code" }).click()
   await codeField(page2).fill(ownerCode)
   await page2.getByRole("button", { name: "Add to Your names" }).click()
   // back on the order's page, which now has the code
@@ -178,7 +179,7 @@ test("a selection refused for a name taken meanwhile says the name is no longer 
   const { invoiceId } = await takenOrder(page, request, uniqueLabel("rtt"))
   const registrationId = await registrationOf(request, invoiceId)
   await page.goto(`/#/?order=${registrationId}`)
-  await page.route("**/api/registration/*/name", (route) => route.fulfill({ status: 409, json: { type: "name_taken" } }))
+  await page.route(NAMES, onCommand("selectName", (route) => route.fulfill({ status: 409, json: { type: "name_taken" } })))
   await selectedToReview(page, uniqueLabel("rtt2"))
   await onStep(page).getByRole("button", { name: "Register with your payment" }).click()
   await expect(onStep(page).getByRole("heading", { name: "This name is no longer available" })).toBeVisible()
@@ -279,7 +280,7 @@ test("money paid after the close that the service cannot credit by itself sends 
   await expect(onStep(page).getByText(`To have it credited, please contact support via chat@simplex.chat or SimpleX, with the name and the order reference ${invoiceId}.`)).toBeVisible()
   await expect(onStep(page).getByRole("button", { name: "Get a refund" })).toHaveCount(0)
   const reads: string[] = []
-  page.on("request", (r) => { if (r.url().includes(`/api/invoice/${invoiceId}`)) reads.push(r.url()) })
+  page.on("request", (r) => { if (commandIn(r)?.invoiceId === invoiceId) reads.push(r.postData() ?? "") })
   await page.waitForTimeout(7_000)
   expect(reads, "no reads once only support can credit it").toEqual([])
   await page.goto("/#/names")
@@ -316,7 +317,7 @@ const UNREAD_ROUND_MS = 8_000
 test("a row Your names could not read is read again while the page stays open", async ({ page }) => {
   const { invoiceId } = await startOrder(page, uniqueLabel("unread"), { method: "btc" })
   let refused = true
-  await page.route(`**/api/invoice/${invoiceId}*`, (route) => refused ? route.fulfill({ status: 503, json: { type: "provider_unavailable" } }) : route.continue())
+  await page.route(NAMES, onCommand("readInvoice", (route) => refused ? route.fulfill({ status: 503, json: { type: "provider_unavailable" } }) : route.continue(), invoiceId))
   await page.goto("/#/names")
   const chip = page.locator(".list-row .chip")
   await expect(chip).toHaveText("Not checked")
@@ -329,7 +330,7 @@ test("Your names draws a row as last read while the service's config cannot be r
   const expiresAt = Math.floor(Date.now() / 1000) + ROW_YEAR_S
   const registered = registrationView(order, { phase: registeredPhase(expiresAt), commitTx: "0x02", registerTx: "0x03" })
   await page.evaluate(([id, view]) => localStorage.setItem("simplex-names-seen", JSON.stringify({ [id]: { view, invoice: null } })), [order.registrationId, registered] as const)
-  await page.route(`**/api/registration/${order.registrationId}*`, (route) => route.fulfill({ json: registered }))
+  await page.route(NAMES, onCommand("readRegistration", (route) => route.fulfill({ json: registered }), order.registrationId))
   await page.route("**/api/name/**", (route) => route.fulfill({ json: registeredAnswer(order.owner, expiresAt, { contact: "", channel: "" }) }))
   let unread = true
   await page.route("**/api/config", (route) => unread ? route.fulfill({ status: 500, json: { type: "internal" } }) : route.continue())
@@ -444,7 +445,7 @@ test("paying by card during an outage keeps the order on screen", async ({ page 
 test("a rate-limited cancel holds, and the hold outlives the page drawing itself again", async ({ page, request }) => {
   const { invoiceId } = await startOrder(page, uniqueLabel("hold"), { method: "btc" })
   let cancels = 0
-  await page.route("**/cancel", (route) => { cancels++; return route.fulfill({ status: 429, headers: { "retry-after": "20" }, json: { type: "rate_limited" } }) })
+  await page.route(NAMES, onCommand("cancel", (route) => { cancels++; return route.fulfill({ status: 429, headers: { "retry-after": "20" }, json: { type: "rate_limited" } }) }))
   await page.getByText("Cancel this invoice", { exact: true }).click()
   await expect(page.getByText("Too many attempts", { exact: true })).toBeVisible()
   await page.getByText("Cancel this invoice", { exact: true }).click()
@@ -465,7 +466,7 @@ test("a rate-limited cancel holds, and the hold outlives the page drawing itself
 test("Back from a paused order keeps the order paused", async ({ page }) => {
   await search(page, uniqueLabel("pause"))
   await toReview(page)
-  await page.route("**/api/invoice", (route) => route.request().method() === "POST" ? route.fulfill({ status: 429, headers: { "retry-after": "20" }, json: { type: "rate_limited" } }) : route.continue())
+  await page.route(NAMES, onCommand("order", (route) => route.fulfill({ status: 429, headers: { "retry-after": "20" }, json: { type: "rate_limited" } })))
   await payButton(page).click()
   await expect(page.locator(".outcome .notice span[aria-hidden=true]")).toHaveText(/^Too many attempts\. Please try again in \d+ seconds\.$/)
   await page.goBack()
@@ -481,11 +482,10 @@ test("an order on its way keeps its method as sent until it is answered", async 
   await toReview(page)
   let answer: () => void = () => undefined
   const answered = new Promise<void>((resolve) => { answer = resolve })
-  await page.route("**/api/invoice", async (route) => {
-    if (route.request().method() !== "POST") return route.continue()
+  await page.route(NAMES, onCommand("order", async (route) => {
     await answered
     await route.fulfill({ status: 500, json: { type: "internal" } })
-  })
+  }))
   await payButton(page).click()
   for (const radio of await page.getByRole("radio").all()) await expect(radio).toHaveAttribute("aria-disabled", "true")
   // a click Playwright would wait on, as on any control marked disabled, comes as the page hears it
@@ -494,6 +494,62 @@ test("an order on its way keeps its method as sent until it is answered", async 
   answer()
   await expect(page.getByRole("heading", { name: "The order could not be placed" })).toBeVisible()
   await page.unrouteAll({ behavior: "wait" })
+})
+
+test("an order its tab built over 10 minutes ago is built anew when sent again, as its free days and deadline age", async ({ page }) => {
+  await search(page, uniqueLabel("aged"))
+  await toReview(page)
+  const failing = onCommand("order", (route) => route.fulfill({ status: 500, json: { type: "internal" } }))
+  await page.route(NAMES, failing)
+  await payButton(page).click()
+  await expect(page.getByRole("heading", { name: "The order could not be placed" })).toBeVisible()
+  await page.unroute(NAMES, failing)
+  const HOURS_AGO_S = 2 * 3600
+  await page.evaluate(([key, ago]) => {
+    const c = JSON.parse(sessionStorage.getItem(key)!)
+    const request = { ...c.sent.request, duration: c.sent.request.duration + ago }
+    sessionStorage.setItem(key, JSON.stringify({ ...c, sent: { ...c.sent, request, builtAt: (c.sent.builtAt ?? Date.now()) - ago * 1000 } }))
+  }, [CHECKOUT_KEY, HOURS_AGO_S] as const)
+  await page.getByRole("button", { name: "Try again" }).click()
+  await expect(page.getByRole("heading", { name: "Pay with Bitcoin" })).toBeVisible()
+})
+
+const SIGNED_BY_EARLIER_PAGE = { timestamp: 1700000000, signature: `0x${"ab".repeat(65)}` }
+
+test("a checkout the page before request keys kept, its order signed and aged, is built anew when sent again", async ({ page }) => {
+  await search(page, uniqueLabel("kept"))
+  await toReview(page)
+  const failing = onCommand("order", (route) => route.fulfill({ status: 500, json: { type: "internal" } }))
+  await page.route(NAMES, failing)
+  await payButton(page).click()
+  await expect(page.getByRole("heading", { name: "The order could not be placed" })).toBeVisible()
+  await page.unroute(NAMES, failing)
+  const HOURS_AGO_S = 2 * 3600
+  await page.evaluate(([key, ago, signed]) => {
+    const c = JSON.parse(sessionStorage.getItem(key)!)
+    const { builtAt: _, ...sent } = c.sent
+    sessionStorage.setItem(key, JSON.stringify({ ...c, sent: { ...sent, request: { ...sent.request, ...signed, duration: sent.request.duration + ago } } }))
+  }, [CHECKOUT_KEY, HOURS_AGO_S, SIGNED_BY_EARLIER_PAGE] as const)
+  await page.getByRole("button", { name: "Try again" }).click()
+  await expect(page.getByRole("heading", { name: "Pay with Bitcoin" })).toBeVisible()
+})
+
+test("an order the page before request keys recorded is read and cancelled in the new form", async ({ page, request }) => {
+  const label = uniqueLabel("rec")
+  const { invoiceId } = await startOrder(page, label, { method: "btc" })
+  await expect(page.getByRole("heading", { name: "Pay with Bitcoin" })).toBeVisible()
+  const registrationId = await registrationOf(request, invoiceId)
+  await page.evaluate(([key, signed]) => {
+    const record = JSON.parse(localStorage.getItem(key)!)
+    localStorage.setItem(key, JSON.stringify({ ...record, request: { ...record.request, ...signed } }))
+  }, [`simplex-names:order:${registrationId}`, SIGNED_BY_EARLIER_PAGE] as const)
+  const sent: string[] = []
+  page.on("request", (r) => { const type = commandIn(r)?.type; if (type) sent.push(type) })
+  await page.reload()
+  await expect(page.getByRole("heading", { name: "Pay with Bitcoin" })).toBeVisible()
+  await page.getByRole("button", { name: "Cancel this invoice" }).click()
+  await expect(page.getByRole("heading", { name: "Invoice closed" })).toBeVisible()
+  expect(sent).toEqual(expect.arrayContaining(["readInvoice", "cancel"]))
 })
 
 test("Find the order shows a wait met elsewhere in the tab", async ({ page, request }) => {
@@ -547,10 +603,11 @@ test("Back returns to where a page was left, a slow page included, and a reload 
   await page.evaluate((y) => scrollTo(0, y), orderPlace)
   await page.locator("header .top-links a[href='/#/names']").dispatchEvent("click")
   await expect(page.getByRole("heading", { name: "Your names" })).toBeVisible()
-  await page.route(`**/api/invoice/${invoiceId}*`, async (route) => {
+  const slow = onCommand("readInvoice", async (route) => {
     await new Promise((resolve) => setTimeout(resolve, 900))
     await route.continue()
-  })
+  }, invoiceId)
+  await page.route(NAMES, slow)
   // the page left stays in sight, out of reach, until the slow order is read
   const heldInert = page.evaluate(() => new Promise<void>((resolve) => {
     const main = document.querySelector<HTMLElement>("body > main")!
@@ -565,7 +622,7 @@ test("Back returns to where a page was left, a slow page included, and a reload 
   await expect(page.getByRole("heading", { name: "Your names" })).toBeVisible()
   await expect(page.getByRole("heading", { name: "Pay with Bitcoin" })).toBeVisible()
   await scrolledNear(page, orderPlace)
-  await page.unroute(`**/api/invoice/${invoiceId}*`)
+  await page.unroute(NAMES, slow)
 })
 
 // A copied tab pays with Monero or with a code; the first tab's Bitcoin invoice opens instead, its page saying so until it
@@ -649,11 +706,11 @@ test("Your names moves no row once drawn as its reads answer, on a browser's fir
     }
     for (const [order, change] of kept) {
       const view = registrationView(order, change)
-      await context.route(`**/api/registration/${order.registrationId}*`, (route) => slowly(view, route))
-      if (order.invoiceId) await context.route(`**/api/invoice/${order.invoiceId}*`, (route) => slowly({ invoiceId: order.invoiceId, status: "paid", amount: 10000,
+      await context.route(NAMES, onCommand("readRegistration", (route) => slowly(view, route), order.registrationId))
+      if (order.invoiceId) await context.route(NAMES, onCommand("readInvoice", (route) => slowly({ invoiceId: order.invoiceId, status: "paid", amount: 10000,
         currency: "usd", expiresAt: new Date().toISOString(), kind: "name", registration: view,
         ...(order.registrationId === "reg-still4" ? { cryptoCurrency: "card", clientSecret: "pi_still_secret", amountPaid: 10000 }
-          : { cryptoCurrency: "btc", cryptoAmount: "0.00156", address: "bcrt1q", cryptoAmountPaid: "0.00156", paidInFull: true }) }, route))
+          : { cryptoCurrency: "btc", cryptoAmount: "0.00156", address: "bcrt1q", cryptoAmountPaid: "0.00156", paidInFull: true }) }, route), order.invoiceId))
     }
     // the first name has its two chats, the other none
     await context.route("**/api/name/**", (route) => slowly(registeredAnswer(kept[0][0].owner, now + ROW_YEAR_S, { contact: "", channel: "" },
@@ -745,7 +802,7 @@ test("a row drawn from the last reads stays drawn as it was, until its name regi
     const now = Math.floor(Date.now() / 1000)
     const registering = registrationView(order, { phase: { type: "registering" }, commitTx: "0x02", registerTx: "0x03" })
     await page.evaluate(([id, view]) => localStorage.setItem("simplex-names-seen", JSON.stringify({ [id]: { view, invoice: null } })), [order.registrationId, registering] as const)
-    await page.route(`**/api/registration/${order.registrationId}*`, (route) => route.fulfill({ json: registrationView(order, { phase: registeredPhase(now + ROW_YEAR_S), commitTx: "0x02", registerTx: "0x03" }) }))
+    await page.route(NAMES, onCommand("readRegistration", (route) => route.fulfill({ json: registrationView(order, { phase: registeredPhase(now + ROW_YEAR_S), commitTx: "0x02", registerTx: "0x03" }) }), order.registrationId))
     await page.route("**/api/name/**", async (route) => {
       await new Promise((wait) => setTimeout(wait, ROW_READ_MS))
       await route.fulfill({ json: registeredAnswer(order.owner, now + ROW_YEAR_S, { contact: contactLink("R1"), channel: "" }, [linkedChat("contact")]) })
@@ -773,7 +830,7 @@ test("a row drawn not read after the bound keeps its height on a phone when its 
   await page.setViewportSize(SIZES[1])
   const order = await keepOrder(page, "reg-late", null, "lateanswername", { contact: contactLink("R1"), channel: "" })
   const now = Math.floor(Date.now() / 1000)
-  await page.route(`**/api/registration/${order.registrationId}*`, (route) => route.fulfill({ json: registrationView(order, { phase: registeredPhase(now + ROW_YEAR_S), commitTx: "0x02", registerTx: "0x03" }) }))
+  await page.route(NAMES, onCommand("readRegistration", (route) => route.fulfill({ json: registrationView(order, { phase: registeredPhase(now + ROW_YEAR_S), commitTx: "0x02", registerTx: "0x03" }) }), order.registrationId))
   await page.route("**/api/name/**", async (route) => {
     await new Promise((wait) => setTimeout(wait, LATE_ANSWER_MS))
     await route.fulfill({ json: registeredAnswer(order.owner, now + ROW_YEAR_S, { contact: contactLink("R1"), channel: "" }, [linkedChat("contact")]) })
@@ -859,7 +916,7 @@ test("a read that does not answer leaves the row's place to the reading note, th
   // the newest row first, whose read the older one's waits behind
   await keepOrder(page, "reg-hung1", null, "neveranswered")
   await keepOrder(page, "reg-hung0", null, "answeredfirst")
-  await page.route("**/api/registration/reg-hung1*", () => undefined)
+  await page.route(NAMES, onCommand("readRegistration", () => undefined, "reg-hung1"))
   await page.goto("/#/names")
   await expect(page.locator(".list-row")).toHaveCount(1)
   await expect(page.getByRole("status").filter({ hasText: "Reading your names…" })).toBeVisible()
@@ -887,10 +944,10 @@ test("a drawn order that a newer order of its name replaces keeps its place unti
   await restored.waitForURL((url) => url.searchParams.get("order") !== invoiceId)
   const second = new URL(restored.url()).searchParams.get("order")!
   await other.close()
-  await page.route(`**/api/invoice/${second}*`, async (route) => {
+  await page.route(NAMES, onCommand("readInvoice", async (route) => {
     await new Promise((wait) => setTimeout(wait, ROW_READ_MS))
     await route.fallback()
-  })
+  }, second))
   await recordFrames(page, () => {
     const main = document.querySelector("body > main")!
     if (main.querySelector("h1")?.textContent !== "Your names") return null

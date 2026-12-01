@@ -30,8 +30,7 @@ const CHECKOUT_NOTE = "checkout-note"
 const SAVED_LABEL = "I have saved my name code"
 // the dApp that registers a name paid for in ETH
 const DAPP_URL = "https://app.simplex.domains"
-// the service takes a signed order's timestamp within this many seconds; an older one is signed anew
-const SIGNED_WINDOW_S = 600
+const SENT_FRESH_MS = 600_000
 
 const years = (c: session.Checkout) => api.termYears(c.community, c.code?.years ?? c.years)
 // a card order waiting for Stripe holds a second paid order; an order with a code, or with a taken order's payment, is no second charge, so it holds none
@@ -41,7 +40,7 @@ const payLabel = (c: session.Checkout, codesOnly: boolean) => c.code || c.order?
 
 function waitingCardOrder(): WaitingOrder | null {
   const order = store.orders().find((o) => o.method === "card" && o.cardSubmittedAt && o.invoiceId)
-  return order ? { registrationId: order.registrationId, invoiceId: order.invoiceId! } : null
+  return order ? { registrationId: order.registrationId, invoiceId: order.invoiceId!, ownerCode: order.ownerCode } : null
 }
 
 let state: CheckoutState
@@ -110,10 +109,10 @@ const setLink = (kind: LinkKind, link: string) => {
 }
 
 // Follows an invoice, each answer once it moves on from the one seen, while `followed` returns true; an invoice the service forgot is null.
-async function follow(invoiceId: string, signal: AbortSignal, followed: (seen: api.InvoiceView | null) => boolean, seen?: api.InvoiceView): Promise<void> {
+async function follow(signer: api.Signer, invoiceId: string, signal: AbortSignal, followed: (seen: api.InvoiceView | null) => boolean, seen?: api.InvoiceView): Promise<void> {
   while (!signal.aborted) {
     try {
-      seen = await api.readInvoice(invoiceId, seen && api.seenOf(seen), signal)
+      seen = await api.readInvoice(signer, invoiceId, seen && api.seenOf(seen), signal)
     } catch (e) {
       // the service forgets an unpaid invoice some time after it closes; other errors are waited out
       if (e instanceof api.ApiError && e.code === "not_found") return void followed(null)
@@ -126,7 +125,7 @@ async function follow(invoiceId: string, signal: AbortSignal, followed: (seen: a
 }
 
 // The card order blocks a second one only while its invoice is open, so checkout follows it and opens up when it settles or closes.
-const settleWaiting = (waiting: WaitingOrder, signal: AbortSignal) => follow(waiting.invoiceId, signal, (seen) => seen?.status === "open" || settled(waiting, signal))
+const settleWaiting = (waiting: WaitingOrder, signal: AbortSignal) => follow(flow.signerOf(waiting.ownerCode), waiting.invoiceId, signal, (seen) => seen?.status === "open" || settled(waiting, signal))
 
 function settled(waiting: WaitingOrder, signal: AbortSignal): false {
   store.updateOrder(waiting.registrationId, { cardSubmittedAt: undefined })
@@ -143,8 +142,9 @@ const unpaid = (i: api.InvoiceView | null): i is api.InvoiceView => i?.status ==
 // An unpaid invoice this browser made is pointed at, not blocking a new order, and followed until paid or closed; only the newest few are asked.
 async function showOpenOrder(signal: AbortSignal): Promise<void> {
   const recent = store.orders().filter((o) => o.invoiceId && !o.cancelled && !o.replacedBy).slice(0, OPEN_ORDER_LOOKBACK)
-  const invoices = await Promise.all(recent.map((o) => api.readInvoice(o.invoiceId!).catch(() => null)))
-  const open = invoices.find(unpaid)
+  const invoices = await Promise.all(recent.map((o) => api.readInvoice(flow.signerOf(o.ownerCode), o.invoiceId!).catch(() => null)))
+  const at = invoices.findIndex(unpaid)
+  const open = invoices[at]
   if (!open || signal.aborted) return
   const show = (seen: api.InvoiceView | null) => {
     const order = unpaid(seen) ? { invoiceId: open.invoiceId } : null
@@ -152,7 +152,7 @@ async function showOpenOrder(signal: AbortSignal): Promise<void> {
     return order !== null
   }
   show(open)
-  void follow(open.invoiceId, signal, show, open)
+  void follow(flow.signerOf(recent[at].ownerCode), open.invoiceId, signal, show, open)
 }
 
 const row = (what: string, value: Kid, cls?: string) => el("div", { class: `trow${cls ? ` ${cls}` : ""}` }, el("span", {}, what), el("span", {}, value))
@@ -470,8 +470,8 @@ async function sendOrder(): Promise<void> {
   const draft: flow.Draft = { label: c.label, links, chain: c.chain, years: years(c), termStart: c.termStart, ownerCode: c.ownerCode!, terms, method: chosen }
   const of = JSON.stringify([draft, c.code?.display ?? method, c.price])
   try {
-    const fresh = c.sent?.of === of && api.serviceNow() / 1000 - c.sent.request.timestamp < SIGNED_WINDOW_S
-    const built = fresh ? c.sent! : { of, ...await flow.orderRequest(draft) }
+    const fresh = c.sent?.of === of && c.sent.builtAt !== undefined && api.serviceNow() - c.sent.builtAt < SENT_FRESH_MS
+    const built = fresh ? c.sent! : { of, ...await flow.orderRequest(draft), builtAt: api.serviceNow() }
     session.updateCheckout(c.label, { sent: built })
     try {
       if (c.order) {
@@ -486,13 +486,13 @@ async function sendOrder(): Promise<void> {
         return done(store.orderUrl(taken))
       }
       if (c.code) {
-        const res = await api.registerWithCode(built.request, c.code.display, c.chain.chainId)
+        const res = await api.registerWithCode(flow.signerOf(draft.ownerCode), built.request, c.code.display, c.chain.chainId)
         // the code is the order's now, so this tab registers no other name with it
         session.dropActiveCode(c.code.display)
         store.saveOrder({ ...flow.recordFor(draft, built, "code", 0, { registrationId: res.registrationId, invoiceId: null }), years: c.code.years, prepaidCode: c.code.display })
         return done(store.orderUrl({ invoiceId: null, registrationId: res.registrationId }))
       }
-      const res = await api.createOrder(built.request, method, c.price, c.chain.chainId)
+      const res = await api.createOrder(flow.signerOf(draft.ownerCode), built.request, method, c.price, c.chain.chainId)
       const paidBy = flow.paidWith(res)
       store.saveOrder({ ...flow.recordFor(draft, built, paidBy.method, paidBy.paid, { registrationId: res.registration.id, invoiceId: res.invoiceId }), years: c.years })
       done(store.orderUrl({ invoiceId: res.invoiceId, registrationId: res.registration.id }))
