@@ -3,6 +3,7 @@ import { createHash } from "node:crypto"
 import { fileURLToPath } from "node:url"
 import { keccak256, toHex } from "viem"
 import { labelHash, YEAR_S } from "../src/crypto/registration.ts"
+import { fromBase64url } from "../src/crypto/code.ts"
 import { checksumAddress, hex } from "../src/crypto/wallet.ts"
 import { newOwnerCode, walletOf } from "../src/flow.ts"
 import {
@@ -2127,9 +2128,10 @@ screen(3052, "names-rows-pending", async (r) => {
   }
   await codeStep(r.page, "rows-pending-here")
   await r.page.route(NAMES, onCommand("find", (route) => {
-    const { owner } = route.request().postDataJSON() as { owner: string }
-    if (owner.toLowerCase() === owners["rows-pending-finding"]) return held()
-    if (owner.toLowerCase() === owners["rows-pending-unchecked"]) return answer(route, 503, "provider_unavailable")
+    const { binding } = route.request().postDataJSON() as { binding: string }
+    const owner = checksumAddress(fromBase64url(binding).slice(0, 20)).toLowerCase()
+    if (owner === owners["rows-pending-finding"]) return held()
+    if (owner === owners["rows-pending-unchecked"]) return answer(route, 503, "provider_unavailable")
     return route.fallback()
   }))
   await yourNames(r.page, ["rows-pending-here", "rows-pending-finding"])
