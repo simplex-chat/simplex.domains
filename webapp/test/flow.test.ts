@@ -192,7 +192,7 @@ describe("revealOrder", () => {
   })
 })
 
-describe("an order of a registration without cleared records, as earlier pages made it", () => {
+describe("an order without cleared records, as earlier pages made it", () => {
   const orderedBefore = async (flow: Awaited<ReturnType<typeof modules>>["flow"]) => {
     const { request, owner } = await flow.orderRequest(draft())
     const commitment = hex(makeCommitment({
@@ -214,6 +214,19 @@ describe("an order of a registration without cleared records, as earlier pages m
     expect(await revealSigner(sent, built.request.duration, 14)).not.toBe(OWNER)
     const accepted = acceptTermsDigest(false, 31337n, fromHex(acceptance.policy), fromHex(built.request.commitment), fromHex(acceptance.termsHash), 0n, BigInt(sent.deadline))
     expect(await recoverAddress({ hash: hex(accepted) as Hex, signature: sent.acceptance.signature })).toBe(OWNER)
+  })
+
+  it("is the only one revealed without cleared records: an order of the present form answered with another duration is not", async () => {
+    const { flow } = await modules()
+    const built = await flow.orderRequest(draft())
+    const record = flow.recordFor(draft(), built, "btc", 20000, { registrationId: "reg1", invoiceId: "inv1" })
+    answers["POST /api/registration/reg1/reveal"] = {}
+    const acceptance = { community: false, policy: "0x5FC8d32690cc91D4c39d9d3abcBD16989F875707", termsHash: `0x${"c7".repeat(32)}`, nonce: 0 }
+    const duration = built.request.duration + 1
+    await flow.revealOrder(view({ ...built.request, duration }, { acceptance }), record)
+    const sent = calls[0].body as SentReveal
+    expect(await revealSigner(sent, duration, 14)).toBe(OWNER)
+    expect(await revealSigner(sent, duration, 14, false)).not.toBe(OWNER)
   })
 
   it("is restored with its code", async () => {

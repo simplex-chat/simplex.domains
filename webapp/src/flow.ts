@@ -31,8 +31,10 @@ function registrationOf(label: string, owner: Uint8Array, secret: Uint8Array, li
   }
 }
 
-const committedForm = (cleared: Registration, commitment: string): Registration =>
-  hex(makeCommitment(cleared)) === commitment ? cleared : { ...cleared, clearRecords: false }
+function committedForm(cleared: Registration, commitment: string): Registration {
+  const plain = { ...cleared, clearRecords: false }
+  return hex(makeCommitment(plain)) === commitment ? plain : cleared
+}
 
 export interface Draft {
   label: string
