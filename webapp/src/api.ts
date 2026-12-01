@@ -310,6 +310,17 @@ export const orderFields = (o: Omit<SentOrder, "owner" | "reveal">): OrderFields
 export interface RequestKey { privateKey: Uint8Array; binding: string }
 export type Signer = () => RequestKey
 
+type NameCommand =
+  | { type: "order"; order: OrderFields; method: Method; price: number; reveal: RevealBody }
+  | { type: "codeOrder"; order: OrderFields; code: string; reveal: RevealBody }
+  | { type: "find" }
+  | { type: "readRegistration"; registrationId: string; seenVersion?: number }
+  | { type: "readInvoice"; invoiceId: string; wait?: string; seenVersion?: number; seenPaid?: string; seenFull?: boolean }
+  | { type: "selectName"; registrationId: string; order: OrderFields; reveal: RevealBody }
+  | { type: "reveal"; registrationId: string; reveal: RevealBody }
+  | { type: "retry"; registrationId: string }
+  | { type: "cancel"; invoiceId: string }
+
 // A request is given up after this long, so a hung one never blocks the page for good. Long polls hold as long as
 // the service decides; a link edit answers once it is mined, which a fee bump can stretch to minutes.
 const REQUEST_TIMEOUT_MS = 60_000
@@ -328,7 +339,6 @@ let clockOffsetMs = 0
 let clockChanges = 0
 export const serviceNow = () => Date.now() + clockOffsetMs
 export const serviceSeconds = () => Math.floor(serviceNow() / 1000)
-export const clockVersion = () => clockChanges
 // requests that change something, on their way: a page loaded again meanwhile would never hear their answers
 let changing = 0
 export const changeOnItsWay = () => changing > 0
@@ -337,7 +347,7 @@ const call = <T>(method: string, path: string, body?: unknown, signal?: AbortSig
   send<T>(method, path, body === undefined ? undefined : JSON.stringify(body), body === undefined ? {} : { "content-type": "application/json" }, signal, timeoutMs)
 
 const NAMES_PATH = "/api/names"
-const READS = new Set(["readInvoice", "readRegistration", "find"])
+const READS = new Set<NameCommand["type"]>(["readInvoice", "readRegistration", "find"])
 let session: Promise<Uint8Array> | null = null
 
 const sessionOf = () => session ??= send<Record<string, unknown>>("POST", "/api/session", undefined, {}, undefined, REQUEST_TIMEOUT_MS, false).then(
@@ -350,7 +360,7 @@ const sessionOf = () => session ??= send<Record<string, unknown>>("POST", "/api/
     throw e instanceof ApiError && e.code !== "rate_limited" ? noAnswer() : e
   })
 
-async function names<T>(signer: Signer, command: Record<string, unknown>, signal?: AbortSignal, timeoutMs: number | null = REQUEST_TIMEOUT_MS): Promise<T> {
+async function names<T>(signer: Signer, command: NameCommand, signal?: AbortSignal, timeoutMs: number | null = REQUEST_TIMEOUT_MS): Promise<T> {
   const sendSigned = async () => {
     const used = sessionOf()
     const current = await used
@@ -358,7 +368,7 @@ async function names<T>(signer: Signer, command: Record<string, unknown>, signal
     const text = JSON.stringify({ binding, command })
     const signature = signRequest(privateKey, requestMessage(current, NAMES_PATH, utf8ToBytes(text)))
     const headers = { "content-type": "application/json", "simplex-session": base64urlPadded(current), "simplex-signature": base64urlPadded(signature) }
-    return send<T>("POST", NAMES_PATH, text, headers, signal, timeoutMs, !READS.has(String(command.type))).catch((e: unknown) => {
+    return send<T>("POST", NAMES_PATH, text, headers, signal, timeoutMs, !READS.has(command.type)).catch((e: unknown) => {
       if (e instanceof ApiError && e.code === "session_expired" && session === used) session = null
       throw e
     })
