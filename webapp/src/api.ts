@@ -347,28 +347,27 @@ const sessionOf = () => session ??= send<Record<string, unknown>>("POST", "/api/
   },
   (e: unknown) => {
     session = null
-    throw e
+    throw e instanceof ApiError && e.code !== "rate_limited" ? noAnswer() : e
   })
 
 async function names<T>(signer: Signer, command: Record<string, unknown>, signal?: AbortSignal, timeoutMs: number | null = REQUEST_TIMEOUT_MS): Promise<T> {
-  let used: Promise<Uint8Array> | null = null
   const sendSigned = async () => {
-    used = sessionOf()
+    const used = sessionOf()
     const current = await used
     const { owner, privateKey, binding } = signer()
     const text = JSON.stringify({ owner, binding, command })
     const signature = signRequest(privateKey, requestMessage(current, NAMES_PATH, utf8ToBytes(text)))
     const headers = { "content-type": "application/json", "simplex-session": base64urlPadded(current), "simplex-signature": base64urlPadded(signature) }
-    return send<T>("POST", NAMES_PATH, text, headers, signal, timeoutMs, !READS.has(String(command.type)))
+    return send<T>("POST", NAMES_PATH, text, headers, signal, timeoutMs, !READS.has(String(command.type))).catch((e: unknown) => {
+      if (e instanceof ApiError && e.code === "session_expired" && session === used) session = null
+      throw e
+    })
   }
   const clock = clockChanges
   try {
     return await sendSigned()
   } catch (e) {
-    if (e instanceof ApiError && e.code === "session_expired") {
-      if (session === used) session = null
-      return sendSigned()
-    }
+    if (e instanceof ApiError && e.code === "session_expired") return sendSigned()
     if (e instanceof ApiError && e.code === "bad_request" && clockChanges !== clock) return sendSigned()
     throw e
   }
