@@ -750,15 +750,15 @@ test("an order's links waiting for its name code open the order once another tab
   const { invoiceId, ownerCode } = await startOrder(page, label, { method: "xmr" })
   await expect(page.getByRole("heading", { name: "Pay with Monero" })).toBeVisible()
   const other = await browser.newContext()
-  const links = [`/?order=${invoiceId}`, `/?registration=${await registrationOf(request, invoiceId)}`]
-  const waiting = await Promise.all(links.map(async (link) => {
+  const links: [string, string][] = [[`/?order=${invoiceId}`, "Pay with Monero"], [`/?registration=${await registrationOf(request, invoiceId)}`, "This order is paid by invoice"]]
+  const waiting = await Promise.all(links.map(async ([link]) => {
     const tab = await other.newPage()
     await tab.goto(link)
     await expect(onStep(tab).getByRole("heading", { name: "The name code is not in this browser" }), link).toBeVisible()
     return tab
   }))
   await addNameCode(await other.newPage(), ownerCode)
-  for (const [i, tab] of waiting.entries()) await expect(tab.getByRole("heading", { name: "Pay with Monero" }), links[i]).toBeVisible()
+  for (const [i, tab] of waiting.entries()) await expect(onStep(tab).getByRole("heading", { name: links[i][1] }), links[i][0]).toBeVisible()
   await other.close()
 })
 
