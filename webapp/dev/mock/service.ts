@@ -711,11 +711,11 @@ export async function createInvoice(body: Record<string, unknown>): Promise<Reco
 }
 
 export async function invoiceOrderAs(owner: Address, command: Record<string, unknown>): Promise<Record<string, unknown>> {
-  refuseWhenCodesOnly()
   const order = orderOfCommand(owner, command.order)
   const method = command.method
   if (!isMethod(method)) throw badRequest()
   if (!Number.isInteger(command.price)) throw badRequest()
+  refuseWhenCodesOnly()
   await injectedRefusal(order.length)
   return invoiceOrder(order, method, command)
 }
@@ -1166,9 +1166,6 @@ const SESSION_IDLE_MS = 3600_000
 const MAX_BINDING_SECONDS = 86400
 const ED25519_SPKI = "302a300506032b6570032100"
 const sessions = new Map<string, number>()
-const COMMAND_TAGS: Record<string, string> = {
-  order: "order", codeOrder: "codeOrder", find: "find", readRegistration: "read", readInvoice: "read", selectName: "selectName", reveal: "reveal", retry: "retry", cancel: "cancel",
-}
 
 export function newSession(): Record<string, unknown> {
   const session = base64urlPadded(crypto.getRandomValues(new Uint8Array(32)))
@@ -1198,7 +1195,9 @@ function bindingOf(text: unknown): Binding {
   at += 44
   const scope: string[] = []
   for (let n = bytes[at++]; n > 0; n--) {
-    scope.push(new TextDecoder().decode(bytes.slice(at + 1, at + 1 + bytes[at])))
+    const tag = new TextDecoder().decode(bytes.slice(at + 1, at + 1 + bytes[at]))
+    if (!/^[A-Za-z0-9]+$/.test(tag)) throw badRequest()
+    scope.push(tag)
     at += 1 + bytes[at]
   }
   if (bytes.length !== at + 8 + 65) throw badRequest()
@@ -1206,23 +1205,19 @@ function bindingOf(text: unknown): Binding {
   return { owner: getAddress(toHex(bytes.slice(0, 20))), publicKey, scope, expires, fields: bytes.slice(0, at + 8), signature: bytes.slice(at + 8) }
 }
 
-export async function checkNamesRequest(session: string | undefined, signature: string | undefined, text: string): Promise<{ owner: Address; command: Record<string, unknown> }> {
+export async function checkNamesRequest(session: string | undefined, signature: string | undefined, text: string, scopeOf: (type: string) => string | null): Promise<{ owner: Address; command: Record<string, unknown> }> {
   const sessionBytes = liveSession(session)
   let body: Record<string, unknown>
-  try {
-    body = objectOf(JSON.parse(text))
-  } catch {
-    throw badRequest()
-  }
-  const command = objectOf(body.command)
-  const tag = COMMAND_TAGS[String(command.type)]
-  if (!tag) throw badRequest()
   let binding: Binding
   try {
+    body = objectOf(JSON.parse(text))
     binding = bindingOf(body.binding)
   } catch {
     throw badRequest()
   }
+  const command = objectOf(body.command)
+  const tag = scopeOf(String(command.type))
+  if (!tag) throw badRequest()
   const { owner } = binding
   const now = nowSeconds()
   if (binding.expires <= now || binding.expires > now + MAX_BINDING_SECONDS || (binding.scope.length > 0 && !binding.scope.includes(tag))) throw badRequest()

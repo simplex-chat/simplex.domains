@@ -38,26 +38,29 @@ const recordOf = (v: unknown) => typeof v === "object" && v !== null ? v as Reco
 
 type Command = (owner: Address, c: Record<string, unknown>) => Promise<unknown> | unknown
 
-const commands: Record<string, [Command, Limit?]> = {
-  order: [(o, c) => oneOrderAtATime(() => invoiceOrderAs(o, c))],
-  codeOrder: [(o, c) => oneOrderAtATime(() => codeOrderAs(o, c)), codeLimited],
-  find: [(o) => findAs(o), findLimited],
-  readInvoice: [(o, c) => readInvoice(String(c.invoiceId), textOf(c.wait), countOf(c.seenVersion), textOf(c.seenPaid), c.seenFull === true, o)],
-  readRegistration: [(o, c) => readRegistration(String(c.registrationId), countOf(c.seenVersion), o)],
-  selectName: [(o, c) => oneOrderAtATime(() => selectNameAs(o, c))],
-  reveal: [(o, c) => reveal(String(c.registrationId), recordOf(c.reveal), o)],
-  retry: [(o, c) => retry(String(c.registrationId), o)],
-  cancel: [(o, c) => cancelInvoice(String(c.invoiceId), o)],
+const commands: Record<string, [Command, string, Limit?]> = {
+  order: [(o, c) => oneOrderAtATime(() => invoiceOrderAs(o, c)), "order"],
+  codeOrder: [(o, c) => oneOrderAtATime(() => codeOrderAs(o, c)), "codeOrder", codeLimited],
+  find: [(o) => findAs(o), "find", findLimited],
+  readInvoice: [(o, c) => readInvoice(String(c.invoiceId), textOf(c.wait), countOf(c.seenVersion), textOf(c.seenPaid), c.seenFull === true, o), "read"],
+  readRegistration: [(o, c) => readRegistration(String(c.registrationId), countOf(c.seenVersion), o), "read"],
+  selectName: [(o, c) => oneOrderAtATime(() => selectNameAs(o, c)), "selectName"],
+  reveal: [(o, c) => reveal(String(c.registrationId), recordOf(c.reveal), o), "reveal"],
+  retry: [(o, c) => retry(String(c.registrationId), o), "retry"],
+  cancel: [(o, c) => cancelInvoice(String(c.invoiceId), o), "cancel"],
 }
 
 const headerOf = (req: IncomingMessage, name: string) => textOf(req.headers[name]) ?? undefined
 
 async function namesRequest(req: IncomingMessage, res: ServerResponse): Promise<void> {
   try {
-    const { owner, command } = await checkNamesRequest(headerOf(req, "simplex-session"), headerOf(req, "simplex-signature"), await readText(req))
-    const [handle, limit] = commands[String(command.type)]
-    limit?.(clientOf(req))
-    reply(res, 200, await handle(owner, command))
+    const scopeOf = (type: string) => {
+      const known = commands[type]
+      known?.[2]?.(clientOf(req))
+      return known?.[1] ?? null
+    }
+    const { owner, command } = await checkNamesRequest(headerOf(req, "simplex-session"), headerOf(req, "simplex-signature"), await readText(req), scopeOf)
+    reply(res, 200, await commands[String(command.type)][0](owner, command))
   } catch (e) {
     if (e instanceof HttpError) return refused(res, e)
     console.error(e)
