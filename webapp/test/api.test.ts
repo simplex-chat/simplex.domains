@@ -413,6 +413,36 @@ describe("service errors", () => {
     expect([refused, renewed]).toEqual([2, 1])
   })
 
+  it("takes a service that gives no session, as one without the new form answers, as the network failing, never as the order's refusal", async () => {
+    vi.stubGlobal("fetch", vi.fn(async (path: string) => path === "/api/session"
+      ? new Response(JSON.stringify({ type: "not_found" }), { status: 404 })
+      : new Response(JSON.stringify({ type: "session_expired" }), { status: 401 })))
+    const e = await readRegistration(SIGNER, "r1").then(() => null, (e: unknown) => e)
+    expect([e instanceof ApiError, (e as ApiError).code]).toEqual([true, "network"])
+  })
+
+  it("asks for a new session first after a resend was refused for an expired session too", async () => {
+    let issued = 0
+    let recovered = false
+    const live = new Set<string>()
+    const sent: number[] = []
+    vi.stubGlobal("fetch", vi.fn(async (path: string, init?: RequestInit) => {
+      if (path === "/api/session") {
+        const session = base64urlPadded(new Uint8Array(32).fill(100 + ++issued))
+        if (recovered) live.add(session)
+        return new Response(JSON.stringify({ session }), { status: 200 })
+      }
+      const fresh = live.has((init!.headers as Record<string, string>)["simplex-session"])
+      sent.push(fresh ? 1 : 0)
+      return fresh ? new Response(JSON.stringify(REGISTRATION), { status: 200 }) : new Response(JSON.stringify({ type: "session_expired" }), { status: 401 })
+    }))
+    await readRegistration(SIGNER, "r1").catch(() => null)
+    recovered = true
+    sent.length = 0
+    await readRegistration(SIGNER, "r1")
+    expect(sent).toEqual([1])
+  })
+
   it("takes a link preview whose image is no image the page can show as no answer, and an image the service dropped as none", async () => {
     answerWith(200, JSON.stringify(channelPreview({ ...GROUP, image: "data:image/png;base64,iVBORw0KGgo=" })))
     expect(await previewLink("x")).toMatchObject({ displayName: "Alice", kind: "channel", subscribers: 12, image: "data:image/png;base64,iVBORw0KGgo=" })
