@@ -69,6 +69,7 @@ const CHAIN_ABI = parseAbi([
   "event CommunityTermsAccepted(string name, address indexed holder, bytes32 termsHash)",
   "function addCommunityNames(string[] names)",
   "function setTextWithSig(bytes32 node, string key, string value, uint256 nonce, uint256 deadline, bytes sig)",
+  "function recordVersions(bytes32 node) view returns (uint64)",
 ])
 // the terms dev/deploy.ts linked on chain, by their hashes, and the terms an order of a plain and of a community name signs
 export const GENERAL_TERMS_HASH = deployment.generalTermsHash
@@ -111,6 +112,9 @@ async function asOwner(ownerCode: string, to: Hex, data: Hex): Promise<void> {
 }
 
 const nodeOf = (label: string) => namehash(`${label}.${deployment.tld}`)
+
+export const recordVersion = async (label: string) =>
+  Number(await chain.readContract({ address: deployment.resolver, abi: CHAIN_ABI, functionName: "recordVersions", args: [nodeOf(label)] }))
 
 export const ownerSetsResolver = (ownerCode: string, label: string, resolver: Hex) =>
   asOwner(ownerCode, deployment.ens, encodeFunctionData({ abi: CHAIN_ABI, functionName: "setResolver", args: [nodeOf(label), resolver] }))

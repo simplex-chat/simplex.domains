@@ -11,7 +11,7 @@ import * as flow from "../src/flow.ts"
 import * as store from "../src/store.ts"
 import {
   acceptedOnChain, channelLink, COMMUNITY_TERMS, COMMUNITY_TERMS_HASH, contactLink, control, GENERAL_TERMS_HASH, LISTED_TERMS, MOCK, NAME_POLICY, newClient, oracleQuote, ownerSetsResolver, ownerSetsText,
-  PLAIN_TERMS, relayedAhead, TERMS, test, textChangesOf, uniqueLabel,
+  PLAIN_TERMS, recordVersion, relayedAhead, TERMS, test, textChangesOf, uniqueLabel,
 } from "./helpers.ts"
 
 type Json = Record<string, unknown>
@@ -262,6 +262,7 @@ test("an order includes its owner's signed registration: a link of the other kin
   await control(request, `settle/${paid.json.invoiceId}`)
   const done = await untilPhase(id, ["registered"])
   expect([done.label, done.registerTx === null], "the stored reveal's name, once paid").toEqual([label, false])
+  expect(await recordVersion(label), "registered with its records cleared").toBe(1)
 })
 
 test("an order without cleared records, as earlier pages made it, is accepted, and registered with the reveal its owner signs again", async ({ request }) => {
@@ -282,6 +283,7 @@ test("an order without cleared records, as earlier pages made it, is accepted, a
   const id = res.json.registrationId as string
   await flow.revealOrder(await signAgain(request, id), recordOf(id))
   await untilPhase(id, ["registered"])
+  expect(await recordVersion(label), "registered as it was ordered").toBe(0)
 })
 
 test("a cancelled or expired order gives way to a new one of the same wallet, and its exact resend answers it as it is now", async ({ request }) => {

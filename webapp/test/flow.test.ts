@@ -191,14 +191,16 @@ describe("revealOrder", () => {
     expect(await revealSigner(sent, built.request.duration, days)).toBe(OWNER)
   })
 
-  it("signs the reveal of an order answered with another duration with its records cleared", async () => {
+  it("signs a reveal with its records cleared unless the order was made without them", async () => {
     const { flow } = await modules()
     const built = await flow.orderRequest(draft())
     const record = flow.recordFor(draft(), built, "btc", 20000, { registrationId: "reg1", invoiceId: "inv1" })
     answers["POST /api/registration/reg1/reveal"] = {}
     const duration = built.request.duration + 1
     await flow.revealOrder(view({ ...built.request, duration }, { acceptance: general }), record)
-    expect(await revealSigner(calls[0].body as SentReveal, duration, 14)).toBe(OWNER)
+    const sent = calls[0].body as SentReveal
+    expect(await revealSigner(sent, duration, 14)).toBe(OWNER)
+    expect(await revealSigner(sent, duration, 14, false)).not.toBe(OWNER)
   })
 })
 
