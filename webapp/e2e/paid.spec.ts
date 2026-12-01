@@ -5,7 +5,7 @@ import { dateOf } from "../src/format.ts"
 import { LINK_MAX_BYTES } from "../src/names.ts"
 import { CARD_FORM_TIMEOUT_MS } from "../src/stripe.ts"
 import {
-  blockTimeOf, chainExpiry, channelLink, CHECKOUT_KEY, checkoutOwnerCode, CODE_HEADING, codeField, commandIn, contactLink, enterCodeFromOrder, control, fakeRegisteredName, fillLinks, FIT_SIZES, LINKS_HEADING, MOCK, mockRegistration, NAMES, onCommand, onStep, oracleQuote, payButton, plainRead, previewsShown, REGISTRATION_MS,
+  addNameCode, blockTimeOf, chainExpiry, channelLink, CHECKOUT_KEY, checkoutOwnerCode, CODE_HEADING, codeField, commandIn, contactLink, enterCodeFromOrder, control, fakeRegisteredName, fillLinks, FIT_SIZES, LINKS_HEADING, MOCK, mockRegistration, NAMES, onCommand, onStep, oracleQuote, payButton, plainRead, previewsShown, REGISTRATION_MS,
   offCentre, orderOwnerCode, qrText, registeredAnswer, registrationOf, restoreOrder, SAVED, AGREE, agreeToTerms, savedToReview, search, searchName, shot, shownCode, SLOW_FETCH_MS, startOrder, test, TERMS, toCodeStep, toFullReview, toReview, uniqueLabel, waitRegistered, withStripeKey, AVAILABLE_BRIEF, TAKEN_BRIEF,
 } from "./helpers.ts"
 
@@ -742,6 +742,23 @@ test("the owner code restores an order in another browser, and a bad code is ref
   await page2.waitForURL((url) => url.searchParams.get("order") === invoiceId)
   await waitRegistered(page2, label)
   await expect(await shownCode(page2), "the restored browser holds the code").toHaveText(ownerCode)
+  await other.close()
+})
+
+test("an order's links waiting for its name code open the order once another tab of the browser adds the code", async ({ page, browser, request }) => {
+  const label = uniqueLabel("tabs")
+  const { invoiceId, ownerCode } = await startOrder(page, label, { method: "xmr" })
+  await expect(page.getByRole("heading", { name: "Pay with Monero" })).toBeVisible()
+  const other = await browser.newContext()
+  const links = [`/?order=${invoiceId}`, `/?registration=${await registrationOf(request, invoiceId)}`]
+  const waiting = await Promise.all(links.map(async (link) => {
+    const tab = await other.newPage()
+    await tab.goto(link)
+    await expect(onStep(tab).getByRole("heading", { name: "The name code is not in this browser" }), link).toBeVisible()
+    return tab
+  }))
+  await addNameCode(await other.newPage(), ownerCode)
+  for (const [i, tab] of waiting.entries()) await expect(tab.getByRole("heading", { name: "Pay with Monero" }), links[i]).toBeVisible()
   await other.close()
 })
 
