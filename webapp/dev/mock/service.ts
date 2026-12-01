@@ -1216,16 +1216,16 @@ export async function checkNamesRequest(session: string | undefined, signature: 
   }
   const command = objectOf(body.command)
   const tag = COMMAND_TAGS[String(command.type)]
-  if (!tag || typeof body.owner !== "string" || !isAddress(body.owner)) throw badRequest()
-  const owner = getAddress(body.owner)
+  if (!tag) throw badRequest()
   let binding: Binding
   try {
     binding = bindingOf(body.binding)
   } catch {
     throw badRequest()
   }
+  const { owner } = binding
   const now = nowSeconds()
-  if (binding.expires <= now || binding.expires > now + MAX_BINDING_SECONDS || (binding.scope.length > 0 && !binding.scope.includes(tag)) || binding.owner !== owner) throw badRequest()
+  if (binding.expires <= now || binding.expires > now + MAX_BINDING_SECONDS || (binding.scope.length > 0 && !binding.scope.includes(tag))) throw badRequest()
   if (await recoverAddress({ hash: toHex(personalDigestOf(bindingMessage(binding.fields))), signature: toHex(binding.signature) }) !== owner) throw badRequest()
   const verified = signature !== undefined && ed25519.verify(fromBase64url(signature), requestMessage(sessionBytes, "/api/names", new TextEncoder().encode(text)), binding.publicKey)
   if (!verified) throw badRequest()

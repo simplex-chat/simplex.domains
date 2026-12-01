@@ -1026,14 +1026,14 @@ test("a selection repeat is answered within its signature's window, while a sele
   expect([stale.status, stale.json]).toEqual([400, { type: "bad_request" }])
 })
 
-type Bound = { owner: string; privateKey: Uint8Array; binding: string }
+type Bound = { privateKey: Uint8Array; binding: string }
 
 function boundFor(ownerCode: string, scope: string[] = [], ahead = 3600, signedBy = ownerCode): Bound {
   const owner = flow.walletOf(ownerCode)!
   const privateKey = newRequestKey()
   const fields = bindingFields(owner.address, requestPublicKey(privateKey), scope, api.serviceSeconds() + ahead)
   const signature = signDigest(flow.walletOf(signedBy)!.privateKey, personalDigestOf(bindingMessage(fields)))
-  return { owner: checksumAddress(owner.address), privateKey, binding: base64urlPadded(new Uint8Array([...fields, ...signature])) }
+  return { privateKey, binding: base64urlPadded(new Uint8Array([...fields, ...signature])) }
 }
 
 async function sessionNow(): Promise<string> {
@@ -1042,8 +1042,8 @@ async function sessionNow(): Promise<string> {
   return json.session as string
 }
 
-async function namesCall(session: string | null, bound: Bound, command: Json, change: { owner?: string; key?: Uint8Array; signedBody?: string } = {}): Promise<[number, unknown]> {
-  const body = JSON.stringify({ owner: change.owner ?? bound.owner, binding: bound.binding, command })
+async function namesCall(session: string | null, bound: Bound, command: Json, change: { key?: Uint8Array; signedBody?: string } = {}): Promise<[number, unknown]> {
+  const body = JSON.stringify({ binding: bound.binding, command })
   const headers: Record<string, string> = { "content-type": "application/json" }
   if (session !== null) {
     const signed = requestMessage(fromBase64url(session), "/api/names", utf8ToBytes(change.signedBody ?? body))
@@ -1062,7 +1062,7 @@ test("a request of the new form needs a session the service gave: none or an unk
   expect(await namesCall(await sessionNow(), bound, UNKNOWN_INVOICE)).toEqual([404, "not_found"])
 })
 
-test("a binding expired, over a day ahead, signed by another key or naming another owner, and a signature by another key or over another body, are bad_request", async () => {
+test("a binding expired, over a day ahead or signed by another key, and a signature by another key or over another body, are bad_request", async () => {
   const session = await sessionNow()
   const [ownerCode, other] = [flow.newOwnerCode(), flow.newOwnerCode()]
   const bound = boundFor(ownerCode)
@@ -1070,9 +1070,8 @@ test("a binding expired, over a day ahead, signed by another key or naming anoth
     await namesCall(session, boundFor(ownerCode, [], -60), UNKNOWN_INVOICE),
     await namesCall(session, boundFor(ownerCode, [], 86400 + 600), UNKNOWN_INVOICE),
     await namesCall(session, boundFor(ownerCode, [], 3600, other), UNKNOWN_INVOICE),
-    await namesCall(session, bound, UNKNOWN_INVOICE, { owner: boundFor(other).owner }),
     await namesCall(session, bound, UNKNOWN_INVOICE, { key: newRequestKey() }),
-    await namesCall(session, bound, UNKNOWN_INVOICE, { signedBody: JSON.stringify({ owner: bound.owner, binding: bound.binding, command: { type: "find" } }) }),
+    await namesCall(session, bound, UNKNOWN_INVOICE, { signedBody: JSON.stringify({ binding: bound.binding, command: { type: "find" } }) }),
   ]
   expect(refused).toEqual(Array(refused.length).fill([400, "bad_request"]))
   expect(await namesCall(session, bound, UNKNOWN_INVOICE)).toEqual([404, "not_found"])

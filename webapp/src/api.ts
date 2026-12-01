@@ -307,7 +307,7 @@ const agreedTerms = (terms: string): AgreedTerms => ({ communityName: terms.star
 export const orderFields = (o: Omit<SentOrder, "owner" | "reveal">): OrderFields =>
   ({ labelHash: o.labelHash, length: o.length, duration: o.duration, commitment: o.commitment, sealed: o.sealed, terms: agreedTerms(o.terms) })
 
-export interface RequestKey { owner: string; privateKey: Uint8Array; binding: string }
+export interface RequestKey { privateKey: Uint8Array; binding: string }
 export type Signer = () => RequestKey
 
 // A request is given up after this long, so a hung one never blocks the page for good. Long polls hold as long as
@@ -354,8 +354,8 @@ async function names<T>(signer: Signer, command: Record<string, unknown>, signal
   const sendSigned = async () => {
     const used = sessionOf()
     const current = await used
-    const { owner, privateKey, binding } = signer()
-    const text = JSON.stringify({ owner, binding, command })
+    const { privateKey, binding } = signer()
+    const text = JSON.stringify({ binding, command })
     const signature = signRequest(privateKey, requestMessage(current, NAMES_PATH, utf8ToBytes(text)))
     const headers = { "content-type": "application/json", "simplex-session": base64urlPadded(current), "simplex-signature": base64urlPadded(signature) }
     return send<T>("POST", NAMES_PATH, text, headers, signal, timeoutMs, !READS.has(String(command.type))).catch((e: unknown) => {

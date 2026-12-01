@@ -52,9 +52,10 @@ const oldRequestOf = (c: Record<string, string>): Call => {
 }
 
 async function boundOwner({ text, headers }: { text: string; headers: Record<string, string> }): Promise<string> {
-  const { owner, binding } = JSON.parse(text) as { owner: string; binding: string }
+  const { binding } = JSON.parse(text) as { binding: string }
   const bytes = fromBase64url(binding)
   const fields = bytes.slice(0, bytes.length - 65)
+  const owner = checksumAddress(fields.slice(0, 20))
   const publicKey = fields.slice(20 + 1 + 12, 20 + 1 + 44)
   const message = requestMessage(fromBase64url(headers["simplex-session"]), "/api/names", new TextEncoder().encode(text))
   expect(ed25519.verify(fromBase64url(headers["simplex-signature"]), message, publicKey)).toBe(true)

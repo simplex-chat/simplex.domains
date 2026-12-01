@@ -13,7 +13,7 @@ const GITHUB = `https://raw.githubusercontent.com/simplex-chat/simplex-chat/${CO
 const termsOf = (link: string) => ({ hash: keccak256(toHex(link)), link })
 
 const SESSION = JSON.stringify({ session: "CQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQk=" })
-const SIGNER = () => ({ owner: "0x5aAeb6053F3E94C9b9A09f33669435E7Ef1BeAed", privateKey: new Uint8Array(32).fill(1), binding: "AAAA" })
+const SIGNER = () => ({ privateKey: new Uint8Array(32).fill(1), binding: "AAAA" })
 
 const answering = (answer: () => Response) => vi.fn(async (path: string) => path === "/api/session" ? new Response(SESSION, { status: 200 }) : answer())
 

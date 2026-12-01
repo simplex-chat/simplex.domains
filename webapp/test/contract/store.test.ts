@@ -13,7 +13,7 @@ interface Fixture { status: number; body: unknown; retryAfter?: string }
 const fixture = (name: string): Fixture => JSON.parse(readFileSync(join(DIR!, `${name}.json`), "utf8")) as Fixture
 
 const SESSION = JSON.stringify({ session: "CQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQk=" })
-const SIGNER = () => ({ owner: "0x1", privateKey: new Uint8Array(32).fill(1), binding: "AAAA" })
+const SIGNER = () => ({ privateKey: new Uint8Array(32).fill(1), binding: "AAAA" })
 
 function answering(name: string): Fixture {
   const f = fixture(name)

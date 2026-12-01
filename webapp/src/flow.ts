@@ -40,7 +40,7 @@ export const signerOf = (ownerCode: string): api.Signer => () => {
   const expires = now() + BINDING_SECONDS
   const fields = bindingFields(wallet.address, requestPublicKey(privateKey), [], expires)
   const signature = signDigest(wallet.privateKey, personalDigestOf(bindingMessage(fields)))
-  const key = { owner: checksumAddress(wallet.address), privateKey, binding: base64urlPadded(new Uint8Array([...fields, ...signature])), expires }
+  const key = { privateKey, binding: base64urlPadded(new Uint8Array([...fields, ...signature])), expires }
   requestKeys.set(ownerCode, key)
   return key
 }
