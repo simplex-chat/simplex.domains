@@ -205,10 +205,11 @@ export async function addOrder({ code, order, orders }: CodeOrder, reference: st
     const reopened = await reopen(wallet, code, found).catch(() => null)
     if (reopened) records.set(found, reopened.record)
   }
-  orders.forEach((found, i) => {
-    const record = records.get(found)
-    if (i > 0 && record?.invoiceId && !record.replacedBy && (found.phase === "unpaid" || found.phase === "closed")) {
-      store.updateOrder(record.registrationId, { replacedBy: store.orderUrl(orders[i - 1]) })
+  const held = orders.filter((found) => records.has(found))
+  held.forEach((found, i) => {
+    const record = records.get(found)!
+    if (i > 0 && record.invoiceId && !record.replacedBy && (found.phase === "unpaid" || found.phase === "closed")) {
+      store.updateOrder(record.registrationId, { replacedBy: store.orderUrl(held[i - 1]) })
     }
   })
   const added = [...records.values()].find((r) => reference !== null && (r.invoiceId === reference || r.registrationId === reference)) ?? records.get(order)!
