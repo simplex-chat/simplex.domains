@@ -36,7 +36,7 @@ export const signerOf = (ownerCode: string): api.Signer => () => {
   if (held && left > REBIND_SECONDS && left <= MAX_BINDING_SECONDS) return held
   const wallet = wallets.get(ownerCode) ?? walletOf(ownerCode)!
   wallets.set(ownerCode, wallet)
-  const privateKey = held?.privateKey ?? newRequestKey()
+  const privateKey = newRequestKey()
   const expires = now() + BINDING_SECONDS
   const fields = bindingFields(wallet.address, requestPublicKey(privateKey), [], expires)
   const signature = signDigest(wallet.privateKey, personalDigestOf(bindingMessage(fields)))
