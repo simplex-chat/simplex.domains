@@ -26,8 +26,8 @@ const YEAR = 365n * 86400n
 const TERM_START = Date.UTC(2027, 0, 1) / 1000
 const BEFORE_START = Date.UTC(2026, 9, 21, 9, 15) / 1000
 
-function registration(owner: Uint8Array, contactLink: string | null = null, channelLink: string | null = null): Registration {
-  return { label: "dynamis", tld: "simplex", owner, duration: durationFor(2, TERM_START, BEFORE_START), secret: new Uint8Array(32).fill(0x11), resolver: RESOLVER, contactLink, channelLink }
+function registration(owner: Uint8Array, contactLink: string | null = null, channelLink: string | null = null, clearRecords = true): Registration {
+  return { label: "dynamis", tld: "simplex", owner, duration: durationFor(2, TERM_START, BEFORE_START), secret: new Uint8Array(32).fill(0x11), resolver: RESOLVER, clearRecords, contactLink, channelLink }
 }
 
 describe("owner code", () => {
@@ -95,6 +95,7 @@ describe("registration", () => {
     "struct Registration { string label; address owner; uint256 duration; bytes32 secret; address resolver; bytes[] data; uint8 reverseRecord; bytes32 referrer; }",
     "function makeCommitment(Registration registration) pure returns (bytes32)",
     "function setText(bytes32 node, string key, string value)",
+    "function clearRecords(bytes32 node)",
   ])
 
   it("signs the paid years of 365 days and the free days until the term starts", () => {
@@ -110,10 +111,11 @@ describe("registration", () => {
     expect(hex(namehash("simplex", "dynamis"))).toBe(viemNamehash("dynamis.simplex"))
   })
 
-  it("encodes the records and the commitment as the contract's ABI does", () => {
-    const r = registration(owner, "https://smp8.simplex.im/a#Y8m3qT0vLw2Ab7cD9eF1gH3jK5mN7pQ9rSAAAAAAAAA", "https://smp9.simplex.im/c#Rk27xN4pDe9Tz1Wb3Yc5Vd7Xf9Hg2Jk4LmAAAAAAAAA")
+  it.each([["cleared first", true], ["not cleared", false]] as const)("encodes the records, %s, and the commitment as the contract's ABI does", (_, clearRecords) => {
+    const r = registration(owner, "https://smp8.simplex.im/a#Y8m3qT0vLw2Ab7cD9eF1gH3jK5mN7pQ9rSAAAAAAAAA", "https://smp9.simplex.im/c#Rk27xN4pDe9Tz1Wb3Yc5Vd7Xf9Hg2Jk4LmAAAAAAAAA", clearRecords)
     const node = viemNamehash("dynamis.simplex")
     const data = [
+      ...clearRecords ? [encodeFunctionData({ abi, functionName: "clearRecords", args: [node] })] : [],
       encodeFunctionData({ abi, functionName: "setText", args: [node, "simplex.contact", "https://smp8.simplex.im/a#Y8m3qT0vLw2Ab7cD9eF1gH3jK5mN7pQ9rSAAAAAAAAA"] }),
       encodeFunctionData({ abi, functionName: "setText", args: [node, "simplex.channel", "https://smp9.simplex.im/c#Rk27xN4pDe9Tz1Wb3Yc5Vd7Xf9Hg2Jk4LmAAAAAAAAA"] }),
     ]

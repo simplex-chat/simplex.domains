@@ -26,10 +26,13 @@ export function walletOf(code: string): Wallet | null {
 
 function registrationOf(label: string, owner: Uint8Array, secret: Uint8Array, links: api.Links, chain: api.ChainInfo, duration: bigint): Registration {
   return {
-    label, tld: chain.tld, owner, duration, secret, resolver: fromHex(chain.resolver),
+    label, tld: chain.tld, owner, duration, secret, resolver: fromHex(chain.resolver), clearRecords: true,
     contactLink: links.contact || null, channelLink: links.channel || null,
   }
 }
+
+const committedForm = (cleared: Registration, commitment: string): Registration =>
+  hex(makeCommitment(cleared)) === commitment ? cleared : { ...cleared, clearRecords: false }
 
 export interface Draft {
   label: string
@@ -102,10 +105,10 @@ export function recordFor(draft: Draft, built: BuiltOrder, method: store.OrderRe
   }
 }
 
-export async function revealFor(record: Pick<store.OrderRecord, "label" | "contact" | "channel" | "ownerCode" | "method">, duration: number, toSign: api.ToSignRead): Promise<api.RevealBody> {
+export async function revealFor(record: Pick<store.OrderRecord, "label" | "contact" | "channel" | "ownerCode" | "method" | "request">, duration: number, toSign: api.ToSignRead): Promise<api.RevealBody> {
   const wallet = walletOf(record.ownerCode)!
   const site = await namesSite()
-  const r = registrationOf(record.label, wallet.address, commitmentSecret(wallet.seed, record.label), record, site, BigInt(duration))
+  const r = committedForm(registrationOf(record.label, wallet.address, commitmentSecret(wallet.seed, record.label), record, site, BigInt(duration)), record.request.commitment)
   return signedReveal(wallet, r, makeCommitment(r), toSign, site, record.method)
 }
 
@@ -138,7 +141,7 @@ type RestoreResult = { record: store.OrderRecord; view: api.RegistrationView }
 async function openOrder(wallet: Wallet, view: api.RegistrationView): Promise<Pick<store.OrderRecord, "label" | "contact" | "channel" | "request" | "terms">> {
   const opened = await unseal(wallet.seed, view.sealed)
   if (!opened) throw new Error("the code does not open this order")
-  const r = registrationOf(opened.label, wallet.address, commitmentSecret(wallet.seed, opened.label), opened, await namesSite(), BigInt(view.duration))
+  const r = committedForm(registrationOf(opened.label, wallet.address, commitmentSecret(wallet.seed, opened.label), opened, await namesSite(), BigInt(view.duration)), view.commitment)
   if (hex(makeCommitment(r)) !== view.commitment) throw new Error("the order's commitment does not match the code")
   const request = { labelHash: view.labelHash, length: opened.label.length, duration: view.duration, owner: checksumAddress(wallet.address), commitment: view.commitment, sealed: view.sealed }
   return { label: opened.label, contact: opened.contact, channel: opened.channel, request, terms: api.signedTermsOf(view.terms) }

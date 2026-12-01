@@ -86,10 +86,10 @@ const view = (request: { labelHash: string; duration: number; commitment: string
 
 type SentReveal = Pick<RevealBody, "secret" | "nonce" | "deadline" | "signature">
 
-const revealSigner = (sent: SentReveal, duration: number, days: number) => {
+const revealSigner = (sent: SentReveal, duration: number, days: number, clearRecords = true) => {
   const r = {
     label: "dynamis", tld: "simplex", owner: WALLET.address, duration: BigInt(duration), secret: fromHex(sent.secret),
-    resolver: fromHex(CHAIN.resolver), contactLink: LINKS.contact, channelLink: null,
+    resolver: fromHex(CHAIN.resolver), clearRecords, contactLink: LINKS.contact, channelLink: null,
   }
   return recoverAddress({ hash: hex(registerIntentDigest(31337n, fromHex(CHAIN.sponsor), r, BigInt(days), BigInt(sent.nonce), BigInt(sent.deadline))) as Hex, signature: sent.signature as Hex })
 }
@@ -106,7 +106,7 @@ describe("orderRequest", () => {
     expect(Math.abs(free - (TERM_START - Date.now() / 1000))).toBeLessThan(2)
     const expected = makeCommitment({
       label: "dynamis", tld: "simplex", owner: WALLET.address, duration: BigInt(request.duration), secret: commitmentSecret(WALLET.seed, "dynamis"),
-      resolver: fromHex(CHAIN.resolver), contactLink: LINKS.contact, channelLink: null,
+      resolver: fromHex(CHAIN.resolver), clearRecords: true, contactLink: LINKS.contact, channelLink: null,
     })
     expect(request.commitment).toBe(hex(expected))
     expect(await unseal(WALLET.seed, request.sealed)).toEqual({ label: "dynamis", ...LINKS })
@@ -189,6 +189,39 @@ describe("revealOrder", () => {
     await flow.revealOrder(reopened, record!)
     const sent = calls.find((c) => c.path === "/api/registration/reg1/reveal")!.body as SentReveal
     expect(await revealSigner(sent, built.request.duration, days)).toBe(OWNER)
+  })
+})
+
+describe("an order of a registration without cleared records, as earlier pages made it", () => {
+  const orderedBefore = async (flow: Awaited<ReturnType<typeof modules>>["flow"]) => {
+    const { request, owner } = await flow.orderRequest(draft())
+    const commitment = hex(makeCommitment({
+      label: "dynamis", tld: "simplex", owner: WALLET.address, duration: BigInt(request.duration), secret: commitmentSecret(WALLET.seed, "dynamis"),
+      resolver: fromHex(CHAIN.resolver), clearRecords: false, contactLink: LINKS.contact, channelLink: null,
+    }))
+    return { request: { ...request, commitment }, owner }
+  }
+
+  it("is revealed with the signatures of its own commitment", async () => {
+    const { flow } = await modules()
+    const built = await orderedBefore(flow)
+    const record = flow.recordFor(draft(), built, "btc", 20000, { registrationId: "reg1", invoiceId: "inv1" })
+    answers["POST /api/registration/reg1/reveal"] = {}
+    const acceptance = { community: false, policy: "0x5FC8d32690cc91D4c39d9d3abcBD16989F875707", termsHash: `0x${"c7".repeat(32)}`, nonce: 0 }
+    await flow.revealOrder(view(built.request, { acceptance }), record)
+    const sent = calls[0].body as SentReveal & { acceptance: { signature: Hex } }
+    expect(await revealSigner(sent, built.request.duration, 14, false)).toBe(OWNER)
+    expect(await revealSigner(sent, built.request.duration, 14)).not.toBe(OWNER)
+    const accepted = acceptTermsDigest(false, 31337n, fromHex(acceptance.policy), fromHex(built.request.commitment), fromHex(acceptance.termsHash), 0n, BigInt(sent.deadline))
+    expect(await recoverAddress({ hash: hex(accepted) as Hex, signature: sent.acceptance.signature })).toBe(OWNER)
+  })
+
+  it("is restored with its code", async () => {
+    const { flow } = await modules()
+    const built = await orderedBefore(flow)
+    answers["POST /api/registration/find"] = { registrations: [{ registrationId: "reg1", invoiceId: null, phase: "queued", createdAt: "2026-10-14T10:00:00Z", labelHash: built.request.labelHash, sealed: built.request.sealed }] }
+    answers["GET /api/registration/reg1"] = view(built.request, { phase: "queued" })
+    expect((await flow.restore(OWNER_CODE))!.record.request.commitment).toBe(built.request.commitment)
   })
 })
 

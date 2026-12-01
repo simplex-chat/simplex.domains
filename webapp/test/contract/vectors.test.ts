@@ -24,6 +24,7 @@ interface Signatures {
   messages: { kind: string; terms: string | null; text: string; digest: Hex; signature: Hex }[]
   registerName: RegisterName
   registerNameCode: RegisterName
+  registerNameCleared: RegisterName
   setText: { chainId: number; resolver: string; label: string; key: string; value: string; nonce: number; deadline: number; digest: string }
 }
 
@@ -48,12 +49,12 @@ describe.skipIf(!DIR)("the names page reproduces the service's recorded vectors"
   })
 
   it("commits to a registration and hashes RegisterName over a card's and a code's dispute days, and SetText, as the service does", () => {
-    const { registerName, registerNameCode, setText: s } = read<Signatures>("vectors-signatures")
+    const { registerName, registerNameCode, registerNameCleared, setText: s } = read<Signatures>("vectors-signatures")
     expect([registerName.disputeDays, registerNameCode.disputeDays]).toEqual([120, 14])
-    for (const r of [registerName, registerNameCode]) {
+    for (const [r, clearRecords] of [[registerName, false], [registerNameCode, false], [registerNameCleared, true]] as const) {
       const registration = {
         label: r.label, tld: "simplex", owner: fromHex(r.owner), duration: BigInt(r.duration), secret: fromHex(r.secret), resolver: fromHex(r.resolver),
-        contactLink: r.contact, channelLink: r.channel,
+        clearRecords, contactLink: r.contact, channelLink: r.channel,
       }
       expect(hex(makeCommitment(registration))).toBe(r.commitment)
       expect(hex(registerIntentDigest(BigInt(r.chainId), fromHex(r.sponsor), registration, BigInt(r.disputeDays), BigInt(r.nonce), BigInt(r.deadline))), `${r.disputeDays} days`).toBe(r.digest)

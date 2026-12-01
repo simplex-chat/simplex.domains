@@ -51,7 +51,7 @@ describe.skipIf(!RECORDED)("Appendix C inputs", () => {
     expect(hex(labelHash(LABEL))).toBe(LABEL_HASH)
     const commitment = makeCommitment({
       label: LABEL, tld: "simplex", owner: WALLET.address, duration: BigInt(DURATION), secret: commitmentSecret(WALLET.seed, LABEL),
-      resolver: fromHex(RESOLVER), contactLink: null, channelLink: null,
+      resolver: fromHex(RESOLVER), clearRecords: true, contactLink: null, channelLink: null,
     })
     expect(hex(commitment)).toBe(COMMITMENT)
   })

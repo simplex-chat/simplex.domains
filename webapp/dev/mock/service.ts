@@ -2,8 +2,8 @@
 // A development fixture: memory only, no money, and not a specification of the real service.
 import { createHash } from "node:crypto"
 import {
-  encodeFunctionData, getAddress, hashTypedData, isAddress, keccak256, namehash, recoverAddress, recoverMessageAddress, recoverTypedDataAddress, toHex,
-  zeroHash, type Address, type Hex,
+  encodeAbiParameters, encodeFunctionData, getAbiItem, getAddress, hashTypedData, isAddress, keccak256, namehash, recoverAddress, recoverMessageAddress, recoverTypedDataAddress, toHex,
+  zeroHash, type AbiFunction, type Address, type Hex,
 } from "viem"
 import { communityAgreed, type FailReason, type Preview, signedHash, termsLink } from "../../src/api.ts"
 import type { NamesSite } from "../../src/config.ts"
@@ -923,14 +923,18 @@ function clearReveal(reg: Registration): void {
   reg.acceptance = null
 }
 
-function registrationTuple(reg: Pick<Registration, "label" | "secret" | "records" | "owner" | "duration">) {
+const commitmentInputs = (getAbiItem({ abi: controller.abi, name: "makeCommitment" }) as AbiFunction).inputs
+
+function registrationTuple(reg: Pick<Registration, "label" | "secret" | "records" | "owner" | "duration" | "commitment">) {
   const node = namehash(`${reg.label}.${deployment.tld}`)
   const records: [string, string | null][] = [[CONTACT_KEY, reg.records!.contact], [CHANNEL_KEY, reg.records!.channel]]
-  const data = records.filter((record): record is [string, string] => record[1] !== null)
+  const links = records.filter((record): record is [string, string] => record[1] !== null)
     .map(([key, link]) => encodeFunctionData({ abi: resolver.abi, functionName: "setText", args: [node, key, link] }))
-  return {
+  const tuple = (data: Hex[]) => ({
     label: reg.label!, owner: reg.owner, duration: BigInt(reg.duration), secret: reg.secret!, resolver: deployment.resolver, data, reverseRecord: 0, referrer: zeroHash,
-  }
+  })
+  const cleared = tuple([encodeFunctionData({ abi: resolver.abi, functionName: "clearRecords", args: [node] }), ...links])
+  return keccak256(encodeAbiParameters(commitmentInputs, [cleared])) === reg.commitment ? cleared : tuple(links)
 }
 
 async function register(reg: Registration): Promise<void> {

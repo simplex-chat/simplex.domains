@@ -17,6 +17,7 @@ export interface Registration {
   duration: bigint
   secret: Uint8Array
   resolver: Uint8Array
+  clearRecords: boolean
   contactLink: string | null
   channelLink: string | null
 }
@@ -47,7 +48,8 @@ export function makeCommitment(r: Registration): Uint8Array {
 export function recordCalls(r: Registration): Uint8Array[] {
   const node = namehash(r.tld, r.label)
   const records: [string, string | null][] = [[CONTACT_KEY, r.contactLink], [CHANNEL_KEY, r.channelLink]]
-  return records
+  const cleared = r.clearRecords ? [concatBytes(selector("clearRecords(bytes32)"), node)] : []
+  const links = records
     .filter((record): record is [string, string] => record[1] !== null)
     .map(([key, link]) =>
       concatBytes(
@@ -55,6 +57,7 @@ export function recordCalls(r: Registration): Uint8Array[] {
         abiTuple([fixed(node), dynamic(abiBytes(utf8ToBytes(key))), dynamic(abiBytes(utf8ToBytes(link)))]),
       ),
     )
+  return [...cleared, ...links]
 }
 
 export function registerIntentDigest(chainId: bigint, sponsor: Uint8Array, r: Registration, disputeDays: bigint, nonce: bigint, deadline: bigint): Uint8Array {
