@@ -70,7 +70,7 @@ const STATES: Record<OrderKind, OrderState> = {
   ended: read(null, registration({ phase: "ended", label: "alice", registerTx: "0xe9" })),
   taken: read(crypto({ status: "paid", paidInFull: true }, { phase: "taken" })),
   failed: read(crypto({ status: "paid", paidInFull: true }, { phase: "failed", reason: "registryRefused" })),
-  "not-on-device": read(null, registration({ phase: "committing" }), { record: null }),
+  "not-on-device": reduce(initialState("inv-1", null), { type: "not-held" }),
   "status:closed": read(crypto({ status: "expired" })),
   "status:card-unconfirmed": read(card(), undefined, { record: record({ method: "card" }), cardFailed: true }),
   "status:paid-by-invoice": read(null, registration(), { reference: "reg-1" }),
@@ -82,7 +82,7 @@ const STATES: Record<OrderKind, OrderState> = {
 describe("screenOf", () => {
   const cases: [string, OrderState, OrderKind][] = [
     ["a link the service does not know", STATES["status:unknown-link"], "status:unknown-link"],
-    ["a link of an order this browser holds no record of, before any read", reduce(initialState("inv-1", null), { type: "not-held" }), "not-on-device"],
+    ["a link of an order this browser holds no record of, before any read", STATES["not-on-device"], "not-on-device"],
     ["a new invoice refused for a changed price", STATES["status:price-changed"], "status:price-changed"],
     ["an order not read yet", initialState("inv-1", null), "status:unreadable"],
     ["an open crypto invoice", STATES["pay-crypto"], "pay-crypto"],
@@ -103,7 +103,6 @@ describe("screenOf", () => {
     ["a registration ended, seen without the name code", read(null, registration({ phase: "ended", label: "alice" }), { record: null }), "ended"],
     ["a name taken first", STATES.taken, "taken"],
     ["a failed registration", STATES.failed, "failed"],
-    ["a commit in a browser without the name code", STATES["not-on-device"], "not-on-device"],
     ["a commit in the browser with the name code", STATES.registering, "registering"],
     ["a registration being sent, seen without the name code", read(null, registration({ phase: "registering" }), { record: null }), "registering"],
     ["a revealed name, seen without the name code", read(null, registration({ phase: "committed", label: "alice" }), { record: null }), "registering"],
@@ -486,7 +485,7 @@ describe("a stalled stage", () => {
     expect(stalledAt(seen(registration(committed)))).toBe(NOW + REVEAL_ATTEMPTS * RETRY_MS + STALL_MARGIN_MS)
   })
   it("is not said on any other page, nor once the service refused the reveal, which the page says instead", () => {
-    for (const kind of ["registered", "taken", "failed", "not-on-device", "pay-crypto"] as const) {
+    for (const kind of ["registered", "taken", "failed", "pay-crypto"] as const) {
       const s = STATES[kind]
       expect(stalledAt(reduce(s, answered(s, s))), kind).toBeNull()
     }

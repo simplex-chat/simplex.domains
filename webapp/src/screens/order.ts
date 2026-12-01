@@ -203,7 +203,7 @@ export function screenOf(s: OrderState): OrderKind {
   if (s.gone) return "status:unknown-link"
   if (s.notHeld) return "not-on-device"
   if (s.price !== null) return "status:price-changed"
-  const { invoice, view, record } = s
+  const { invoice, view } = s
   if (!view) return "status:unreadable"
   if (closedCase(s)) return "status:closed"
   if (invoice && unpaidOrClosed(view)) return paymentKind(s, invoice)
@@ -212,7 +212,6 @@ export function screenOf(s: OrderState): OrderKind {
   if (view.phase.type === "ended") return "ended"
   if (view.phase.type === "taken") return "taken"
   if (view.phase.type === "failed") return "failed"
-  if (view.phase.type !== "registering" && view.label === null && !record) return "not-on-device"
   return "registering"
 }
 

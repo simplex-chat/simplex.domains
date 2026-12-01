@@ -470,13 +470,11 @@ test.describe(() => {
     await shown("o3-paid-not-registered", invoiceOf(order, "paid", { phase: { type: "failed", reason: "registryRefused" }, commitTx: "0x02" }), "Paid, not registered")
     await shown("o4-taken", invoiceOf(order, "paid", { phase: { type: "taken" }, commitTx: "0x02", balance: { amount: 10000, refunded: 0 } }), /is no longer available$/)
     await expect(onStep(page).getByRole("button", { name: "Get a refund" })).toBeVisible()
-    // a taken order seen in a browser without its code, which says where to add the code
     const elsewhere = await browser.newContext()
     const stranger = await elsewhere.newPage()
-    await stranger.route(NAMES, onCommand("readInvoice", (route) => route.fulfill({ json: invoiceOf(order, "paid", { phase: { type: "taken" }, commitTx: "0x02", balance: { amount: 10000, refunded: 0 } }) }), FIT_INVOICE))
     await stranger.goto(`/?order=${FIT_INVOICE}`)
     await expect(onStep(stranger).getByText("The name code is not in this browser")).toBeVisible()
-    await fitsWindow(stranger, "o5-taken-without-code", frames)
+    await fitsWindow(stranger, "o5-link-without-code", frames)
     await elsewhere.close()
 
     // Check your order turning down a code and a method, then the price changed and too many attempts
