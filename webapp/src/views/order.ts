@@ -61,7 +61,7 @@ export function orderPage(invoiceId: string | null, registrationId: string | nul
   const onStorage = (e: StorageEvent) => {
     const registration = state.view?.id ?? registrationId
     // a card paid in another tab, for an order this browser may have no record of, changes it too
-    const ours = (registration && e.key === store.orderKey(registration)) || (invoiceId && e.key === store.cardKey(invoiceId))
+    const ours = state.notHeld || (registration && e.key === store.orderKey(registration)) || (invoiceId && e.key === store.cardKey(invoiceId))
     if (ours && isRoute(mine)) refresh()
   }
   window.addEventListener("storage", onStorage)

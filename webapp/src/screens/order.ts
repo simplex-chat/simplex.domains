@@ -105,7 +105,7 @@ function apply(s: OrderState, e: OrderEvent): OrderState {
     case "answered":
       if (e.seq <= s.seq) return s
       // a reveal the view shows as stored is no longer sending, so one the service clears is signed again under the same key
-      return { ...s, seq: e.seq, now: e.now, invoice: e.invoice, view: e.view, record: e.record, cardSubmittedAt: e.cardSubmittedAt, ask: askKept(s.ask, e.record?.label ?? e.view.label),
+      return { ...s, seq: e.seq, now: e.now, invoice: e.invoice, view: e.view, record: e.record, notHeld: false, cardSubmittedAt: e.cardSubmittedAt, ask: askKept(s.ask, e.record?.label ?? e.view.label),
         nameStatus: e.nameStatus, since: sinceOf(s.since, e.view, e.now), reveal: e.view.label !== null && s.reveal ? { ...s.reveal, sending: false } : s.reveal,
         busy: s.busy === "retry" && !lapsedOf(e.view) ? null : s.busy }
     case "record-changed": return { ...s, record: e.record, cardSubmittedAt: e.cardSubmittedAt, ask: askKept(s.ask, e.record?.label ?? null) }
