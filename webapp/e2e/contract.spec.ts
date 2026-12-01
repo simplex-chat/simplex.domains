@@ -5,7 +5,7 @@ import type { Hex } from "viem"
 import { CODE_LIMIT } from "../dev/mock/limits.ts"
 import * as api from "../src/api.ts"
 import { namesSite, readSite } from "../src/config.ts"
-import { CHANNEL_KEY, CONTACT_KEY, labelHash, namehash, setTextDigest, YEAR_S } from "../src/crypto/registration.ts"
+import { CHANNEL_KEY, commitmentSecret, CONTACT_KEY, labelHash, makeCommitment, namehash, setTextDigest, YEAR_S } from "../src/crypto/registration.ts"
 import { checksumAddress, fromHex, hex, personalDigest, signDigest } from "../src/crypto/wallet.ts"
 import * as flow from "../src/flow.ts"
 import * as store from "../src/store.ts"
@@ -262,6 +262,26 @@ test("an order includes its owner's signed registration: a link of the other kin
   await control(request, `settle/${paid.json.invoiceId}`)
   const done = await untilPhase(id, ["registered"])
   expect([done.label, done.registerTx === null], "the stored reveal's name, once paid").toEqual([label, false])
+})
+
+test("an order without cleared records, as earlier pages made it, is accepted, and registered with the reveal its owner signs again", async ({ request }) => {
+  const { code } = await control(request, "code", { minLength: 6 }) as { code: string }
+  const label = uniqueLabel("cw")
+  const draft = await draftOf(label)
+  const { request: cleared, owner } = await flow.orderRequest(draft)
+  const wallet = flow.walletOf(draft.ownerCode)!
+  const commitment = hex(makeCommitment({
+    label, tld: draft.chain.tld, owner: wallet.address, duration: BigInt(cleared.duration), secret: commitmentSecret(wallet.seed, label),
+    resolver: fromHex(draft.chain.resolver), clearRecords: false, contactLink: null, channelLink: null,
+  }))
+  const signed = await signedAt(draft.ownerCode, { ...cleared, commitment }, cleared.timestamp)
+  const recordOf = (registrationId: string) => flow.recordFor(draft, { request: signed, owner }, "code", 0, { registrationId, invoiceId: null })
+  const reveal = await flow.revealFor(recordOf(""), signed.duration, await api.signFor(signed.labelHash, owner))
+  const res = await call("POST", "/api/name/register", codeBody({ ...signed, reveal }, code))
+  expect(res.status, JSON.stringify(res.json)).toBe(200)
+  const id = res.json.registrationId as string
+  await flow.revealOrder(await signAgain(request, id), recordOf(id))
+  await untilPhase(id, ["registered"])
 })
 
 test("a cancelled or expired order gives way to a new one of the same wallet, and its exact resend answers it as it is now", async ({ request }) => {

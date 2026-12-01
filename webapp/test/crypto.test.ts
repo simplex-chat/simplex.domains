@@ -131,9 +131,9 @@ describe("registration", () => {
     expect(hex(commitmentSecret(seed, "dynamis"))).not.toBe(hex(commitmentSecret(seed, "dynamos")))
   })
 
-  it.each([["cleared", true], ["not cleared", false]] as const)("signs RegisterName with the dispute days, the records %s, as viem's typed data, recoverable to the owner", async (_, clearRecords) => {
+  it("signs RegisterName with the dispute days as viem's typed data, recoverable to the owner", async () => {
     const wallet = walletFromEntropy(ENTROPY)
-    const r = registration(wallet.address, "https://smp8.simplex.im/a#Y8m3qT0vLw2Ab7cD9eF1gH3jK5mN7pQ9rSAAAAAAAAA", null, clearRecords)
+    const r = registration(wallet.address, "https://smp8.simplex.im/a#Y8m3qT0vLw2Ab7cD9eF1gH3jK5mN7pQ9rSAAAAAAAAA")
     const typed = {
       ...registerNameTypedData(Number(CHAIN_ID), hex(SPONSOR)),
       message: { label: r.label, owner: hex(r.owner), duration: r.duration, resolver: hex(RESOLVER), data: recordCalls(r).map(hex), disputeDays: 37n, nonce: 0n, deadline: 1800000000n },
