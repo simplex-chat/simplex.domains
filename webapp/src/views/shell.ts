@@ -52,6 +52,7 @@ export function nextRoute(): void {
 }
 
 export const isRedraw = () => drawnRoute === route
+export const isShown = (kind: string) => shownKind === kind
 
 export const isRoute = (token: number) => token === route
 export const currentRoute = () => route
@@ -300,14 +301,17 @@ pageLeft.push(() => shownDialog?.close(LEFT))
 // A popup over the whole window, with its heading's id POPUP_TITLE, closed by its Close or its backdrop; `first` takes
 // focus as it opens, and the control keyed `key` takes it back as it closes.
 export function showPopup(key: string, kids: Kid[], first: HTMLElement | null): void {
+  showDialog((close) => el("div", { class: "pop" }, ...kids, el("button", { class: "text-link", type: "button", onclick: close }, "Close")), () => focusOn(key), first)
+}
+
+export function showDialog(content: (close: () => void) => HTMLElement, closed: () => void, first: HTMLElement | null = null): void {
   const dialog = el("dialog", { class: "modal", "aria-labelledby": POPUP_TITLE })
   const close = () => dialog.close()
-  dialog.append(el("div", { class: "modal-backdrop", onclick: close }),
-    el("div", { class: "pop" }, ...kids, el("button", { class: "text-link", type: "button", onclick: close }, "Close")))
+  dialog.append(el("div", { class: "modal-backdrop", onclick: close }), content(close))
   dialog.addEventListener("close", () => {
     shownDialog = null
     dialog.remove()
-    if (dialog.returnValue !== LEFT) focusOn(key)
+    if (dialog.returnValue !== LEFT) closed()
   })
   shownDialog = dialog
   document.body.append(dialog)

@@ -17,7 +17,6 @@ const policyOf = (html: string, apiOrigin: string) => [
   `connect-src 'self'${apiOrigin ? ` ${apiOrigin}` : ""} https://api.stripe.com`,
   "img-src 'self' data: https://*.stripe.com",
   "style-src 'self'",
-  "object-src 'none'",
   "base-uri 'none'",
   `form-action ${SIGNUP_ORIGIN}`,
 ].join("; ")
@@ -30,7 +29,7 @@ function sitePage(apiOrigin: string): Plugin {
       handler(html, ctx) {
         const page = html.replace('href="/api/config"', `href="${apiOrigin}/api/config"`)
         if (!ctx.bundle) return page
-        return page.replace("<head>", `<head>\n<meta http-equiv="Content-Security-Policy" content="${policyOf(page, apiOrigin)}">\n<meta name="referrer" content="strict-origin-when-cross-origin">`)
+        return page.replace("<head>", `<head>\n<meta http-equiv="Content-Security-Policy" content="${policyOf(page, apiOrigin)}">`)
       },
     },
   }
@@ -51,6 +50,7 @@ function pathPages(): Plugin {
 
 export default defineConfig(({ mode }) => {
   const apiOrigin = loadEnv(mode, process.cwd(), "VITE_").VITE_API_ORIGIN ?? ""
+  if (apiOrigin && new URL(apiOrigin).origin !== apiOrigin) throw new Error(`VITE_API_ORIGIN must be an origin, as https://api.simplex.domains: ${apiOrigin}`)
   return {
     server: { port: 5173, strictPort: true, proxy: { "/api": MOCK, "/control": MOCK } },
     preview: { port: 4173, strictPort: true, proxy: { "/api": MOCK, "/control": MOCK } },

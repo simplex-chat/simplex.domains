@@ -23,23 +23,31 @@ async function shipped(mode: "development" | "production"): Promise<string> {
   }
 }
 
-async function builtFiles(apiOrigin: string | null = null): Promise<Map<string, string>> {
+const BUILD_VARIABLES = ["VITE_API_ORIGIN", "VITE_MOVED_TO"] as const
+
+async function builtFiles(variables: Partial<Record<typeof BUILD_VARIABLES[number], string>> = {}): Promise<Map<string, string>> {
   const env = process.env.NODE_ENV
-  const api = process.env.VITE_API_ORIGIN
+  const before = BUILD_VARIABLES.map((name) => [name, process.env[name]] as const)
   process.env.NODE_ENV = "production"
-  if (apiOrigin === null) delete process.env.VITE_API_ORIGIN
-  else process.env.VITE_API_ORIGIN = apiOrigin
+  for (const name of BUILD_VARIABLES) {
+    const value = variables[name]
+    if (value === undefined) delete process.env[name]
+    else process.env[name] = value
+  }
   try {
     const outputs = await build({ root: ROOT, mode: "production", logLevel: "silent", build: { write: false } }) as Rollup.RollupOutput | Rollup.RollupOutput[]
     return new Map([outputs].flat().flatMap((o) => o.output).map((file) => [file.fileName, file.type === "asset" ? String(file.source) : file.code]))
   } finally {
     process.env.NODE_ENV = env
-    if (api === undefined) delete process.env.VITE_API_ORIGIN
-    else process.env.VITE_API_ORIGIN = api
+    for (const [name, value] of before) {
+      if (value === undefined) delete process.env[name]
+      else process.env[name] = value
+    }
   }
 }
 
-const pageOf = async (apiOrigin: string | null) => (await builtFiles(apiOrigin)).get("index.html") ?? ""
+const pageOf = async (apiOrigin: string | null) => (await builtFiles(apiOrigin === null ? {} : { VITE_API_ORIGIN: apiOrigin })).get("index.html") ?? ""
+const scriptsOf = (files: Map<string, string>) => [...files].filter(([name]) => name.endsWith(".js")).map(([, code]) => code).join("\n")
 
 const inlineHashes = (html: string) => [...html.matchAll(/<script>([\s\S]*?)<\/script>/g)].map((m) => `'sha256-${createHash("sha256").update(m[1]).digest("base64")}'`)
 const policyIn = (html: string) => /<head>\s*<meta http-equiv="Content-Security-Policy" content="([^"]*)">/.exec(html)?.[1] ?? null
@@ -53,8 +61,11 @@ describe("the page's own policy", () => {
     const hashes = inlineHashes(html)
     expect(hashes.length, "the inline scripts").toBeGreaterThan(0)
     for (const hash of hashes) expect(policy).toContain(hash)
-    expect(html).toContain('<meta name="referrer" content="strict-origin-when-cross-origin">')
     expect(html).toContain(`<link rel="preload" href="${API_ORIGIN}/api/config"`)
+  }, BUILD_MS)
+
+  it("refuses an API origin that is not an origin, which would make every request's path wrong", async () => {
+    await expect(builtFiles({ VITE_API_ORIGIN: `${API_ORIGIN}/` })).rejects.toThrow("VITE_API_ORIGIN must be an origin")
   }, BUILD_MS)
 
   it("asks the page's own origin in a build that names no API origin", async () => {
@@ -66,6 +77,12 @@ describe("the page's own policy", () => {
   it("is the shell of each page with a path of its own, a copy of index.html", async () => {
     const outputs = await builtFiles()
     for (const page of ["register", "code", "names"]) expect(outputs.get(`${page}.html`), page).toBe(outputs.get("index.html"))
+  }, BUILD_MS)
+
+  it("names the page's new address for the moved line only in a build given VITE_MOVED_TO", async () => {
+    const moved = "https://moved.example"
+    expect(scriptsOf(await builtFiles({ VITE_MOVED_TO: moved }))).toContain(moved)
+    expect(scriptsOf(await builtFiles())).not.toContain(moved)
   }, BUILD_MS)
 
   it("allows the inline scripts that the README's policy names", async () => {

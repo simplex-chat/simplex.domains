@@ -125,4 +125,4 @@ self.addEventListener("fetch", (event) => {
   event.respondWith(strategy === "config" ? configFirst(event) : strategy === "shell" ? shellFirst(event) : fromPrecache(request))
 })
 
-self.sw = { API, BUILD, CACHE, CONFIG, ENTRY, PRECACHE, SHELL, strategyFor }
+self.sw = { API, BUILD, CACHE, CONFIG, ENTRY, PATH_PAGES, PRECACHE, SHELL, strategyFor }

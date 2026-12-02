@@ -1,7 +1,7 @@
 // The header's parts that change: the phone's menu, which its button opens over the page, and the tab's active code.
 import { el } from "../dom.ts"
 import { dollars } from "../format.ts"
-import { CODE_URL, NAMES_URL, routePath, viewOf } from "../screens/routes.ts"
+import { CODE_URL, NAMES_URL, PATH_PAGES, routePath, viewOf } from "../screens/routes.ts"
 import { codeCover } from "../screens/search.ts"
 import * as session from "../session.ts"
 import * as store from "../store.ts"
@@ -67,7 +67,8 @@ function removeChip(): void {
 }
 
 function markCurrent(): void {
-  const here = location.search ? null : `${location.pathname}${location.hash.split("?")[0]}`
+  const path = routePath(location.pathname, location.hash.slice(1).split("?")[0])
+  const here = location.search ? null : PATH_PAGES.some((page) => path === `/${page}`) ? path : `/#${path}`
   for (const a of document.querySelectorAll<HTMLAnchorElement>(".top-links a, .menu a")) {
     if (a.getAttribute("href") === here) a.setAttribute("aria-current", "page")
     else a.removeAttribute("aria-current")

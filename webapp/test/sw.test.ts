@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs"
 import vm from "node:vm"
 import { afterEach, describe, expect, it, vi } from "vitest"
+import { PATH_PAGES } from "../src/screens/routes.ts"
 import { serviceWorker, WORKER_TEMPLATE, workerSource, type WorkerBuild } from "../sw/plugin.ts"
 
 const ORIGIN = "https://simplex.domains"
@@ -110,7 +111,7 @@ class FakeCaches {
   async delete(name: string) { return this.stores.delete(name) }
 }
 
-interface Exports { BUILD: string; CACHE: string; ENTRY: string; PRECACHE: string[]; strategyFor(url: URL): string }
+interface Exports { BUILD: string; CACHE: string; ENTRY: string; PATH_PAGES: Set<string>; PRECACHE: string[]; strategyFor(url: URL): string }
 type Listener = (event: unknown) => void
 
 // The built worker, run as the browser runs a classic worker script: its listeners, what it exports, and its world.
@@ -160,6 +161,7 @@ describe("service worker routing", () => {
     expect(strategy("/?order=abc#/x")).toBe("shell")
     for (const page of ["/register", "/code", "/names", "/register#?name=abc"]) expect(strategy(page), page).toBe("shell")
     expect(strategy("/registers")).toBe("bypass")
+    expect([...sw.PATH_PAGES], "the router's pages with paths of their own").toEqual(PATH_PAGES.map((page) => `/${page}`))
     expect(strategy("/assets/index-AAAA.js")).toBe("asset")
     expect(strategy("/fonts/Manrope/Manrope-Medium-latin.woff2")).toBe("asset")
     // an older build's file is not this build's

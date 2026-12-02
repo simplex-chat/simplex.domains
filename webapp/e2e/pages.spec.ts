@@ -27,4 +27,6 @@ test("a build for an API on its own origin orders a name across origins, with no
   await expect(onStep(page).getByRole("heading", { name: "Pay with Bitcoin" })).toBeVisible()
   expect([...asked], "every API request to the API's origin").toEqual([API_ORIGIN])
   expect(refused).toEqual([])
+  const exposed = await page.evaluate(async (api) => (await fetch(`${api}/api/config`)).headers.get("date"), API_ORIGIN!)
+  expect(exposed, "the service's clock, which the page reads from Date").not.toBeNull()
 })

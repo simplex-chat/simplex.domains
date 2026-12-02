@@ -217,6 +217,7 @@ html.dark :is(.launch, .cd-panel) { --colon: rgba(112, 240, 249, .34); --surface
 .cd-clock { animation-delay: .08s; }
 .cd-cta { animation-delay: .16s; }
 @keyframes cd-rise { from { opacity: 0; transform: translateY(16px); } to { opacity: 1; transform: none; } }
+.launch.still, .launch.still :is(.cd-headline, .cd-clock, .cd-cta) { animation: none; }
 .cd-headline { display: flex; flex-direction: column; align-items: center; width: 100%; max-width: 600px; margin-inline: auto; container-type: inline-size; }
 .launch h1 { font-size: clamp(28px, 10.3cqw, 66px); line-height: 1.02; letter-spacing: -.025em; font-kerning: none; white-space: nowrap; }
 .cd-sub { font-weight: 500; font-size: clamp(11px, 3.92cqw, 26px); margin-top: 3cqw; font-kerning: none; white-space: nowrap; color: var(--ink-soft); }

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest"
-import { type CheckoutStep, checkoutStepOf, checkoutUrl, CODE_FROM_ORDER_URL, CODE_URL, EDIT_PATH, editUrl, fromOrder, HOME_URL, panelOf, panelUrl, routePath, SEARCH_URL, searchUrl, type View, viewOf } from "../src/screens/routes.ts"
+import { type CheckoutStep, checkoutStepOf, checkoutUrl, CODE_FROM_ORDER_URL, CODE_URL, EDIT_PATH, editUrl, fromOrder, HOME_URL, IN_PAGE_LINK, panelOf, panelUrl, routePath, SEARCH_URL, searchUrl, type View, viewOf } from "../src/screens/routes.ts"
 
 describe("viewOf", () => {
   const cases: [string, string, View][] = [
@@ -24,7 +24,8 @@ describe("viewOf", () => {
     ["", "trademarks", "home"],
     ["", "testing", "home"],
     ["", "updates", "home"],
-    ["", "investor", "search"],
+    ["", "investor", "home"],
+    ["", "utm_source=blog", "home"],
     ["", "/edit/", "search"],
     ["", "/unknown", "search"],
   ]
@@ -56,10 +57,8 @@ describe("the home's panels", () => {
 describe("the pages with paths of their own", () => {
   const cases: [string, string, View][] = [
     ["/register", "", "search"],
-    ["/register/", "", "search"],
     ["/code", "", "code"],
     ["/names", "", "names"],
-    ["/names/", "", "names"],
     ["/", "", "home"],
     ["/registers", "", "home"],
     ["/register", "/checkout", "checkout"],
@@ -70,6 +69,11 @@ describe("the pages with paths of their own", () => {
       expect(viewOf(new URLSearchParams(), routePath(pathname, hashPath))).toBe(view)
     })
   }
+
+  it("are drawn in place when a link of the page leads to them, as are the routes after the hash and the query", () => {
+    for (const link of ["/", "/register", "/code", "/names", "/register#?name=x", "/code#?from=order", "/#/checkout", "/?order=inv1"]) expect(IN_PAGE_LINK.test(link), link).toBe(true)
+    for (const link of ["/registers", "/register/", "/sw.js", "#invest", "https://simplex.chat/contact"]) expect(IN_PAGE_LINK.test(link), link).toBe(false)
+  })
 
   it("keep the search's name and order after the hash, and Check your code's from an order's page", () => {
     const url = new URL(searchUrl(new URLSearchParams({ name: "bakery", order: "reg-1" })), "https://simplex.domains")

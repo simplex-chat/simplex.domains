@@ -1,15 +1,13 @@
 import { el, icon, type Kid } from "../dom.ts"
 import { externalMark, methodMark, simplexMark } from "../icons.ts"
 import { CODE_URL, HOME_URL, type Panel, panelUrl } from "../screens/routes.ts"
-import { CONTACT_EMAIL, draw, onPageLeft, redirect, SIMPLEX_SUPPORT } from "./shell.ts"
+import { CONTACT_EMAIL, draw, isShown, POPUP_TITLE, redirect, showDialog, SIMPLEX_SUPPORT } from "./shell.ts"
 
 const SALE_START = Date.UTC(2026, 11, 12, 18, 0, 0)
 
 const WEFUNDER = "https://wefunder.com/simplex.chat"
 const DEFAULT_SOURCE = "domains"
 const SOURCE = /^[\w.-]{1,40}$/
-const PANEL_TITLE = "panel-title"
-const LEFT = "left"
 const SIGNUP = "https://chat.us2.list-manage.com/subscribe/post?u=ddd892b258ae36e5438e6d4e1&id=ad6037a2fe&f_id=0018f8e3f0"
 const NEWS = "https://simplex.chat/news/"
 
@@ -53,8 +51,8 @@ function clock(signal: AbortSignal): HTMLElement {
 
 const payButton = (mark: SVGElement, name: string) => el("button", { class: "cd-pay-btn", type: "button", disabled: true }, mark, name)
 
-function countdown(source: string, signal: AbortSignal): HTMLElement {
-  return el("section", { class: "launch" },
+function countdown(source: string, still: boolean, signal: AbortSignal): HTMLElement {
+  return el("section", { class: still ? "launch still" : "launch" },
     el("div", { class: "cd-space" }),
     el("div", { class: "cd-headline" },
       el("h1", {}, "Your SimpleX domain"),
@@ -77,7 +75,7 @@ function countdown(source: string, signal: AbortSignal): HTMLElement {
         el("a", { href: panelUrl("trademarks") }, "Trademark owners"))))
 }
 
-const heading = (text: string) => el("h2", { id: PANEL_TITLE }, text)
+const heading = (text: string) => el("h2", { id: POPUP_TITLE }, text)
 const cta = (href: string, text: string) => outside(href, "cd-pill cd-panel-cta", text)
 const panelLink = (href: string, text: string) => outside(href, "cd-panel-link", text, externalMark())
 
@@ -108,28 +106,14 @@ function panelKids(panel: Panel, source: string): Kid[] {
   }
 }
 
-let shownPanel: HTMLDialogElement | null = null
-onPageLeft(() => shownPanel?.close(LEFT))
-
-function showPanel(panel: Panel, source: string): void {
-  const dialog = el("dialog", { class: "modal", "aria-labelledby": PANEL_TITLE })
-  const close = () => dialog.close()
-  dialog.append(el("div", { class: "modal-backdrop", onclick: close }),
-    el("div", { class: "cd-panel" },
-      el("button", { class: "cd-close", type: "button", "aria-label": "Close", onclick: close }, icon("close")),
-      ...panelKids(panel, source)))
-  dialog.addEventListener("close", () => {
-    shownPanel = null
-    dialog.remove()
-    if (dialog.returnValue !== LEFT) redirect(`${HOME_URL}${location.search}`)
-  })
-  shownPanel = dialog
-  document.body.append(dialog)
-  dialog.showModal()
-}
+const showPanel = (panel: Panel, source: string) => showDialog((close) => el("div", { class: "cd-panel" },
+  el("button", { class: "cd-close", type: "button", "aria-label": "Close", onclick: close }, icon("close")),
+  ...panelKids(panel, source)), () => redirect(`${HOME_URL}${location.search}`))
 
 export function countdownPage(panel: Panel | null, query: URLSearchParams, hashQuery: URLSearchParams): void {
   const source = sourceOf(query, hashQuery)
-  draw("home", (signal) => countdown(source, signal))
+  const still = isShown("home")
+  draw("home", (signal) => countdown(source, still, signal))
+  for (const link of document.querySelectorAll<HTMLAnchorElement>(`a[href^="${WEFUNDER}"]`)) link.href = wefunder(source)
   if (panel) showPanel(panel, source)
 }

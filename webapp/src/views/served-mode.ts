@@ -48,7 +48,7 @@ function check(): void {
   comparing ??= compare().finally(() => { comparing = null })
 }
 
-// A load reads the mode before the page draws (src/config.ts), so only a return to a page drawn earlier checks it.
+// A load reads the mode before it draws a screen that shows it (src/main.ts), so only a return to a page drawn earlier checks it.
 export function followServedMode(): void {
   document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") check() })
   addEventListener("pageshow", (e) => { if (e.persisted) check() })
