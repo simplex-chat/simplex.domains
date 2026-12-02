@@ -41,8 +41,9 @@ test("a presale order waits in the queue with its place, and its payment opens o
 
 test("before the presale a search is by code only, and a testing link pays into the queue, invoiced once test payments are on", async ({ page, request }) => {
   await setSale(request, 48 * HOUR)
-  await search(page, uniqueLabel("tq"))
+  await page.goto("/register")
   await expect(page.getByText(CODES_ONLY_LINE)).toBeVisible()
+  await expect(page.getByLabel("Name", { exact: true })).toBeDisabled()
   await page.goto(`/register#token=${TOKEN}`)
   await expect(page).toHaveURL(/\/register$/)
   await page.getByLabel("Name", { exact: true }).fill(uniqueLabel("tq"))
