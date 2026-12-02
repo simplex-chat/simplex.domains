@@ -1,13 +1,13 @@
 // The order flows, between the views and the crypto: build an order, reveal it, select a name for it, restore, edit links.
 import * as api from "./api.ts"
 import { heldPrice, SITE } from "./config.ts"
-import { formatOwnerCode, parseNameCode } from "./crypto/code.ts"
+import { base64urlPadded, formatOwnerCode, parseNameCode } from "./crypto/code.ts"
 import {
   acceptTermsDigest, CHANNEL_KEY, CONTACT_KEY, commitmentSecret, durationFor, labelHash, makeCommitment, namehash, registerIntentDigest, setTextDigest,
   type Registration,
 } from "./crypto/registration.ts"
 import { seal, unseal } from "./crypto/seal.ts"
-import { checksumAddress, fromHex, hex, personalDigest, signDigest, walletFromEntropy, type Wallet } from "./crypto/wallet.ts"
+import { bindingFields, bindingMessage, checksumAddress, fromHex, hex, newRequestKey, personalDigestOf, requestPublicKey, signDigest, walletFromEntropy, type Wallet } from "./crypto/wallet.ts"
 import * as store from "./store.ts"
 
 const EDIT_DEADLINE_SECONDS = 3600
@@ -29,7 +29,26 @@ export function walletOf(code: string): Wallet | null {
   return wallets.get(code)!
 }
 
+const BINDING_SECONDS = 3600
+const REBIND_SECONDS = 300
+const MAX_BINDING_SECONDS = 86400
+const requestKeys = new Map<string, api.RequestKey & { expires: number }>()
+
 export const forgetWallets = () => wallets.clear()
+
+export const signerOf = (ownerCode: string): api.Signer => () => {
+  const held = requestKeys.get(ownerCode)
+  const left = held ? held.expires - now() : 0
+  if (held && left > REBIND_SECONDS && left <= MAX_BINDING_SECONDS) return held
+  const wallet = walletOf(ownerCode)!
+  const privateKey = newRequestKey()
+  const expires = now() + BINDING_SECONDS
+  const fields = bindingFields(wallet.address, requestPublicKey(privateKey), [], expires)
+  const signature = signDigest(wallet.privateKey, personalDigestOf(bindingMessage(fields)))
+  const key = { privateKey, binding: base64urlPadded(new Uint8Array([...fields, ...signature])), expires }
+  requestKeys.set(ownerCode, key)
+  return key
+}
 
 function registrationOf(label: string, owner: Uint8Array, secret: Uint8Array, links: api.Links, duration: bigint): Registration {
   return {
@@ -64,15 +83,14 @@ export async function quoteOf(label: string): Promise<Quote | null> {
 export const draftAgain = (record: store.OrderRecord, quote: Quote, terms: string, method: api.Method): Draft =>
   ({ label: record.label, links: { contact: record.contact, channel: record.channel }, years: api.termYears(quote.community, quote.years), ownerCode: record.ownerCode, terms, method })
 
-export type BuiltOrder = { request: api.SignedOrder; owner: string }
+export type BuiltOrder = { request: api.SentOrder; owner: string }
 
 export class Unsignable extends Error {}
 
 const heldAcceptance = (a: api.Acceptance) => a.policy.toLowerCase() === SITE.namePolicy.toLowerCase() && api.heldTerms(a.termsHash, a.community) !== undefined
 const agreedTo = (a: api.Acceptance, agreed: string | undefined) => a.termsHash === api.signedHash(agreed) && a.community === api.communityAgreed(agreed)
 
-// The order and its owner's signature over it, which proves that the code's wallet placed it, with the signed registration
-// and terms acceptance the service registers with after payment.
+// The order, with the signed registration and terms acceptance the service registers with after payment.
 export async function orderRequest(draft: Draft): Promise<BuiltOrder> {
   const wallet = walletOf(draft.ownerCode)!
   const timestamp = now()
@@ -86,8 +104,7 @@ export async function orderRequest(draft: Draft): Promise<BuiltOrder> {
   const acceptance = { ...toSign.acceptance, community: api.communityAgreed(draft.terms), termsHash: api.signedHash(draft.terms) ?? "" }
   if (!heldAcceptance(toSign.acceptance) || !heldAcceptance(acceptance)) throw new Unsignable()
   const reveal = signedReveal(wallet, r, commitment, { ...toSign, acceptance }, draft.method)
-  const message = `simplex.domains order ${order.labelHash} ${order.length} ${order.duration} ${order.commitment} ${await sha256Hex(sealed)} ${order.terms} ${timestamp}`
-  return { request: { ...order, timestamp, signature: hex(signDigest(wallet.privateKey, personalDigest(message))), reveal }, owner }
+  return { request: { ...order, reveal }, owner }
 }
 
 function signedReveal(wallet: Wallet, r: Registration, commitment: Uint8Array, toSign: api.ToSignRead, method: store.OrderRecord["method"]): api.RevealBody {
@@ -123,22 +140,14 @@ export function revealFor(record: Pick<store.OrderRecord, "label" | "contact" | 
 export async function revealOrder(view: api.RegistrationView, record: store.OrderRecord, agreed: string | undefined): Promise<void> {
   const toSign = api.toSignOf(view)
   if (toSign?.type !== "read") throw new Error("the order's view has nothing read to sign")
-  await api.reveal(view.id, revealFor(record, view, toSign, agreed), orderSigner(record))
-}
-
-async function sha256Hex(text: string): Promise<string> {
-  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(text))
-  return hex(new Uint8Array(digest))
+  await api.reveal(signerOf(record.ownerCode), view.id, revealFor(record, view, toSign, agreed))
 }
 
 // A name selected for an order whose name was taken first, built on the same wallet so the same code owns it.
 export async function selectName(record: store.OrderRecord, draft: Draft, built: BuiltOrder): Promise<api.RegistrationView> {
   const { label, links, terms } = draft
-  const wallet = walletOf(record.ownerCode)!
-  const timestamp = now()
-  const { labelHash: lh, length, duration, commitment, sealed } = built.request
-  const message = `simplex.domains name ${record.registrationId} ${lh} ${length} ${duration} ${commitment} ${await sha256Hex(sealed)} ${terms} ${timestamp}`
-  const view = await api.selectName(record.registrationId, { labelHash: lh, length, duration, commitment, sealed, terms, timestamp, signature: hex(signDigest(wallet.privateKey, personalDigest(message))), reveal: built.request.reveal })
+  const { labelHash: lh, length, duration, commitment, sealed, reveal } = built.request
+  const view = await api.selectName(signerOf(record.ownerCode), record.registrationId, { labelHash: lh, length, duration, commitment, sealed, terms, reveal })
   store.saveOrder({ ...record, label, ...links, paid: view.price, request: built.request, terms })
   return view
 }
@@ -171,19 +180,10 @@ export async function syncRecord(record: store.OrderRecord, view: api.Registrati
 
 type Found = api.FoundOrder
 
-// The code's orders, newest first, asked with a signature of the code's key. A fresh page has not yet heard the
-// service's clock; a refusal that sets it is signed once more.
-async function findOrders(wallet: Wallet): Promise<Found[]> {
-  const owner = checksumAddress(wallet.address)
-  const ask = () => {
-    const timestamp = now()
-    const signature = hex(signDigest(wallet.privateKey, personalDigest(`simplex.domains find ${owner.toLowerCase()} ${timestamp}`)))
-    return api.findRegistrations(owner, timestamp, signature)
-  }
-  return (await api.signedOnce(ask)).registrations
-}
+// The code's orders, newest first.
+const findOrders = async (code: string): Promise<Found[]> => (await api.findRegistrations(signerOf(code))).registrations
 
-export interface CodeOrder { code: string; name: string; order: Found }
+export interface CodeOrder { code: string; name: string; order: Found; orders: Found[] }
 
 // The order a name code restores, as chooseOrder picks it among the orders find lists whose sealed name opens with the
 // code and hashes to the order's label hash, with its name; "none" when find lists no order, "other" when it lists only
@@ -192,16 +192,33 @@ export async function codeOrderOf(text: string): Promise<CodeOrder | "none" | "o
   const parsed = parseNameCode(text)
   if (parsed?.kind !== "owner") throw new Error("not an owner code")
   const wallet = walletFromEntropy(parsed.entropy)
-  const listed = await findOrders(wallet)
+  const listed = await findOrders(formatOwnerCode(parsed.entropy))
   if (listed.length === 0) return "none"
   const opened = await Promise.all(listed.map(async (found) => ({ found, sealed: await unseal(wallet.seed, found.sealed) })))
   const open = opened.filter(({ found, sealed }) => sealed !== null && hex(labelHash(sealed.label)) === found.labelHash)
   if (open.length === 0) return "other"
-  const order = chooseOrder(open.map(({ found }) => found))
-  return { code: formatOwnerCode(parsed.entropy), name: open.find(({ found }) => found === order)!.sealed!.label, order }
+  const orders = open.map(({ found }) => found)
+  const order = chooseOrder(orders)
+  return { code: formatOwnerCode(parsed.entropy), name: open.find(({ found }) => found === order)!.sealed!.label, order, orders }
 }
 
-export const addOrder = async ({ code, order }: CodeOrder) => (await reopen(walletOf(code)!, code, order)).record
+export async function addOrder({ code, order, orders }: CodeOrder, reference: string | null = null): Promise<store.OrderRecord> {
+  const wallet = walletOf(code)!
+  const records = new Map([[order, (await reopen(wallet, code, order)).record]])
+  for (const found of orders.filter((o) => o !== order)) {
+    const reopened = await reopen(wallet, code, found).catch(() => null)
+    if (reopened) records.set(found, reopened.record)
+  }
+  const held = orders.filter((found) => records.has(found))
+  held.forEach((found, i) => {
+    const record = records.get(found)!
+    if (i > 0 && record.invoiceId && !record.replacedBy && (found.phase === "unpaid" || found.phase === "closed")) {
+      store.updateOrder(record.registrationId, { replacedBy: store.orderUrl(held[i - 1]) })
+    }
+  })
+  const added = [...records.values()].find((r) => reference !== null && (r.invoiceId === reference || r.registrationId === reference)) ?? records.get(order)!
+  return store.orderByRegistration(added.registrationId) ?? added
+}
 
 // one paid into a registration is the order; otherwise the newest
 const chooseOrder = (found: Found[]) => found.find((r) => r.phase !== "unpaid" && r.phase !== "closed") ?? found[0]
@@ -213,36 +230,16 @@ export async function restore(text: string): Promise<RestoreResult | null> {
   if (parsed?.kind !== "owner") throw new Error("not an owner code")
   const code = formatOwnerCode(parsed.entropy)
   const wallet = walletFromEntropy(parsed.entropy)
-  const found = await findOrders(wallet)
+  const found = await findOrders(code)
   return found.length === 0 ? null : reopen(wallet, code, chooseOrder(found))
 }
 
 // The order of this code for a name that a new order met, which find lists: one on its way, else the newest unpaid one.
 export async function ownOrderFor(ownerCode: string, nameHash: string): Promise<store.OrderRecord | null> {
   const wallet = walletOf(ownerCode)!
-  const found = (await findOrders(wallet)).filter((r) => r.labelHash === nameHash)
+  const found = (await findOrders(ownerCode)).filter((r) => r.labelHash === nameHash)
   const chosen = found.find((r) => !["unpaid", "closed", "ended", "taken"].includes(r.phase)) ?? found.find((r) => r.phase === "unpaid")
   return chosen ? (await reopen(wallet, ownerCode, chosen)).record : null
-}
-
-const notListing = new Map<string, Set<string>>()
-
-export async function orderOfCodes(id: string): Promise<store.OrderRecord | null> {
-  const asked = notListing.get(id) ?? new Set<string>()
-  notListing.set(id, asked)
-  for (const code of new Set(store.orders().map((o) => o.ownerCode))) {
-    const wallet = walletOf(code)
-    if (!wallet || asked.has(code)) continue
-    const found = (await findOrders(wallet)).find((r) => r.invoiceId === id || r.registrationId === id)
-    if (!found) {
-      asked.add(code)
-      continue
-    }
-    const { record } = await reopen(wallet, code, found)
-    if (found.phase === "closed") await newerOrder(record)
-    return store.orderByRegistration(record.registrationId) ?? record
-  }
-  return null
 }
 
 // orders this tab found nothing newer for; find has its own rate limit, so each is asked once
@@ -257,7 +254,7 @@ export async function newerOrder(record: store.OrderRecord): Promise<store.Order
     nothingNewer.add(record.registrationId)
     return null
   }
-  const found = await findOrders(wallet)
+  const found = await findOrders(record.ownerCode)
   // Orders listed before this one are newer; one the service has forgotten is not listed, so then only orders made after
   // it count, by the service's clock. Never the one this record replaced, which would lead straight back here.
   const at = found.findIndex((r) => r.registrationId === record.registrationId)
@@ -270,17 +267,10 @@ export async function newerOrder(record: store.OrderRecord): Promise<store.Order
   return next
 }
 
-const signerOf = (wallet: Wallet): api.OrderSigner => (id, action) => {
-  const timestamp = now()
-  return { timestamp, signature: hex(signDigest(wallet.privateKey, personalDigest(`simplex.domains order ${id} ${action} ${timestamp}`))) }
-}
-export const orderSigner = ({ ownerCode }: Pick<store.OrderRecord, "ownerCode">): api.OrderSigner => signerOf(walletOf(ownerCode)!)
-
 async function reopen(wallet: Wallet, code: string, chosen: Found): Promise<RestoreResult> {
   const owner = checksumAddress(wallet.address)
-  const sign = signerOf(wallet)
-  const invoice = chosen.invoiceId ? await api.readInvoice(chosen.invoiceId, sign) : null
-  const view = invoice?.registration ?? await api.readRegistration(chosen.registrationId, sign)
+  const invoice = chosen.invoiceId ? await api.readInvoice(signerOf(code), chosen.invoiceId) : null
+  const view = invoice?.registration ?? await api.readRegistration(signerOf(code), chosen.registrationId)
   const opened = await openOrder(wallet, view)
   // what only this browser knew about the order (a card in confirmation, a cancel, the prepaid code that paid) is kept
   const known = store.orderByRegistration(view.id)

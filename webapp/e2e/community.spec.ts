@@ -4,7 +4,8 @@
 import { createHash } from "node:crypto"
 import { expect, type APIRequestContext, type Locator, type Page } from "@playwright/test"
 import {
-  ACCEPT, acceptCommunityTerms, AGREE, agreeToTerms, ALTERNATE_COMMUNITY_TERMS, ALTERNATE_GENERAL_TERMS, COMMUNITY_HEADING, control, MOCK, onStep, orderedAtMock, payButton, REGISTRATION_MS, registrationOf, restoreOrder, search,
+  ACCEPT, acceptCommunityTerms, AGREE, agreeToTerms, ALTERNATE_COMMUNITY_TERMS, ALTERNATE_GENERAL_TERMS, commandIn, COMMUNITY_HEADING, control, enterCodeFromOrder, MOCK, NAMES, onCommand, onStep, orderedAtMock,
+  payButton, REGISTRATION_MS, registrationOf, restoreOrder, search,
   SAVED, startOrder, takenOrder, test, toCodeStep, toReview, uniqueLabel, waitRegistered, withStripeKey, acceptedOnChain, COMMUNITY_TERMS, COMMUNITY_TERMS_HASH, PLAIN_TERMS,
 } from "./helpers.ts"
 import { keccak256, toHex } from "viem"
@@ -307,6 +308,7 @@ test("a new invoice for the same name signs the order's own terms without asking
 
   await control(request, `expire/${second}`)
   await page.goto(`/?order=${second}`)
+  await enterCodeFromOrder(page, ownerCode)
   await expect(onStep(page).getByRole("heading", { name: "Invoice closed" })).toBeVisible()
   const again = onStep(page).getByRole("button", { name: "Get a new invoice" })
   const parts = [".notice", ".ref", ".actions-row .btn"]
@@ -354,10 +356,10 @@ test("Your names draws a community name's row with its marker on the name's last
       await fresh.addInitScript(() => localStorage.removeItem("simplex-names-seen"))
       await fresh.setViewportSize({ width, height })
       // the order's read takes a while, so a row drawn before it would be pressed first
-      await fresh.route("**/api/invoice/*", async (route) => {
+      await fresh.route(NAMES, onCommand("readInvoice", async (route) => {
         await new Promise((wait) => setTimeout(wait, SLOW_READ_MS))
         await route.continue()
-      })
+      }))
       await fresh.goto("/#/names")
       const name = fresh.locator(".list-row .name.comm", { hasText: `${long.slice(-3)}.simplex` })
       await name.getByRole("button", { name: MARKER }).click()
@@ -371,7 +373,7 @@ test("Your names draws a community name's row with its marker on the name's last
 
 test("community terms changed on chain between the order and its reveal are agreed to again on the order's page before it signs, and the name registers under them", async ({ page, request }) => {
   let reveals = 0
-  page.on("request", (r) => { if (r.method() === "POST" && r.url().endsWith("/reveal")) reveals++ })
+  page.on("request", (r) => { if (commandIn(r)?.type === "reveal") reveals++ })
   await orderBeforeTermsChange(page, request, "cv", async (label, invoiceId, hash) => {
     await control(request, `settle/${invoiceId}`)
     const notice = onStep(page).locator(".line", { hasText: TERMS_CHANGED })

@@ -1,7 +1,7 @@
 import { expect, type Locator, type Page } from "@playwright/test"
 import { MAX_LABEL_LENGTH } from "../src/names.ts"
 import {
-  addNameCode, control, FIT_SIZES, keepOrder, onStep, sevenLetters, shot, takenOrder, registrationView, test, uniqueLabel,
+  addNameCode, control, FIT_SIZES, keepOrder, NAMES, onCommand, onStep, sevenLetters, shot, takenOrder, registrationView, test, uniqueLabel,
 } from "./helpers.ts"
 
 const balanceRow = (page: Page) => onStep(page).locator(".list-row[data-key^='balance-']")
@@ -94,9 +94,10 @@ test.describe(() => {
     const view = registrationView(order, { phase: { type: "taken" }, commitTx: "0x02", balance: { amount: 10000, refunded: 0 } })
     await page.route("**/api/**", (route) => route.fulfill({ status: 404, json: { type: "not_found" } }))
     await page.route("**/api/config", (route) => route.continue())
-    await page.route("**/api/registration/reg-balrow*", (route) => route.fulfill({ json: view }))
-    await page.route("**/api/invoice/inv-balrow*", (route) => route.fulfill({ json: { invoiceId: "inv-balrow", status: "paid", amount: 10000, currency: "usd",
-      expiresAt: new Date(Date.now() - 1000).toISOString(), kind: "name", registration: view, cryptoCurrency: "btc", cryptoAmount: "0.00156", address: "bcrt1q", paidInFull: true } }))
+    await page.route("**/api/session", (route) => route.continue())
+    await page.route(NAMES, onCommand("readRegistration", (route) => route.fulfill({ json: view }), "reg-balrow"))
+    await page.route(NAMES, onCommand("readInvoice", (route) => route.fulfill({ json: { invoiceId: "inv-balrow", status: "paid", amount: 10000, currency: "usd",
+      expiresAt: new Date(Date.now() - 1000).toISOString(), kind: "name", registration: view, cryptoCurrency: "btc", cryptoAmount: "0.00156", address: "bcrt1q", paidInFull: true } }), "inv-balrow"))
     for (const size of ROW_SIZES) {
       await page.setViewportSize(size)
       await page.goto("/#/trademarks")

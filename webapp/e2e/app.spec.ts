@@ -1,5 +1,5 @@
 import { expect } from "@playwright/test"
-import { codeField, lineStarts, onStep, recordedFrames, recordFrames, registrationOf, search, shot, startOrder, test, toCodeStep, uniqueLabel } from "./helpers.ts"
+import { codeField, lineStarts, NAMES, onCommand, onStep, recordedFrames, recordFrames, registrationOf, search, shot, startOrder, test, toCodeStep, uniqueLabel } from "./helpers.ts"
 
 // Firefox reports a preload not used about ten seconds after its page loads
 const PRELOAD_REPORT_MS = 12_000
@@ -104,10 +104,10 @@ test("Add to Your names keeps its place while it reads the code's orders, saying
   const add = page.getByRole("button", { name: "Add to Your names" })
   const top = (await add.boundingBox())!.y
   // the order's read takes a moment, as one over a network does, so frames are drawn while it is busy
-  await page.route("**/api/invoice/*", async (route) => {
+  await page.route(NAMES, onCommand("readInvoice", async (route) => {
     await new Promise((answered) => setTimeout(answered, LOOKUP_RTT_MS))
     await route.continue()
-  })
+  }))
   // the button's top and words in each frame it says it is busy
   await recordFrames(page, () => {
     const button = document.querySelector<HTMLElement>("main .actions-row .btn")

@@ -72,7 +72,7 @@ const STATES: Record<OrderKind, OrderState> = {
   ended: read(null, registration({ phase: "ended", label: "alice", registerTx: "0xe9" })),
   taken: read(crypto({ status: "paid", paidInFull: true }, { phase: "taken" })),
   failed: read(crypto({ status: "paid", paidInFull: true }, { phase: "failed", reason: "registryRefused" })),
-  "status:no-code": read(null, registration({ phase: "committing" }), { record: null }),
+  "not-on-device": reduce(initialState("inv-1", null), { type: "not-held" }),
   "status:closed": read(crypto({ status: "expired" })),
   "status:card-unconfirmed": read(card(), undefined, { record: record({ method: "card" }), cardFailed: true }),
   "status:paid-by-invoice": read(null, registration(), { reference: "reg-1" }),
@@ -84,6 +84,7 @@ const STATES: Record<OrderKind, OrderState> = {
 describe("screenOf", () => {
   const cases: [string, OrderState, OrderKind][] = [
     ["a link the service does not know", STATES["status:unknown-link"], "status:unknown-link"],
+    ["a link of an order this browser holds no record of, before any read", STATES["not-on-device"], "not-on-device"],
     ["a new invoice refused for a changed price", STATES["status:price-changed"], "status:price-changed"],
     ["an order not read yet", initialState("inv-1", null), "status:unreadable"],
     ["an open crypto invoice", STATES["pay-crypto"], "pay-crypto"],
@@ -104,9 +105,7 @@ describe("screenOf", () => {
     ["a registration ended, seen without the name code", read(null, registration({ phase: "ended", label: "alice" }), { record: null }), "ended"],
     ["a name taken first", STATES.taken, "taken"],
     ["a failed registration", STATES.failed, "failed"],
-    ["a commit in a browser without the name code", STATES["status:no-code"], "status:no-code"],
-    ["an order's link in a browser without its name code, which reads nothing", reduce(initialState("inv-1", null), { type: "no-code" }), "status:no-code"],
-    ["an order's link answered once another tab added its name code", reduce(reduce(initialState("inv-1", null), { type: "no-code" }), answered(initialState("inv-1", null), STATES.registered)), "registered"],
+    ["an order's link answered once another tab added its name code", reduce(reduce(initialState("inv-1", null), { type: "not-held" }), answered(initialState("inv-1", null), STATES.registered)), "registered"],
     ["an order's link answered after it was not found", reduce(reduce(initialState("inv-1", null), { type: "not-found" }), answered(initialState("inv-1", null), STATES.registered)), "registered"],
     ["a commit in the browser with the name code", STATES.registering, "registering"],
     ["a registration being sent, seen without the name code", read(null, registration({ phase: "registering" }), { record: null }), "registering"],
@@ -179,6 +178,9 @@ describe("reduce", () => {
   })
   it("not-found marks the order gone", () => {
     expect(reduce(paying, { type: "not-found" }).gone).toBe(true)
+  })
+  it("not-held marks an order this browser holds no record of", () => {
+    expect(reduce(initialState("inv-1", null), { type: "not-held" }).notHeld).toBe(true)
   })
   it("tick moves the page's time on", () => {
     expect(reduce(paying, { type: "tick", now: NOW + 1000 })).toEqual({ ...paying, now: NOW + 1000 })
@@ -544,7 +546,7 @@ describe("a stalled stage", () => {
     expect(stalledAt(seen(registration(committed)))).toBe(NOW + REVEAL_ATTEMPTS * RETRY_MS + STALL_MARGIN_MS)
   })
   it("is not said on any other page, nor once the service refused the reveal, which the page says instead", () => {
-    for (const kind of ["registered", "taken", "failed", "status:no-code", "pay-crypto"] as const) {
+    for (const kind of ["registered", "taken", "failed", "pay-crypto"] as const) {
       const s = STATES[kind]
       expect(stalledAt(reduce(s, answered(s, s))), kind).toBeNull()
     }
@@ -727,7 +729,7 @@ describe("initialState", () => {
     const reveal = { key: "reg-1 0x9c 4 1", sending: true, refusals: 1 }
     expect(initialState("inv-1", { until: NOW + 1000, lead: NO_LEAD }, reveal)).toEqual({
       reference: "inv-1", seq: 0, now: 0, invoice: null, view: null, record: null, cardSubmittedAt: null, cardFailed: false, cardMismatched: false,
-      reveal, busy: null, note: null, hold: { until: NOW + 1000, lead: NO_LEAD }, price: null, gone: false, noCode: false, codeRefused: false, codeKept: false, codeCheckAt: null, ask: null,
+      reveal, busy: null, note: null, hold: { until: NOW + 1000, lead: NO_LEAD }, price: null, gone: false, notHeld: false, codeRefused: false, codeKept: false, codeCheckAt: null, ask: null,
       nameStatus: null, since: null, downtime: false,
     })
   })

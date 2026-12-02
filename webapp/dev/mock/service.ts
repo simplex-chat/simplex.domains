@@ -2,11 +2,13 @@
 // A development fixture: memory only, no money, and not a specification of the real service.
 import { createHash } from "node:crypto"
 import {
-  encodeFunctionData, getAddress, hashTypedData, isAddress, isHex, keccak256, namehash, recoverAddress, recoverMessageAddress, recoverTypedDataAddress, toHex,
+  encodeFunctionData, getAddress, hashTypedData, isAddress, keccak256, namehash, recoverAddress, recoverMessageAddress, recoverTypedDataAddress, toHex,
   zeroHash, type Address, type Hex,
 } from "viem"
 import { communityAgreed, type FailReason, type Preview, signedHash, termsLink } from "../../src/api.ts"
-import { codeHash, parseNameCode } from "../../src/crypto/code.ts"
+import { ed25519 } from "@noble/curves/ed25519"
+import { base64urlPadded, codeHash, fromBase64url, parseNameCode } from "../../src/crypto/code.ts"
+import { bindingMessage, personalDigestOf, requestMessage } from "../../src/crypto/wallet.ts"
 import { CHANNEL_KEY, CONTACT_KEY, durationFor, YEAR_S } from "../../src/crypto/registration.ts"
 import { CODES_ONLY } from "../../src/mode.ts"
 import { labelProblem, LINK_MAX_BYTES, linkKind, type LinkKind, linkProblem, MAX_LABEL_LENGTH, MIN_LABEL_LENGTH } from "../../src/names.ts"
@@ -661,7 +663,7 @@ export function oneOrderAtATime<T>(f: () => Promise<T>): Promise<T> {
 const orderHashOf = (kind: "invoice" | "register", o: OrderBody, extra: unknown[]) =>
   createHash("sha256").update(JSON.stringify([kind, o.labelHash, o.length, o.duration, o.owner, o.commitment, o.sealed, o.terms, ...extra])).digest("hex")
 
-// The owner signs every order, so nobody can place one in another wallet's name; its age is checked only for a new order.
+// The owner signs every order, so nobody can place one in another wallet's name.
 async function checkOrderSigner(o: OrderBody, body: Record<string, unknown>): Promise<void> {
   if (!Number.isInteger(body.timestamp)) throw badRequest()
   const message = `simplex.domains order ${o.labelHash} ${o.length} ${o.duration} ${o.commitment} ${sha256Hex(o.sealed)} ${o.terms} ${body.timestamp}`
@@ -714,10 +716,29 @@ export async function createInvoice(body: Record<string, unknown>): Promise<Reco
   if (!Number.isInteger(body.price)) throw badRequest()
   await injectedRefusal(order.length)
   await checkOrderSigner(order, sent)
+  freshTimestamp(sent.timestamp)
+  return invoiceOrder(order, method, body)
+}
+
+export async function invoiceOrderAs(owner: Address, command: Record<string, unknown>): Promise<Record<string, unknown>> {
+  const order = orderOfCommand(owner, command.order)
+  const method = command.method
+  if (!isMethod(method)) throw badRequest()
+  if (!Number.isInteger(command.price)) throw badRequest()
+  refuseWhenCodesOnly()
+  await injectedRefusal(order.length)
+  return invoiceOrder(order, method, command)
+}
+
+const orderOfCommand = (owner: Address, v: unknown) => {
+  const fields = objectOf(v)
+  return orderBody({ ...fields, terms: signedTermsOf(fields.terms), owner })
+}
+
+async function invoiceOrder(order: OrderBody, method: Method, body: Record<string, unknown>): Promise<Record<string, unknown>> {
   const orderHash = orderHashOf("invoice", order, [method, body.price])
   const resent = existingOrder(order, orderHash)
   if (resent) return invoiceView(invoices.get(resent.invoiceId!)!)
-  freshTimestamp(sent.timestamp)
   checkDuration(order.duration, YEARS)
   await checkTerms(order)
   await nameFree(order.labelHash)
@@ -759,37 +780,17 @@ function newRegistration(order: OrderBody, extra: NewRegistration, rv: Reveal): 
   return reg
 }
 
-interface RequestSignature { timestamp?: unknown; signature?: unknown }
-const orderRequests = { signed: 0, refused: 0 }
-const notFound = () => {
-  orderRequests.refused += 1
-  return new HttpError(404, "not_found")
-}
+const ownedBy = (owner: Address | null, reg: Registration | undefined): reg is Registration => reg !== undefined && (owner === null || reg.owner === owner)
 
-async function requester(id: string, action: "read" | "cancel" | "retry" | "reveal", { timestamp, signature }: RequestSignature): Promise<Address> {
-  if (!Number.isInteger(timestamp)) throw notFound()
-  freshTimestamp(timestamp)
-  if (typeof signature !== "string" || !isHex(signature)) throw notFound()
-  try {
-    return await recoverMessageAddress({ message: `simplex.domains order ${id} ${action} ${timestamp}`, signature })
-  } catch {
-    throw notFound()
-  }
-}
-
-async function ownInvoice(invoiceId: string, action: "read" | "cancel", signed: RequestSignature): Promise<Invoice> {
-  const signer = await requester(invoiceId, action, signed)
+const ownInvoice = (invoiceId: string, owner: Address | null): Invoice => {
   const inv = invoices.get(invoiceId)
-  if (!inv || registrations.get(inv.registrationId)!.owner !== signer) throw notFound()
-  orderRequests.signed += 1
+  if (!inv || !ownedBy(owner, registrations.get(inv.registrationId))) throw new HttpError(404, "not_found")
   return inv
 }
 
-async function ownRegistration(registrationId: string, action: "read" | "retry", signed: RequestSignature): Promise<Registration> {
-  const signer = await requester(registrationId, action, signed)
+const ownRegistration = (registrationId: string, owner: Address | null): Registration => {
   const reg = registrations.get(registrationId)
-  if (!reg || reg.owner !== signer) throw notFound()
-  orderRequests.signed += 1
+  if (!ownedBy(owner, reg)) throw new HttpError(404, "not_found")
   return reg
 }
 
@@ -805,8 +806,8 @@ export async function registrationOf(registrationId: string): Promise<Record<str
   return registrationView(reg)
 }
 
-export async function readInvoice(invoiceId: string, signed: RequestSignature, wait: string | null, seenVersion: number | null, seenPaid: string | null, seenFull: boolean): Promise<Record<string, unknown>> {
-  const inv = await ownInvoice(invoiceId, "read", signed)
+export async function readInvoice(invoiceId: string, wait: string | null, seenVersion: number | null, seenPaid: string | null, seenFull: boolean, owner: Address | null = null): Promise<Record<string, unknown>> {
+  const inv = ownInvoice(invoiceId, owner)
   expireIfDue(inv)
   const reg = registrations.get(inv.registrationId)!
   if (wait !== null) {
@@ -816,8 +817,8 @@ export async function readInvoice(invoiceId: string, signed: RequestSignature, w
   return invoiceView(inv)
 }
 
-export async function readRegistration(registrationId: string, signed: RequestSignature, seenVersion: number | null): Promise<Record<string, unknown>> {
-  const reg = await ownRegistration(registrationId, "read", signed)
+export async function readRegistration(registrationId: string, seenVersion: number | null, owner: Address | null = null): Promise<Record<string, unknown>> {
+  const reg = ownRegistration(registrationId, owner)
   if (seenVersion !== null) await hold(reg.id, () => reg.version === seenVersion)
   return registrationView(reg)
 }
@@ -828,8 +829,8 @@ function expireIfDue(inv: Invoice): void {
   if (overdue(inv)) close(inv)
 }
 
-export async function cancelInvoice(invoiceId: string, signed: RequestSignature): Promise<Record<string, unknown>> {
-  const inv = await ownInvoice(invoiceId, "cancel", signed)
+export async function cancelInvoice(invoiceId: string, owner: Address | null = null): Promise<Record<string, unknown>> {
+  const inv = ownInvoice(invoiceId, owner)
   expireIfDue(inv)
   if (inv.status !== "open") throw new HttpError(409, "not_open")
   if (inv.amountPaid) throw new HttpError(409, "funded")
@@ -865,17 +866,29 @@ export async function registerWithCode(body: Record<string, unknown>): Promise<R
   const { hash, row } = prepaidOf(body.code)
   if (!row) throw new HttpError(400, "code_invalid")
   await checkOrderSigner(order, sent)
+  freshTimestamp(sent.timestamp)
+  return codeOrder(order, hash, row, body.reveal)
+}
+
+export async function codeOrderAs(owner: Address, command: Record<string, unknown>): Promise<Record<string, unknown>> {
+  if (typeof command.code !== "string") throw badRequest()
+  const order = orderOfCommand(owner, command.order)
+  const { hash, row } = prepaidOf(command.code)
+  if (!row) throw new HttpError(400, "code_invalid")
+  return codeOrder(order, hash, row, command.reveal)
+}
+
+async function codeOrder(order: OrderBody, hash: string, row: PrepaidCode, revealBody: unknown): Promise<Record<string, unknown>> {
   const orderHash = orderHashOf("register", order, [hash])
   const resent = existingOrder(order, orderHash)
   if (resent) return { registrationId: resent.id }
-  freshTimestamp(sent.timestamp)
   checkDuration(order.duration, orderYears(order, row.years))
   await checkTerms(order)
   await nameFree(order.labelHash)
   const error = CODE_ERRORS[stateOf(row)]
   if (error) throw new HttpError(error === "code_invalid" ? 400 : 409, error)
   if (order.length < row.minLength) throw new HttpError(409, "code_not_covering")
-  const rv = await orderReveal({ ...order, disputeDays: DISPUTE_DAYS.code }, body.reveal)
+  const rv = await orderReveal({ ...order, disputeDays: DISPUTE_DAYS.code }, revealBody)
   const reg = newRegistration(order, { years: row.years, paid: 0, method: "code", prepaidCode: hash, phase: "queued", orderHash, disputeDays: DISPUTE_DAYS.code }, rv)
   row.state = "reserved"
   row.registrationId = reg.id
@@ -1158,11 +1171,8 @@ async function orderReveal(o: Ordered, body: unknown): Promise<Reveal> {
   return rv
 }
 
-export async function reveal(registrationId: string, body: Record<string, unknown>): Promise<Record<string, unknown>> {
-  const requested = await requester(registrationId, "reveal", typeof body.request === "object" && body.request !== null ? body.request as RequestSignature : {})
-  const reg = registrations.get(registrationId)
-  if (!reg || reg.owner !== requested) throw notFound()
-  orderRequests.signed += 1
+export async function reveal(registrationId: string, body: Record<string, unknown>, owner: Address | null = null): Promise<Record<string, unknown>> {
+  const reg = ownRegistration(registrationId, owner)
   const signature = checkSignature(body.signature)
   if (reg.label !== null) {
     if (reg.label === body.label && reg.intent?.signature === signature) return {}
@@ -1177,6 +1187,77 @@ export async function reveal(registrationId: string, body: Record<string, unknow
   changed(reg)
   void advance(reg)
   return {}
+}
+
+const SESSION_IDLE_MS = 3600_000
+const MAX_BINDING_SECONDS = 86400
+const ED25519_SPKI = "302a300506032b6570032100"
+const sessions = new Map<string, number>()
+
+export function newSession(): Record<string, unknown> {
+  const session = base64urlPadded(crypto.getRandomValues(new Uint8Array(32)))
+  sessions.set(session, Date.now())
+  return { session }
+}
+
+function liveSession(session: string | undefined): Uint8Array {
+  const last = session === undefined ? undefined : sessions.get(session)
+  if (last === undefined || Date.now() - last > SESSION_IDLE_MS) {
+    if (session !== undefined) sessions.delete(session)
+    throw new HttpError(401, "session_expired")
+  }
+  sessions.set(session!, Date.now())
+  return fromBase64url(session!)
+}
+
+interface Binding { owner: Address; publicKey: Uint8Array; scope: string[]; expires: number; fields: Uint8Array; signature: Uint8Array }
+
+function bindingOf(text: unknown): Binding {
+  if (typeof text !== "string") throw badRequest()
+  const bytes = fromBase64url(text)
+  const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength)
+  let at = 21
+  if (bytes.length < at || bytes[20] !== 44 || Buffer.from(bytes.slice(at, at + 12)).toString("hex") !== ED25519_SPKI) throw badRequest()
+  const publicKey = bytes.slice(at + 12, at + 44)
+  at += 44
+  const scope: string[] = []
+  for (let n = bytes[at++]; n > 0; n--) {
+    const tag = new TextDecoder().decode(bytes.slice(at + 1, at + 1 + bytes[at]))
+    if (!/^[A-Za-z0-9]+$/.test(tag)) throw badRequest()
+    scope.push(tag)
+    at += 1 + bytes[at]
+  }
+  if (bytes.length !== at + 8 + 65) throw badRequest()
+  const expires = Number(view.getBigInt64(at))
+  return { owner: getAddress(toHex(bytes.slice(0, 20))), publicKey, scope, expires, fields: bytes.slice(0, at + 8), signature: bytes.slice(at + 8) }
+}
+
+export async function checkNamesRequest(session: string | undefined, signature: string | undefined, read: () => Promise<string>, scopeOf: (command: Record<string, unknown>) => string | null): Promise<{ owner: Address; command: Record<string, unknown> }> {
+  const sessionBytes = liveSession(session)
+  const text = await read()
+  let body: Record<string, unknown>
+  let binding: Binding
+  try {
+    body = objectOf(JSON.parse(text))
+    binding = bindingOf(body.binding)
+  } catch {
+    throw badRequest()
+  }
+  const command = objectOf(body.command)
+  const tag = scopeOf(command)
+  if (!tag) throw badRequest()
+  const { owner } = binding
+  const now = nowSeconds()
+  if (binding.expires <= now || binding.expires > now + MAX_BINDING_SECONDS || (binding.scope.length > 0 && !binding.scope.includes(tag))) throw badRequest()
+  if (await recoverAddress({ hash: toHex(personalDigestOf(bindingMessage(binding.fields))), signature: toHex(binding.signature) }) !== owner) throw badRequest()
+  let verified: boolean
+  try {
+    verified = signature !== undefined && ed25519.verify(fromBase64url(signature), requestMessage(sessionBytes, "/api/names", new TextEncoder().encode(text)), binding.publicKey)
+  } catch {
+    throw badRequest()
+  }
+  if (!verified) throw badRequest()
+  return { owner, command }
 }
 
 // --- signed requests from the owner code's key
@@ -1196,26 +1277,29 @@ const sha256Hex = (text: string) => "0x" + createHash("sha256").update(text, "as
 
 export async function selectName(registrationId: string, body: Record<string, unknown>): Promise<Record<string, unknown>> {
   refuseInDowntime()
-  const sent = flatSigned(body)
-  const fields = orderFields(sent)
-  const revealBody = objectOf(body.reveal)
-  if (!Number.isInteger(sent.timestamp)) throw badRequest()
-  const signature = checkSignature(sent.signature)
   const reg = registrations.get(registrationId)
   if (!reg) throw new HttpError(404, "not_found")
-  const order: OrderBody = { ...fields, owner: reg.owner }
-  const message = `simplex.domains name ${reg.id} ${order.labelHash} ${order.length} ${order.duration} ${order.commitment} ${sha256Hex(order.sealed)} ${order.terms} ${sent.timestamp}`
-  if (await recoverMessageAddress({ message, signature }) !== reg.owner) throw new HttpError(404, "not_found")
+  const sent = flatSigned(body)
+  const order = orderBody({ ...sent, owner: reg.owner })
+  const revealBody = objectOf(body.reveal)
+  await checkSigned(reg.owner, `simplex.domains name ${reg.id} ${order.labelHash} ${order.length} ${order.duration} ${order.commitment} ${sha256Hex(order.sealed)} ${order.terms} ${sent.timestamp}`, sent.timestamp, sent.signature)
+  return selected(reg, order, revealBody)
+}
+
+export async function selectNameAs(owner: Address, command: Record<string, unknown>): Promise<Record<string, unknown>> {
+  const reg = ownRegistration(String(command.registrationId), owner)
+  return selected(reg, orderOfCommand(reg.owner, command.order), objectOf(command.reveal))
+}
+
+async function selected(reg: Registration, order: OrderBody, revealBody: Record<string, unknown>): Promise<Record<string, unknown>> {
   const current = reg.labelHash === order.labelHash && reg.length === order.length && reg.duration === order.duration && reg.commitment === order.commitment && reg.sealed === order.sealed
     && reg.terms === order.terms
-  // a repeat is answered however old its signature, as the service answers it before the age
   if (current) return registrationView(reg)
   // only an order taken first, with a new order's checks in a new order's sequence: a code order whose code is checked
   // again, or a paid order while its balance keeps its price
   if (reg.phase !== "taken") throw badRequest()
   const version = reg.version
   existingOrder(order, null, reg)
-  freshTimestamp(sent.timestamp)
   checkDuration(order.duration, orderYears(order, reg.years))
   await checkTerms(order)
   await nameFree(order.labelHash, reg)
@@ -1248,8 +1332,8 @@ function codeReservable(row: PrepaidCode, reg: Registration, length: number): vo
   if (length < row.minLength) throw new HttpError(409, "code_not_covering")
 }
 
-export async function retry(registrationId: string, signed: RequestSignature): Promise<Record<string, unknown>> {
-  const reg = await ownRegistration(registrationId, "retry", signed)
+export async function retry(registrationId: string, owner: Address | null = null): Promise<Record<string, unknown>> {
+  const reg = ownRegistration(registrationId, owner)
   // only a commitment that lapsed unsigned is committed again
   if (control.writeDelayMs) await sleep(control.writeDelayMs)
   if (!lapsed(reg)) throw badRequest()
@@ -1271,6 +1355,10 @@ export async function find(body: Record<string, unknown>): Promise<Record<string
   if (typeof owner !== "string" || !isAddress(owner)) throw badRequest()
   const address = getAddress(owner)
   await checkSigned(address, `simplex.domains find ${address.toLowerCase()} ${body.timestamp}`, body.timestamp, body.signature)
+  return findAs(address)
+}
+
+export function findAs(address: Address): Record<string, unknown> {
   const all = [...registrations.values()].filter((r) => r.owner === address).reverse()
   // a balance never expires, so an older order holding one is listed after the newest
   const found = [...all.slice(0, FOUND_MAX), ...all.slice(FOUND_MAX).filter((r) => (balances.get(r.id)?.amount ?? 0) > 0)]
@@ -1701,7 +1789,7 @@ export async function currentTerms(hash: string): Promise<Record<string, unknown
 export function dump(): unknown {
   return {
     registrations: [...registrations.values()].map((r) => ({ ...r, intent: r.intent && { ...r.intent, nonce: String(r.intent.nonce), deadline: String(r.intent.deadline) } })),
-    invoices: [...invoices.values()], balances: Object.fromEntries(balances), orderRequests,
+    invoices: [...invoices.values()], balances: Object.fromEntries(balances),
   }
 }
 

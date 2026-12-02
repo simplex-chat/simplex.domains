@@ -150,11 +150,10 @@ async function readOrder(id: string, route: number): Promise<void> {
   let view: api.RegistrationView
   let invoice: api.InvoiceView | null = null
   try {
-    const sign = flow.orderSigner(o)
     if (o.invoiceId) {
-      invoice = await api.readInvoice(o.invoiceId, sign)
+      invoice = await api.readInvoice(flow.signerOf(o.ownerCode), o.invoiceId)
       view = invoice.registration
-    } else view = await api.readRegistration(o.registrationId, sign)
+    } else view = await api.readRegistration(flow.signerOf(o.ownerCode), o.registrationId)
   } catch (e) {
     // the service forgets an unpaid order some time after it closes
     if (e instanceof api.ApiError && e.code === "not_found" && await replaceWithNewer(o, route)) return
@@ -406,14 +405,16 @@ let check: { verdict: CodeVerdict | null; restore: RestoreState } = { verdict: n
 let checkRoute = -1
 // opened from an order's page, to which a name code added here goes back
 let checkFromOrder = false
+let checkReference: string | null = null
 const CHECK_CODE = "check-code"
 const ADDING = "add"
 
-export function checkCodePage(fromOrder: boolean): void {
+export function checkCodePage(fromOrder: boolean, reference: string | null = null): void {
   // a page drawn again, as the header's code taken off draws it, keeps what its field judged
   const fresh = !isRedraw()
   if (fresh) check = { verdict: null, restore: initialRestore(tabHold()) }
   checkFromOrder = fromOrder
+  checkReference = reference
   checkRoute = currentRoute()
   showCheck()
   if (!fresh) return
@@ -451,7 +452,7 @@ async function addNameCode(verdict: Extract<CodeVerdict, { kind: "owner" }>): Pr
   }
   dispatchRestore({ type: "find-started" })
   try {
-    const record = await flow.addOrder(verdict.found)
+    const record = await flow.addOrder(verdict.found, checkReference)
     if (isRoute(checkRoute)) go(checkFromOrder ? store.orderUrl(record) : NAMES)
   } catch (e) {
     if (!isRoute(checkRoute)) return
@@ -517,8 +518,8 @@ async function readEdit(route: number): Promise<void> {
   let answer: api.SearchAnswer
   let record = stored
   try {
-    const sign = flow.orderSigner(stored)
-    view = stored.invoiceId ? (await api.readInvoice(stored.invoiceId, sign)).registration : await api.readRegistration(stored.registrationId, sign)
+    const signer = flow.signerOf(stored.ownerCode)
+    view = stored.invoiceId ? (await api.readInvoice(signer, stored.invoiceId)).registration : await api.readRegistration(signer, stored.registrationId)
     record = await flow.syncRecord(stored, view) ?? stored
     answer = await api.searchName(record.request.labelHash, record.label.length)
   } catch (e) {

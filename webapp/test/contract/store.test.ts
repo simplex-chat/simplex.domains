@@ -29,9 +29,13 @@ interface Fixture { status: number; body: unknown; retryAfter?: string }
 const recorded = <T>(name: string): T => JSON.parse(readFileSync(join(DIR!, `${name}.json`), "utf8")) as T
 const fixture = (name: string): Fixture => recorded<Fixture>(name)
 
+const SESSION = JSON.stringify({ session: "CQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQk=" })
+const SIGNER = () => ({ privateKey: new Uint8Array(32).fill(1), binding: "AAAA" })
+
 function answering(name: string): Fixture {
   const f = fixture(name)
-  vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify(f.body), { status: f.status, headers: f.retryAfter ? { "retry-after": f.retryAfter } : {} })))
+  vi.stubGlobal("fetch", vi.fn(async (path: string) => path === "/api/session" ? new Response(SESSION, { status: 200 })
+    : new Response(JSON.stringify(f.body), { status: f.status, headers: f.retryAfter ? { "retry-after": f.retryAfter } : {} })))
   return f
 }
 
@@ -43,7 +47,6 @@ async function refusal(name: string, send: () => Promise<unknown>): Promise<api.
 }
 
 const HASH = `0x${"ab".repeat(32)}`
-const SIGN: api.OrderSigner = () => ({ timestamp: 0, signature: "0x" })
 const LABEL = "alicebakery"
 const VIEW_FIELDS = ["balance", "commitTx", "commitment", "community", "disputeDays", "duration", "id", "label", "labelHash", "latePayment", "owner", "payment", "phase", "price",
   "registerTx", "sealed", "terms", "version", "years"]
@@ -125,12 +128,12 @@ describe.skipIf(!DIR)("the names page reads the service's recorded answers", () 
 
   it("reads an owner with no order as none", async () => {
     answering("find-none")
-    expect(await api.findRegistrations("0x1", 0, "0x")).toEqual({ registrations: [] })
+    expect(await api.findRegistrations(SIGNER)).toEqual({ registrations: [] })
   })
 
   it("reads an owner's orders newest first, each with its phase", async () => {
     answering("find-orders")
-    expect((await api.findRegistrations("0x1", 0, "0x")).registrations.map((r) => [r.registrationId, r.phase])).toEqual([["listed2", "queued"], ["listed1", "failed"]])
+    expect((await api.findRegistrations(SIGNER)).registrations.map((r) => [r.registrationId, r.phase])).toEqual([["listed2", "queued"], ["listed1", "failed"]])
   })
 
   const edits = { labelHash: HASH, edits: [] }
@@ -163,7 +166,7 @@ describe.skipIf(!DIR)("the names page reads the service's recorded answers", () 
   })
 
   it("reads a code order refused for changed terms with the terms and the community entry now", async () => {
-    const e = await refusal("register-terms-changed", () => api.registerWithCode(order, "code"))
+    const e = await refusal("register-terms-changed", () => api.registerWithCode(SIGNER, order, "code"))
     expect(e).toBeInstanceOf(api.TermsChanged)
     expect((e as api.TermsChanged).community).not.toBeNull()
   })
@@ -171,23 +174,23 @@ describe.skipIf(!DIR)("the names page reads the service's recorded answers", () 
   it.each([
     ["register-code-reserved", "code_reserved"], ["register-name-taken", "name_taken"], ["register-terms-unavailable", "terms_unavailable"],
   ])("reads the code order refusal %s as %s", async (name, code) => {
-    expect((await refusal(name, () => api.registerWithCode(order, "code"))).code).toBe(code)
+    expect((await refusal(name, () => api.registerWithCode(SIGNER, order, "code"))).code).toBe(code)
   })
 
   it.each([
     ["select-registration-changed", "registration_changed"], ["select-code-expired", "code_expired"], ["select-code-invalid", "code_invalid"],
   ])("reads the selection refusal %s as %s", async (name, code) => {
-    expect((await refusal(name, () => api.selectName("r1", order))).code).toBe(code)
+    expect((await refusal(name, () => api.selectName(SIGNER, "r1", order))).code).toBe(code)
   })
 
   it("reads the order a selection met changed with the fields the mock's view has", async () => {
-    const e = await refusal("select-registration-changed", () => api.selectName("r1", order))
+    const e = await refusal("select-registration-changed", () => api.selectName(SIGNER, "r1", order))
     expect(Object.keys(e.body.registration as object).sort()).toEqual(VIEW_FIELDS)
   })
 
   it("reads a taken code order's view, for which a name is selected with its code, with no balance or price", async () => {
     answering("registration-taken-code")
-    const view = await api.readRegistration("registration", SIGN)
+    const view = await api.readRegistration(SIGNER, "registration")
     expect(Object.keys(view).sort(), "the fields the mock's view of a taken code order has").toEqual(VIEW_FIELDS)
     expect([view.phase, view.payment, view.price, view.balance, view.label]).toEqual([{ type: "taken" }, { type: "code" }, 0, null, expect.any(String)])
     expect(api.selectable(view)).toBe(true)
@@ -195,7 +198,7 @@ describe.skipIf(!DIR)("the names page reads the service's recorded answers", () 
 
   const viewOf = (name: string) => {
     answering(name)
-    return api.readRegistration("r1", SIGN)
+    return api.readRegistration(SIGNER, "r1")
   }
 
   it.each([
@@ -223,29 +226,29 @@ describe.skipIf(!DIR)("the names page reads the service's recorded answers", () 
 
   it("reads a name invoice for Bitcoin with its order's view, as made and as read again", async () => {
     answering("invoice-btc-open")
-    const made = await api.createOrder(order, "btc", 10000)
+    const made = await api.createOrder(SIGNER, order, "btc", 10000)
     expect([made.status, made.cryptoCurrency, made.registration.phase]).toEqual(["open", "btc", { type: "unpaid" }])
     expect(Object.keys(made.registration).sort()).toEqual(VIEW_FIELDS)
     answering("invoice-btc-open")
-    expect(await api.readInvoice(made.invoiceId, SIGN)).toEqual(made)
+    expect(await api.readInvoice(SIGNER, made.invoiceId)).toEqual(made)
   })
 
   it("reads a name invoice refused in the service's downtime as downtime", async () => {
-    expect((await refusal("invoice-downtime", () => api.createOrder(order, "btc", 10000))).code).toBe("downtime")
+    expect((await refusal("invoice-downtime", () => api.createOrder(SIGNER, order, "btc", 10000))).code).toBe("downtime")
   })
 
   it("reads a reveal refused as an unknown id's as not_found", async () => {
-    expect((await refusal("reveal-not-found", () => api.reveal("registration", reveal, SIGN))).code).toBe("not_found")
+    expect((await refusal("reveal-not-found", () => api.reveal(SIGNER, "registration", reveal))).code).toBe("not_found")
   })
 
   it.each(["registration-registered", "registration-registered-no-dispute"])("reads %s, with or without a dispute end, as registered until its expiry", async (name) => {
     answering(name)
-    expect((await api.readRegistration("registration", SIGN)).phase).toMatchObject({ type: "registered", expiresAt: expect.any(Number) })
+    expect((await api.readRegistration(SIGNER, "registration")).phase).toMatchObject({ type: "registered", expiresAt: expect.any(Number) })
   })
 
   it("reads an order whose registration was ended", async () => {
     answering("registration-ended")
-    expect((await api.readRegistration("registration", SIGN)).phase).toEqual({ type: "ended" })
+    expect((await api.readRegistration(SIGNER, "registration")).phase).toEqual({ type: "ended" })
   })
 
   it("holds in LOCAL the payee keys of the service's dev deployment, which the browser tests prove its addresses from", () => {
@@ -263,13 +266,13 @@ describe.skipIf(!DIR)("the names page reads the service's recorded answers", () 
 
   it.each([["invoice-btc-open", "btc"], ["invoice-xmr-open", "xmr"]])("reads %s as an open invoice whose address its proof derives from the deployment's keys", async (name, coin) => {
     answering(name)
-    const invoice = await api.readInvoice("invoice", SIGN)
+    const invoice = await api.readInvoice(SIGNER, "invoice")
     expect([invoice.status, api.invoiceMethod(invoice), api.addressProven(invoice)]).toEqual(["open", coin, true])
   })
 
   it("reads a selection of a name at another price with that name's price, the price the page holds for its length", async () => {
-    const e = await refusal("select-catalog-changed", () => api.selectName("r1", { ...order, length: 7 }))
+    const e = await refusal("select-catalog-changed", () => api.selectName(SIGNER, "r1", { ...order, length: 7 }))
     expect([e.code, e.body.price]).toEqual(["catalog_changed", 20000])
-    expect((await refusal("select-catalog-changed", () => api.selectName("r1", order))).code, "another length's price").toBe("network")
+    expect((await refusal("select-catalog-changed", () => api.selectName(SIGNER, "r1", order))).code, "another length's price").toBe("network")
   })
 })

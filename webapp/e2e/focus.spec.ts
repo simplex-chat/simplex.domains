@@ -1,5 +1,5 @@
 import { expect, type Page } from "@playwright/test"
-import { codeField, control, onStep, payButton, REGISTRATION_MS, search, startOrder, test, toCodeStep, toReview, uniqueLabel, useCode } from "./helpers.ts"
+import { codeField, commandIn, control, NAMES, onCommand, onStep, payButton, REGISTRATION_MS, search, startOrder, test, toCodeStep, toReview, uniqueLabel, useCode } from "./helpers.ts"
 
 // the name code step makes a name code as it opens, which Your names lists as pending
 async function openCodeStep(page: Page, label: string): Promise<void> {
@@ -12,7 +12,7 @@ const DRAWN_BEFORE = "data-drawn-before"
 // The screen in view is marked, and the redraw puts a new one in its place.
 async function drawnAgain(page: Page, invoiceId: string, redraw: () => Promise<void>): Promise<void> {
   await onStep(page).evaluate((n, mark) => n.setAttribute(mark, ""), DRAWN_BEFORE)
-  const read = page.waitForResponse((r) => new URL(r.url()).pathname === `/api/invoice/${invoiceId}` && !new URL(r.url()).searchParams.has("wait"))
+  const read = page.waitForResponse((r) => { const c = commandIn(r.request()); return c?.type === "readInvoice" && c.invoiceId === invoiceId && c.wait === undefined })
   await redraw()
   await read
   await expect(page.locator("main[aria-busy]")).toHaveCount(0)
@@ -116,7 +116,7 @@ test("an order refused for its method draws the checkout again in place, with fo
   await search(page, uniqueLabel("unav"))
   await toReview(page)
   await page.getByRole("radio", { name: "Card" }).click()
-  await page.route("**/api/invoice", (route) => route.request().method() === "POST" ? route.fulfill({ status: 503, json: { type: "provider_unavailable" } }) : route.continue())
+  await page.route(NAMES, onCommand("order", (route) => route.fulfill({ status: 503, json: { type: "provider_unavailable" } })))
   const entries = await page.evaluate(() => history.length)
   await payButton(page).focus()
   await page.keyboard.press("Enter")

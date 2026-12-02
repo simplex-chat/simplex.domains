@@ -3,14 +3,16 @@ import { sha256 } from "@noble/hashes/sha2"
 import { keccak_256 } from "@noble/hashes/sha3"
 import { bytesToHex, utf8ToBytes } from "@noble/hashes/utils"
 import { heldPrice, SITE } from "./config.ts"
+import { base64urlPadded, fromBase64url } from "./crypto/code.ts"
 import { bitcoinProven, moneroProven, type ViewProof } from "./crypto/payees.ts"
+import { requestMessage, signRequest } from "./crypto/wallet.ts"
 import { MAX_LABEL_LENGTH } from "./names.ts"
 
 const REFUSALS = [
   "bad_request", "invalid_name", "invalid_link", "not_found", "method_not_allowed", "internal", "rate_limited", "provider_unavailable", "terms_unavailable",
   "name_check_unavailable", "code_invalid", "code_used", "code_reserved", "code_expired", "code_not_covering", "payment_pending", "codes_only", "order_exists",
   "name_taken", "catalog_changed", "terms_changed", "registration_changed", "not_open", "funded", "downtime",
-  "stale_nonce", "record_reverted", "edit_pending", "edit_limit",
+  "stale_nonce", "record_reverted", "edit_pending", "edit_limit", "session_expired",
 ] as const
 type Refusal = typeof REFUSALS[number]
 export type ErrorCode = Refusal | "network"
@@ -317,18 +319,27 @@ export interface RevealBody {
   signature: string
   acceptance: { termsHash: string; nonce: number; signature: string }
 }
-// an order as sent, signed by its owner at a time the service checks
-export type SignedOrder = OrderRequest & { timestamp: number; signature: string; reveal: RevealBody }
+export type SentOrder = OrderRequest & { reveal: RevealBody }
 
 interface OrderFields { labelHash: string; length: number; duration: number; commitment: string; sealed: string; terms: AgreedTerms }
-interface SignedFields { fields: OrderFields; timestamp: number; signature: string }
 
 const agreedTerms = (terms: string): AgreedTerms => ({ communityName: terms.startsWith(COMMUNITY_TERMS), termsHash: signedHash(terms)! })
-export const signedFields = (o: Omit<SignedOrder, "owner" | "reveal">): SignedFields => ({
-  fields: { labelHash: o.labelHash, length: o.length, duration: o.duration, commitment: o.commitment, sealed: o.sealed, terms: agreedTerms(o.terms) },
-  timestamp: o.timestamp, signature: o.signature,
-})
-export const orderOf = (o: SignedOrder): SignedFields & { owner: string } => ({ owner: o.owner, ...signedFields(o) })
+export const orderFields = (o: Omit<SentOrder, "owner" | "reveal">): OrderFields =>
+  ({ labelHash: o.labelHash, length: o.length, duration: o.duration, commitment: o.commitment, sealed: o.sealed, terms: agreedTerms(o.terms) })
+
+export interface RequestKey { privateKey: Uint8Array; binding: string }
+export type Signer = () => RequestKey
+
+type NameCommand =
+  | { type: "order"; order: OrderFields; method: Method; price: number; reveal: RevealBody }
+  | { type: "codeOrder"; order: OrderFields; code: string; reveal: RevealBody }
+  | { type: "find" }
+  | { type: "readRegistration"; registrationId: string; seenVersion?: number }
+  | { type: "readInvoice"; invoiceId: string; wait?: string; seenVersion?: number; seenPaid?: string; seenFull?: boolean }
+  | { type: "selectName"; registrationId: string; order: OrderFields; reveal: RevealBody }
+  | { type: "reveal"; registrationId: string; reveal: RevealBody }
+  | { type: "retry"; registrationId: string }
+  | { type: "cancel"; invoiceId: string }
 
 // A request is given up after this long, so a hung one never blocks the page for good. Long polls hold as long as
 // the service decides; a link edit answers once it is mined, which a fee bump can stretch to minutes.
@@ -348,28 +359,62 @@ let clockOffsetMs = 0
 let clockChanges = 0
 export const serviceNow = () => Date.now() + clockOffsetMs
 export const serviceSeconds = () => Math.floor(serviceNow() / 1000)
-export const clockVersion = () => clockChanges
 // requests that change something, on their way: a page loaded again meanwhile would never hear their answers
 let changing = 0
 export const changeOnItsWay = () => changing > 0
 
-async function call<T>(method: string, path: string, body?: unknown, signal?: AbortSignal, timeoutMs: number | null = REQUEST_TIMEOUT_MS): Promise<T> {
+const call = <T>(method: string, path: string, body?: unknown, signal?: AbortSignal, timeoutMs: number | null = REQUEST_TIMEOUT_MS): Promise<T> =>
+  send<T>(method, path, body === undefined ? undefined : JSON.stringify(body), body === undefined ? {} : { "content-type": "application/json" }, signal, timeoutMs)
+
+const NAMES_PATH = "/api/names"
+const READS = new Set<NameCommand["type"]>(["readInvoice", "readRegistration", "find"])
+let session: Promise<Uint8Array> | null = null
+
+const sessionOf = () => session ??= send<Record<string, unknown>>("POST", "/api/session", undefined, {}, undefined, REQUEST_TIMEOUT_MS, false).then(
+  (a) => {
+    if (!isText(a.session)) throw noAnswer()
+    return fromBase64url(a.session as string)
+  },
+  (e: unknown) => {
+    session = null
+    throw e instanceof ApiError && e.code !== "rate_limited" ? noAnswer() : e
+  })
+
+async function names<T>(signer: Signer, command: NameCommand, signal?: AbortSignal, timeoutMs: number | null = REQUEST_TIMEOUT_MS): Promise<T> {
+  const sendSigned = async () => {
+    const used = sessionOf()
+    const current = await used
+    const { privateKey, binding } = signer()
+    const text = JSON.stringify({ binding, command })
+    const signature = signRequest(privateKey, requestMessage(current, NAMES_PATH, utf8ToBytes(text)))
+    const headers = { "content-type": "application/json", "simplex-session": base64urlPadded(current), "simplex-signature": base64urlPadded(signature) }
+    return send<T>("POST", NAMES_PATH, text, headers, signal, timeoutMs, !READS.has(command.type)).catch((e: unknown) => {
+      if (e instanceof ApiError && e.code === "session_expired" && session === used) session = null
+      throw e
+    })
+  }
+  const clock = clockChanges
+  try {
+    return await sendSigned()
+  } catch (e) {
+    if (e instanceof ApiError && e.code === "session_expired") return sendSigned()
+    if (e instanceof ApiError && e.code === "bad_request" && clockChanges !== clock) return sendSigned()
+    throw e
+  }
+}
+
+async function send<T>(method: string, path: string, text: string | undefined, headers: Record<string, string>, signal?: AbortSignal, timeoutMs: number | null = REQUEST_TIMEOUT_MS, changes = method !== "GET"): Promise<T> {
   // one controller for the caller's signal and the time limit, without AbortSignal.any, which older browsers lack
   const stop = new AbortController()
   const onAbort = () => stop.abort()
   signal?.addEventListener("abort", onAbort)
   if (signal?.aborted) stop.abort()
   const timer = timeoutMs === null ? undefined : setTimeout(onAbort, timeoutMs)
-  const changes = method !== "GET"
   if (changes) changing++
   try {
     let res: Response
     try {
-      res = await fetch(`${SITE.apiOrigin}${path}`, {
-        method, signal: stop.signal,
-        headers: body === undefined ? {} : { "content-type": "application/json" },
-        body: body === undefined ? undefined : JSON.stringify(body),
-      })
+      res = await fetch(`${SITE.apiOrigin}${path}`, { method, signal: stop.signal, headers, body: text })
     } catch (e) {
       if (signal?.aborted) throw e
       throw new ApiError("network", 0, null, {})
@@ -529,62 +574,43 @@ const pricing = (length: number, sent: Promise<unknown>) => sent.catch((e: unkno
   throw e
 })
 
-export const createOrder = (order: SignedOrder, method: Method, price: number) =>
-  checkedInvoice(pricing(order.length, signingTerms(call("POST", "/api/invoice", { kind: "name", order: orderOf(order), method, price, reveal: order.reveal }))))
-export const registerWithCode = (order: SignedOrder, code: string) =>
-  checked<{ registrationId: string }>(signingTerms(call("POST", "/api/name/register", { order: orderOf(order), code, reveal: order.reveal })), (a) => isText(a.registrationId))
+export const createOrder = (signer: Signer, order: SentOrder, method: Method, price: number) =>
+  checkedInvoice(pricing(order.length, signingTerms(names(signer, { type: "order", order: orderFields(order), method, price, reveal: order.reveal }))))
+export const registerWithCode = (signer: Signer, order: SentOrder, code: string) =>
+  checked<{ registrationId: string }>(signingTerms(names(signer, { type: "codeOrder", order: orderFields(order), code, reveal: order.reveal })), (a) => isText(a.registrationId))
 
 export type ToSignRead = Extract<ToSign, { type: "read" }>
 export const signFor = (labelHash: string, owner: string) =>
   checked<ToSignRead>(call("GET", `/api/name/${labelHash}/sign?owner=${owner}`), (a) => a.type === "read" && isToSign(a))
-export type OrderAction = "read" | "cancel" | "retry" | "reveal"
-export interface RequestSignature { timestamp: number; signature: string }
-export type OrderSigner = (id: string, action: OrderAction) => RequestSignature
-
-export async function signedOnce<T>(send: () => Promise<T>): Promise<T> {
-  const clock = clockVersion()
-  try {
-    return await send()
-  } catch (e) {
-    if (e instanceof ApiError && e.code === "bad_request" && clockVersion() !== clock) return send()
-    throw e
-  }
-}
-const signatureQuery = ({ timestamp, signature }: RequestSignature) => `timestamp=${timestamp}&signature=${signature}`
-
-export const cancelInvoice = (invoiceId: string, sign: OrderSigner) =>
-  signedOnce(() => checkedInvoice(call("POST", `/api/invoice/${encodeURIComponent(invoiceId)}/cancel`, sign(invoiceId, "cancel"))))
+export const cancelInvoice = (signer: Signer, invoiceId: string) => checkedInvoice(names(signer, { type: "cancel", invoiceId }))
 
 // what a long poll on an invoice has seen: its status, its registration's version, and the payment marks, the paid amount
 // and paidInFull, as Monero can report a full payment with no amount yet
 interface SeenInvoice { status: string; version: number; paid: string; full: boolean }
 export const seenOf = (inv: InvoiceView): SeenInvoice => ({ status: inv.status, version: inv.registration.version, paid: inv.cryptoAmountPaid ?? "", full: inv.paidInFull === true })
 
-export function readInvoice(invoiceId: string, sign: OrderSigner, seen?: SeenInvoice, signal?: AbortSignal): Promise<InvoiceView> {
-  const held = seen ? `&wait=${seen.status}&seenVersion=${seen.version}&seenPaid=${encodeURIComponent(seen.paid)}&seenFull=${seen.full ? "1" : "0"}` : ""
-  return signedOnce(() => checkedInvoice(call("GET", `/api/invoice/${encodeURIComponent(invoiceId)}?${signatureQuery(sign(invoiceId, "read"))}${held}`, undefined, signal, seen ? null : REQUEST_TIMEOUT_MS)))
+export function readInvoice(signer: Signer, invoiceId: string, seen?: SeenInvoice, signal?: AbortSignal): Promise<InvoiceView> {
+  const held = seen ? { wait: seen.status, seenVersion: seen.version, seenPaid: seen.paid, seenFull: seen.full } : {}
+  return checkedInvoice(names(signer, { type: "readInvoice", invoiceId, ...held }, signal, seen ? null : REQUEST_TIMEOUT_MS))
 }
 
-export function readRegistration(registrationId: string, sign: OrderSigner, seenVersion?: number, signal?: AbortSignal): Promise<RegistrationView> {
+export function readRegistration(signer: Signer, registrationId: string, seenVersion?: number, signal?: AbortSignal): Promise<RegistrationView> {
   const held = seenVersion !== undefined
-  return signedOnce(() => checked<RegistrationView>(call("GET", `/api/registration/${encodeURIComponent(registrationId)}?${signatureQuery(sign(registrationId, "read"))}${held ? `&seenVersion=${seenVersion}` : ""}`,
-    undefined, signal, held ? null : REQUEST_TIMEOUT_MS), isRegistration))
+  return checked<RegistrationView>(names(signer, { type: "readRegistration", registrationId, ...(held ? { seenVersion } : {}) }, signal, held ? null : REQUEST_TIMEOUT_MS), isRegistration)
 }
 
-export const reveal = (registrationId: string, body: RevealBody, sign: OrderSigner) =>
-  signedOnce(() => call<Record<string, never>>("POST", `/api/registration/${encodeURIComponent(registrationId)}/reveal`, { ...body, request: sign(registrationId, "reveal") }))
-export const selectName = (registrationId: string, body: Omit<SignedOrder, "owner">) =>
-  checked<RegistrationView>(pricing(body.length, signingTerms(call("POST", `/api/registration/${encodeURIComponent(registrationId)}/name`, { ...signedFields(body), reveal: body.reveal }))), isRegistration)
-export const retry = (registrationId: string, sign: OrderSigner) =>
-  signedOnce(() => checked<RegistrationView>(call("POST", `/api/registration/${encodeURIComponent(registrationId)}/retry`, sign(registrationId, "retry")), isRegistration))
+export const reveal = (signer: Signer, registrationId: string, body: RevealBody) =>
+  names<Record<string, never>>(signer, { type: "reveal", registrationId, reveal: body })
+export const selectName = (signer: Signer, registrationId: string, body: Omit<SentOrder, "owner">) =>
+  checked<RegistrationView>(pricing(body.length, signingTerms(names(signer, { type: "selectName", registrationId, order: orderFields(body), reveal: body.reveal }))), isRegistration)
+export const retry = (signer: Signer, registrationId: string) => checked<RegistrationView>(names(signer, { type: "retry", registrationId }), isRegistration)
 const isFound = (r: unknown) => isObject(r) && isText(r.registrationId) && nullable(r.invoiceId, isText) && PHASES.includes(r.phase as Phase) && isText(r.createdAt)
   && isText(r.labelHash) && isText(r.sealed)
 export interface FoundOrder {
   registrationId: string; invoiceId: string | null; phase: Phase; createdAt: string; labelHash: string; sealed: string
 }
-export const findRegistrations = (owner: string, timestamp: number, signature: string) =>
-  checked<{ registrations: FoundOrder[] }>(
-    call("POST", "/api/registration/find", { owner, timestamp, signature }), (a) => Array.isArray(a.registrations) && a.registrations.every(isFound))
+export const findRegistrations = (signer: Signer) =>
+  checked<{ registrations: FoundOrder[] }>(names(signer, { type: "find" }), (a) => Array.isArray(a.registrations) && a.registrations.every(isFound))
 export interface SignedEdit { key: typeof LINK_KINDS[number]; value: string; nonce: number; deadline: number; signature: string }
 export const editRecords = (body: { labelHash: string; edits: SignedEdit[] }) => {
   const sent = call("POST", "/api/name/records", body, undefined, EDIT_TIMEOUT_MS).catch((e: unknown) => {

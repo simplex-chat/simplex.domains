@@ -1,12 +1,13 @@
-import { recoverAddress, recoverMessageAddress, type Hex } from "viem"
+import { recoverAddress, type Hex } from "viem"
 import type { Acceptance, Phase, RevealBody } from "../src/api.ts"
 import type { CodeOrder } from "../src/flow.ts"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
+import { ed25519 } from "@noble/curves/ed25519"
 import { LOCAL } from "../src/config.ts"
-import { formatOwnerCode } from "../src/crypto/code.ts"
+import { base64urlPadded, formatOwnerCode, fromBase64url } from "../src/crypto/code.ts"
 import { acceptTermsDigest, commitmentSecret, labelHash, makeCommitment, namehash, registerIntentDigest, setTextDigest, YEAR_S } from "../src/crypto/registration.ts"
 import { seal, unseal } from "../src/crypto/seal.ts"
-import { checksumAddress, hex, walletFromEntropy } from "../src/crypto/wallet.ts"
+import { bindingMessage, checksumAddress, hex, personalDigestOf, requestMessage, walletFromEntropy } from "../src/crypto/wallet.ts"
 import { type ShortView, viewOf } from "./registration-view.ts"
 
 const fromHex = (h: string) => Uint8Array.from(Buffer.from(h.replace(/^0x/, ""), "hex"))
@@ -29,6 +30,35 @@ const GENERAL: Acceptance = { community: false, policy: LOCAL.namePolicy, termsH
 const COMMUNITY: Acceptance = { community: true, policy: LOCAL.namePolicy, termsHash: COMMUNITY_HASH, nonce: 1 }
 let acceptance: Acceptance
 let signReads: string[]
+let signed: { text: string; headers: Record<string, string> }[]
+const SESSION = base64urlPadded(new Uint8Array(32).fill(9))
+
+const oldRequestOf = (c: Record<string, string>): Call => {
+  const p = { invoice: `/api/invoice/${c.invoiceId}`, registration: `/api/registration/${c.registrationId}` }
+  switch (c.type) {
+    case "order": return { method: "POST", path: "/api/invoice", body: c }
+    case "codeOrder": return { method: "POST", path: "/api/name/register", body: c }
+    case "find": return { method: "POST", path: "/api/registration/find", body: {} }
+    case "readInvoice": return { method: "GET", path: p.invoice, body: {} }
+    case "readRegistration": return { method: "GET", path: p.registration, body: {} }
+    case "selectName": return { method: "POST", path: `${p.registration}/name`, body: c }
+    case "reveal": return { method: "POST", path: `${p.registration}/reveal`, body: c.reveal as unknown as Record<string, unknown> }
+    case "retry": return { method: "POST", path: `${p.registration}/retry`, body: {} }
+    default: return { method: "POST", path: `${p.invoice}/cancel`, body: {} }
+  }
+}
+
+async function boundOwner({ text, headers }: { text: string; headers: Record<string, string> }): Promise<string> {
+  const { binding } = JSON.parse(text) as { binding: string }
+  const bytes = fromBase64url(binding)
+  const fields = bytes.slice(0, bytes.length - 65)
+  const owner = checksumAddress(fields.slice(0, 20))
+  const publicKey = fields.slice(20 + 1 + 12, 20 + 1 + 44)
+  const message = requestMessage(fromBase64url(headers["simplex-session"]), "/api/names", new TextEncoder().encode(text))
+  expect(ed25519.verify(fromBase64url(headers["simplex-signature"]), message, publicKey)).toBe(true)
+  expect(await recoverAddress({ hash: hex(personalDigestOf(bindingMessage(fields))), signature: hex(bytes.slice(bytes.length - 65)) })).toBe(owner)
+  return owner
+}
 
 // localStorage for store.ts, and a fetch that records each call and answers from `answers` by "METHOD path", and every
 // signing read with `acceptance`
@@ -43,13 +73,15 @@ function fakeBrowser(): void {
       removeItem: (k: string) => void data.delete(k),
     },
   })
-  vi.stubGlobal("fetch", async (path: string, init?: RequestInit) => {
-    if (/^\/api\/name\/[^/]+\/sign\?/.test(path)) {
-      signReads.push(path)
+  vi.stubGlobal("fetch", async (sent: string, init?: RequestInit) => {
+    if (sent === "/api/session") return new Response(JSON.stringify({ session: SESSION }), { status: 200 })
+    if (/^\/api\/name\/[^/]+\/sign\?/.test(sent)) {
+      signReads.push(sent)
       return new Response(JSON.stringify({ type: "read", intentNonce: 5, acceptance }), { status: 200 })
     }
-    const method = init?.method ?? "GET"
-    const body = init?.body ? JSON.parse(String(init.body)) : {}
+    const sentBody = init?.body ? JSON.parse(String(init.body)) : {}
+    if (sent === "/api/names") signed.push({ text: String(init!.body), headers: init!.headers as Record<string, string> })
+    const { method, path, body } = sent === "/api/names" ? oldRequestOf(sentBody.command) : { method: init?.method ?? "GET", path: sent, body: sentBody }
     calls.push({ method, path, body })
     const key = `${method} ${path.split("?")[0]}`
     if (!(key in answers)) return new Response(JSON.stringify({ type: "not_found" }), { status: 404 })
@@ -69,6 +101,7 @@ beforeEach(() => {
   answers = {}
   acceptance = GENERAL
   signReads = []
+  signed = []
   fakeBrowser()
 })
 afterEach(() => vi.unstubAllGlobals())
@@ -109,15 +142,15 @@ describe("orderRequest", () => {
     expect(await unseal(WALLET.seed, request.sealed)).toEqual({ label: "dynamis", ...LINKS, method: "card", terms: SIGNED })
   })
 
-  it("is signed by the code's key over every field but the signature, the terms agreed to included, at the service's time", async () => {
+  it("is sent by a request key the code's key binds, with the terms agreed to", async () => {
     const { flow } = await modules()
     acceptance = COMMUNITY
     const { request } = await flow.orderRequest(draft("dynamis", COMMUNITY_SIGNED))
     expect(request.terms).toBe(COMMUNITY_SIGNED)
-    expect(Math.abs(request.timestamp - Date.now() / 1000)).toBeLessThan(2)
-    const sealedHash = Buffer.from(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(request.sealed))).toString("hex")
-    const message = `simplex.domains order ${request.labelHash} 7 ${request.duration} ${request.commitment} 0x${sealedHash} ${COMMUNITY_SIGNED} ${request.timestamp}`
-    expect(await recoverMessageAddress({ message, signature: request.signature as Hex })).toBe(OWNER)
+    answers["POST /api/invoice"] = () => new Response(JSON.stringify({ type: "internal" }), { status: 500 })
+    await expect((await import("../src/api.ts")).createOrder(flow.signerOf(OWNER_CODE), request, "btc", 20000)).rejects.toMatchObject({ code: "internal" })
+    expect(await boundOwner(signed[0])).toBe(OWNER)
+    expect((calls[0].body as { order: { terms: unknown } }).order.terms).toEqual(COMMUNITY_AGREED)
   })
 
   it("keeps the terms the order signed with its record", async () => {
@@ -189,15 +222,15 @@ describe("quoteOf", () => {
 describe("revealOrder", () => {
   const general = { ...GENERAL, nonce: 0 }
 
-  it.each([["card", 120], ["btc", 14], ["xmr", 14], ["code", 14]] as const)("sends the label, secret and links with a RegisterName signature from the code's key over the dispute days of a %s payment, %i, a week ahead of the service's clock, and the order request signed by that key", async (method, days) => {
+  it.each([["card", 120], ["btc", 14], ["xmr", 14], ["code", 14]] as const)("sends the label, secret and links with a RegisterName signature from the code's key over the dispute days of a %s payment, %i, a week ahead of the service's clock, by a request key that code binds", async (method, days) => {
     const { flow } = await modules()
     const built = await flow.orderRequest(draft())
     const record = flow.recordFor(draft(), built, method, 20000, { registrationId: "reg1", invoiceId: method === "code" ? null : "inv1" })
     answers["POST /api/registration/reg1/reveal"] = {}
     await flow.revealOrder(view(built.request, { acceptance: general }), record, record.terms)
-    const body = calls[0].body as SentReveal & { request: { timestamp: number; signature: Hex } }
+    const body = calls[0].body as SentReveal
     expect(body).toMatchObject({ label: "dynamis", secret: hex(commitmentSecret(WALLET.seed, "dynamis")), records: { contact: LINKS.contact, channel: null }, nonce: 3 })
-    expect(await recoverMessageAddress({ message: `simplex.domains order reg1 reveal ${body.request.timestamp}`, signature: body.request.signature }), "the order request's signature").toBe(OWNER)
+    expect(await boundOwner(signed[0]), "the request key's binding").toBe(OWNER)
     expect(Math.abs(body.deadline - (Date.now() / 1000 + 7 * 86400)), "the deadline's distance from a week ahead").toBeLessThan(2)
     expect(await revealSigner(body, built.request.duration, days)).toBe(OWNER)
   })
@@ -274,7 +307,7 @@ describe("revealOrder", () => {
 })
 
 describe("selectName", () => {
-  it("signs the new name's request and the terms agreed for it with the order's key, and keeps the record's wallet", async () => {
+  it("sends the new name's request and the terms agreed for it with the order's code's request key, and keeps the record's wallet", async () => {
     const { flow, store } = await modules()
     const built = await flow.orderRequest(draft())
     const record = flow.recordFor(draft(), built, "btc", 20000, { registrationId: "reg1", invoiceId: "inv1" })
@@ -283,14 +316,11 @@ describe("selectName", () => {
     const another = draft("another", COMMUNITY_SIGNED)
     acceptance = COMMUNITY
     await flow.selectName(record, another, await flow.orderRequest(another))
-    const body = calls[0].body as { fields: { labelHash: string; length: number; duration: number; commitment: string; sealed: string; terms: unknown }; timestamp: number; signature: Hex }
-    const { fields } = body
-    expect(fields.labelHash).toBe(hex(labelHash("another")))
-    expect(fields.terms).toEqual(COMMUNITY_AGREED)
-    const sealedHash = Buffer.from(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(fields.sealed))).toString("hex")
-    const message = `simplex.domains name reg1 ${fields.labelHash} 7 ${fields.duration} ${fields.commitment} 0x${sealedHash} ${COMMUNITY_SIGNED} ${body.timestamp}`
-    expect(await recoverMessageAddress({ message, signature: body.signature })).toBe(OWNER)
-    expect(store.orderByRegistration("reg1")).toMatchObject({ label: "another", owner: OWNER, request: { labelHash: fields.labelHash }, terms: COMMUNITY_SIGNED })
+    const { order } = calls[0].body as { order: { labelHash: string; terms: unknown } }
+    expect(order.labelHash).toBe(hex(labelHash("another")))
+    expect(order.terms).toEqual(COMMUNITY_AGREED)
+    expect(await boundOwner(signed[0])).toBe(OWNER)
+    expect(store.orderByRegistration("reg1")).toMatchObject({ label: "another", owner: OWNER, request: { labelHash: order.labelHash }, terms: COMMUNITY_SIGNED })
   })
 
   it("sends the request built for the name, and keeps the record's own years for a community name's shorter term", async () => {
@@ -303,8 +333,8 @@ describe("selectName", () => {
     const built = await flow.orderRequest(community)
     answers["POST /api/registration/reg1/name"] = view(built.request)
     await flow.selectName(record, community, built)
-    const { fields, reveal } = calls[0].body as { fields: { duration: number; commitment: string }; reveal: unknown }
-    expect([Math.floor(fields.duration / YEAR_S), fields.commitment, reveal]).toEqual([2, built.request.commitment, built.request.reveal])
+    const { order, reveal } = calls[0].body as { order: { duration: number; commitment: string }; reveal: unknown }
+    expect([Math.floor(order.duration / YEAR_S), order.commitment, reveal]).toEqual([2, built.request.commitment, built.request.reveal])
     expect(store.orderByRegistration("reg1")?.years).toBe(5)
   })
 
@@ -335,21 +365,19 @@ describe("restore", () => {
     }
     const { record } = (await flow.restore(OWNER_CODE.toLowerCase().replaceAll("-", " ")))!
     expect(record).toMatchObject({ registrationId: "reg1", invoiceId: "inv1", label: "dynamis", ownerCode: OWNER_CODE, owner: OWNER, ...LINKS, paid: 20000, method: "xmr", terms: SIGNED })
-    const find = calls[0].body as { owner: string; timestamp: number; signature: Hex }
-    expect(await recoverMessageAddress({ message: `simplex.domains find ${OWNER.toLowerCase()} ${find.timestamp}`, signature: find.signature })).toBe(OWNER)
+    expect(calls[0].path).toBe("/api/registration/find")
+    expect(await boundOwner(signed[0])).toBe(OWNER)
     expect(store.orderByInvoice("inv1")?.ownerCode).toBe(OWNER_CODE)
   })
 
-  it("signs each read of the order it restores with the code's key, and any order's request by its id, action and time", async () => {
+  it("sends each read of the order it restores by a request key the code binds", async () => {
     const { flow } = await modules()
     const built = await flow.orderRequest(draft())
     answers["POST /api/registration/find"] = { registrations: [{ registrationId: "reg1", invoiceId: null, phase: "committed", createdAt: "2026-10-14T10:00:00Z", labelHash: built.request.labelHash, sealed: built.request.sealed }] }
     answers["GET /api/registration/reg1"] = view(built.request)
     await flow.restore(OWNER_CODE)
-    const read = new URL(`http://x${calls.find((c) => c.path.startsWith("/api/registration/reg1"))!.path}`).searchParams
-    expect(await recoverMessageAddress({ message: `simplex.domains order reg1 read ${read.get("timestamp")}`, signature: read.get("signature") as Hex })).toBe(OWNER)
-    const { timestamp, signature } = flow.orderSigner({ ownerCode: OWNER_CODE })("inv9", "cancel")
-    expect(await recoverMessageAddress({ message: `simplex.domains order inv9 cancel ${timestamp}`, signature: signature as Hex })).toBe(OWNER)
+    expect(calls.map((c) => c.path)).toEqual(["/api/registration/find", "/api/registration/reg1"])
+    for (const request of signed) expect(await boundOwner(request)).toBe(OWNER)
   })
 
   it("restores the terms the order sealed in a browser without its record, whatever terms the view names", async () => {
@@ -408,6 +436,39 @@ describe("restore", () => {
   })
 })
 
+describe("signerOf", () => {
+  it("keeps a code's binding while it holds, past a change of the service's clock, and binds anew 5 minutes before it ends", async () => {
+    const { flow } = await modules()
+    const api = await import("../src/api.ts")
+    const mine = (await flow.orderRequest(draft())).request
+    const signer = flow.signerOf(OWNER_CODE)
+    const first = signer().binding
+    const AHEAD_MS = 120_000
+    answers["GET /api/registration/reg1"] = () => new Response(JSON.stringify(view(mine, { id: "reg1" })), { status: 200, headers: { date: new Date(Date.now() + AHEAD_MS).toUTCString() } })
+    await api.readRegistration(signer, "reg1")
+    expect(signer().binding).toBe(first)
+    vi.useFakeTimers({ toFake: ["Date"], now: Date.now() + (3600 - 300) * 1000 - AHEAD_MS + 1000 })
+    try {
+      expect(signer().binding).not.toBe(first)
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it("binds a new request key each time it binds, so a key ends with its binding, and never shares a key between codes", async () => {
+    const { flow } = await modules()
+    const signer = flow.signerOf(OWNER_CODE)
+    const first = signer().privateKey
+    expect(flow.signerOf(flow.newOwnerCode())().privateKey).not.toEqual(first)
+    vi.useFakeTimers({ toFake: ["Date"], now: Date.now() + (3600 - 300) * 1000 + 1000 })
+    try {
+      expect(signer().privateKey).not.toEqual(first)
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+})
+
 describe("codeOrderOf and addOrder", () => {
   const found = (registrationId: string, phase: Phase, request: { labelHash: string; sealed: string }) =>
     ({ registrationId, invoiceId: null, phase, createdAt: "2026-10-14T10:00:00Z", labelHash: request.labelHash, sealed: request.sealed })
@@ -425,6 +486,59 @@ describe("codeOrderOf and addOrder", () => {
     answers["GET /api/registration/reg1"] = view(mine, { id: "reg1", phase: "taken" })
     expect(await flow.addOrder(opened)).toMatchObject({ registrationId: "reg1", label: "dynamis", ownerCode: OWNER_CODE })
     expect(store.orders().map((o) => o.registrationId)).toEqual(["reg1"])
+  })
+
+  it("adds every order the code opens, and gives the one the link named, else the order the code restores", async () => {
+    const { flow, store } = await modules()
+    const mine = (await flow.orderRequest(draft())).request
+    answers["POST /api/registration/find"] = { registrations: [found("reg1", "taken", mine), found("reg0", "unpaid", mine)] }
+    answers["GET /api/registration/reg1"] = view(mine, { id: "reg1", phase: "taken" })
+    answers["GET /api/registration/reg0"] = view(mine, { id: "reg0", phase: "unpaid" })
+    const opened = await flow.codeOrderOf(OWNER_CODE) as CodeOrder
+    expect((await flow.addOrder(opened, "reg0")).registrationId).toBe("reg0")
+    expect(store.orders().map((o) => o.registrationId).sort()).toEqual(["reg0", "reg1"])
+    expect((await flow.addOrder(opened, "elsewhere")).registrationId).toBe("reg1")
+  })
+
+  it("adds the orders it can read when another order of the code cannot be read now", async () => {
+    const { flow, store } = await modules()
+    const mine = (await flow.orderRequest(draft())).request
+    answers["POST /api/registration/find"] = { registrations: [found("reg1", "taken", mine), found("reg0", "unpaid", mine)] }
+    answers["GET /api/registration/reg1"] = view(mine, { id: "reg1", phase: "taken" })
+    answers["GET /api/registration/reg0"] = {}
+    expect((await flow.addOrder(await flow.codeOrderOf(OWNER_CODE) as CodeOrder)).registrationId).toBe("reg1")
+    expect(store.orders().map((o) => o.registrationId)).toEqual(["reg1"])
+  })
+
+  it("leads an older closed invoice of the code to the order made after it", async () => {
+    const { flow, store } = await modules()
+    const mine = (await flow.orderRequest(draft())).request
+    const invoiced = (registrationId: string, phase: Phase) => ({ ...found(registrationId, phase, mine), invoiceId: `inv-${registrationId}` })
+    const invoice = (registrationId: string, status: string, phase: Phase) => ({
+      invoiceId: `inv-${registrationId}`, status, amount: 20000, currency: "usd", expiresAt: "2026-10-14T11:00:00Z", kind: "name", cryptoCurrency: "btc",
+      registration: view(mine, { id: registrationId, phase }),
+    })
+    answers["POST /api/registration/find"] = { registrations: [invoiced("reg2", "unpaid"), invoiced("reg1", "closed")] }
+    answers["GET /api/invoice/inv-reg2"] = invoice("reg2", "open", "unpaid")
+    answers["GET /api/invoice/inv-reg1"] = invoice("reg1", "expired", "closed")
+    await flow.addOrder(await flow.codeOrderOf(OWNER_CODE) as CodeOrder)
+    expect([store.orderByRegistration("reg1")?.replacedBy, store.orderByRegistration("reg2")?.replacedBy]).toEqual([store.orderUrl({ registrationId: "reg2", invoiceId: "inv-reg2" }), undefined])
+  })
+
+  it("leads an older closed invoice past a newer order that could not be read now, to the next order this browser holds", async () => {
+    const { flow, store } = await modules()
+    const mine = (await flow.orderRequest(draft())).request
+    const invoiced = (registrationId: string, phase: Phase) => ({ ...found(registrationId, phase, mine), invoiceId: `inv-${registrationId}` })
+    const invoice = (registrationId: string, status: string, phase: Phase) => ({
+      invoiceId: `inv-${registrationId}`, status, amount: 20000, currency: "usd", expiresAt: "2026-10-14T11:00:00Z", kind: "name", cryptoCurrency: "btc",
+      registration: view(mine, { id: registrationId, phase }),
+    })
+    answers["POST /api/registration/find"] = { registrations: [invoiced("reg3", "unpaid"), invoiced("reg2", "closed"), invoiced("reg1", "closed")] }
+    answers["GET /api/invoice/inv-reg3"] = invoice("reg3", "open", "unpaid")
+    answers["GET /api/invoice/inv-reg2"] = {}
+    answers["GET /api/invoice/inv-reg1"] = invoice("reg1", "expired", "closed")
+    await flow.addOrder(await flow.codeOrderOf(OWNER_CODE) as CodeOrder)
+    expect([store.orderByRegistration("reg1")?.replacedBy, store.orderByRegistration("reg2")]).toEqual([store.orderUrl({ registrationId: "reg3", invoiceId: "inv-reg3" }), undefined])
   })
 
   it("tells a code find lists no order of from one find lists only orders the code does not open", async () => {
@@ -556,22 +670,6 @@ describe("restore of an order this browser holds", () => {
       registration: view(built.request, { terms: other }) }
     const { record } = (await flow.restore(OWNER_CODE))!
     expect(record.terms).toBe(SIGNED)
-  })
-})
-
-describe("orderOfCodes", () => {
-  it("asks each held code's orders once for a link, so a rate limit met at a later code goes on from that code", async () => {
-    const { flow, store } = await modules()
-    const other = formatOwnerCode(fromHex("0123456789abcdef0123456789abcdef"))
-    const record = flow.recordFor(draft(), await flow.orderRequest(draft()), "btc", 20000, { registrationId: "reg1", invoiceId: "inv1" })
-    store.saveOrder({ ...record, createdAt: "2026-01-02T00:00:00Z" })
-    store.saveOrder({ ...record, registrationId: "reg2", invoiceId: "inv2", ownerCode: other, createdAt: "2026-01-01T00:00:00Z" })
-    let finds = 0
-    answers["POST /api/registration/find"] = () => finds++ === 0 ? { registrations: [] } : new Response(JSON.stringify({ type: "rate_limited" }), { status: 429 })
-    calls = []
-    for (let i = 0; i < 2; i++) await expect(flow.orderOfCodes("inv9")).rejects.toMatchObject({ code: "rate_limited" })
-    const asked = calls.filter((c) => c.path === "/api/registration/find").map((c) => c.body.owner)
-    expect(asked).toEqual([OWNER, checksumAddress(flow.walletOf(other)!.address), checksumAddress(flow.walletOf(other)!.address)])
   })
 })
 

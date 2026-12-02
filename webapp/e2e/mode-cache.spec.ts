@@ -73,7 +73,7 @@ const nameField = (page: Page) => page.getByLabel("Name", { exact: true })
 // the tab coming back into view, as a reader switching back to it; headless browsers keep every tab in view
 const becomeVisible = (page: Page) => page.evaluate(() => document.dispatchEvent(new Event("visibilitychange")))
 // the page's own check of the service's mode, answered
-const modeChecked = (page: Page) => page.waitForResponse((r) => new URL(r.url()).pathname === "/api/config")
+const modeChecked = (page: Page) => page.waitForResponse((r) => new URL(r.url()).pathname === "/api/config").then((r) => r.finished())
 
 // A reader's page, opened once the service is in or out of its downtime, and controlled by the worker it installed then.
 async function installedIn(page: Page, service: Service, downtime: boolean): Promise<void> {

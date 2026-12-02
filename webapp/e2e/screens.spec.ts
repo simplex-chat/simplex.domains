@@ -4,11 +4,12 @@ import { fileURLToPath } from "node:url"
 import { keccak256, toHex } from "viem"
 import { heldPrice, LOCAL } from "../src/config.ts"
 import { labelHash, YEAR_S } from "../src/crypto/registration.ts"
+import { fromBase64url } from "../src/crypto/code.ts"
 import { checksumAddress, hex } from "../src/crypto/wallet.ts"
 import { newOwnerCode, walletOf } from "../src/flow.ts"
 import {
   addNameCode, agreeToTerms, ALTERNATE_COMMUNITY_TERMS, ALTERNATE_GENERAL_TERMS, answersReserved, channelLink, CHECKOUT_KEY, CODES_PAGE, codesPageHolds, codesTest, onCodesPage, checkoutOwnerCode, CODE_HEADING, codeField, COMMUNITY_HEADING, contactLink, contractsOwnerLists, control, fillLinks,
-  keepOrder, type KeptOrder, LINKS_HEADING, MOCK, mockRegistration, newClient, okPreview, onStep, ownerSetsResolver, ownerSetsText, payButton, previewsShown, registeredAnswer, registeredPhase,
+  commandOf, keepOrder, type KeptOrder, LINKS_HEADING, MOCK, mockRegistration, NAMES, newClient, okPreview, onCommand, onStep, ownerSetsResolver, ownerSetsText, payButton, plainRead, previewsShown, registeredAnswer, registeredPhase,
   REGISTRATION_MS, registrationOf, registrationView, SAVED,
   savedToReview, search, searchName, selectedToReview, shownCode, startOrder, takenOrder, test, toCodeStep, toFullReview, toReview, useCode, waitRegistered, withStripeKey, fakeIntent,
 } from "./helpers.ts"
@@ -142,8 +143,8 @@ async function takenFirst(r: Reach, name: string): Promise<{ invoiceId: string; 
 }
 
 const unsigned = async (page: Page) => {
-  await page.route("**/api/registration/*/reveal", (route) => route.abort())
-  await page.route("**/api/registration/*/retry", held)
+  await page.route(NAMES, onCommand("reveal", (route) => route.abort()))
+  await page.route(NAMES, onCommand("retry", held))
 }
 
 async function committedUnsigned(r: Reach, name: string): Promise<{ invoiceId: string; registrationId: string }> {
@@ -244,11 +245,11 @@ screen(102, "home-own-paid-order", async (r) => {
 
 screen(104, "home-own-order-registering", async (r) => {
   const { invoiceId } = await committedUnsigned(r, label(r.id))
-  await r.page.route(`**/api/invoice/${invoiceId}`, async (route) => {
+  await r.page.route(NAMES, onCommand("readInvoice", async (route) => {
     const res = await route.fetch()
     const json = await res.json()
     await route.fulfill({ response: res, json: { ...json, registration: { ...json.registration, phase: { type: "registering" }, registerTx: "0x03" } } })
-  })
+  }, plainRead(invoiceId)))
   await search(r.page, label(r.id))
   await shown(r.page, "You already have an order for this name.")
 })
@@ -349,9 +350,9 @@ screen(122, "home-select-own-name", async (r) => {
 
 screen(123, "home-own-order-ended", async (r) => {
   const order = await kept(r, `reg-${r.id}`, null, r.id)
-  await r.page.route(`**/api/registration/reg-${r.id}*`, (route) => route.fulfill({ json: registrationView(order, {
+  await r.page.route(NAMES, onCommand("readRegistration", (route) => route.fulfill({ json: registrationView(order, {
     phase: { type: "failed", reason: "monthEnded" }, payment: { type: "code" }, price: 0,
-  }) }))
+  }) }), `reg-${r.id}`))
   await search(r.page, r.id)
   await answerRow(r.page)
 })
@@ -604,9 +605,9 @@ screen(214, "home-select-code", async (r) => {
 })
 screen(216, "home-select-code-no-text", async (r) => {
   const order = await kept(r, `reg-${r.id}`, null, r.id)
-  await r.page.route(`**/api/registration/reg-${r.id}*`, (route) => route.fulfill({ json: registrationView(order, {
+  await r.page.route(NAMES, onCommand("readRegistration", (route) => route.fulfill({ json: registrationView(order, {
     phase: { type: "taken" }, commitTx: "0x02", payment: { type: "code" }, price: 0,
-  }) }))
+  }) }), `reg-${r.id}`))
   await r.page.goto(`/#/?order=reg-${r.id}`)
   await searchHere(r.page, `${r.id}-next`)
   await answerRow(r.page)
@@ -628,8 +629,7 @@ const codeReview = async (r: Reach) => {
   await selectCode(r)
   await selectedToReview(r.page, `${r.id}-next`)
 }
-const SELECTION = /\/api\/registration\/[^/]+\/name$/
-const selectionAnswer = (page: Page, f: (route: Route) => Promise<unknown>) => page.route("**/api/registration/*/name", posting(SELECTION, f))
+const selectionAnswer = (page: Page, f: (route: Route) => Promise<unknown>) => page.route(NAMES, onCommand("selectName", f))
 screen(224, "checkout-select-paid", (r) => selectReview(r))
 screen(226, "checkout-select-busy", async (r) => {
   await selectReview(r)
@@ -674,11 +674,11 @@ for (const [slot, id, status, error] of codeSelectionRefusals) {
 screen(262, "checkout-select-refused-other-order", async (r) => {
   await selectReview(r)
   const hash = hex(labelHash(r.id))
-  await r.page.route("**/api/registration/find", async (route) => {
+  await r.page.route(NAMES, onCommand("find", async (route) => {
     const res = await route.fetch()
     const json = await res.json() as { registrations: Record<string, unknown>[] }
     await route.fulfill({ response: res, json: { registrations: json.registrations.map((found) => ({ ...found, labelHash: hash })) } })
-  })
+  }))
   await selectionAnswer(r.page, (route) => answer(route, 409, "order_exists"))
   await press(r.page, "Register with your payment")
   await heading(r.page, "The order could not be placed")
@@ -771,7 +771,7 @@ for (const [slot, state] of [[1040, "used"], [1042, "revoked"], [1044, "reserved
     expired: "checkout-review-code-refused-expired", unpaid: "checkout-review-code-refused-unpaid" }[state]
   screen(slot, id, (r) => codeRefused(r, (code) => control(r.request, "code/state", { code, state })))
 }
-screen(1050, "checkout-review-code-refused-not-covering", (r) => codeRefused(r, () => r.page.route("**/api/name/register", (route) => answer(route, 409, "code_not_covering"))))
+screen(1050, "checkout-review-code-refused-not-covering", (r) => codeRefused(r, () => r.page.route(NAMES, onCommand("codeOrder", (route) => answer(route, 409, "code_not_covering")))))
 
 screen(1072, "checkout-review-open-order", async (r) => {
   await startOrder(r.page, `${r.id}-first`, { method: "btc" })
@@ -794,7 +794,7 @@ screen(1076, "checkout-review-method-unavailable", async (r) => {
 })
 screen(1078, "checkout-review-hold", async (r) => {
   await review(r)
-  await r.page.route("**/api/invoice", posting(/\/api\/invoice$/, (route) => answer(route, 429, "rate_limited", 30)))
+  await r.page.route(NAMES, onCommand("order", (route) => answer(route, 429, "rate_limited", 30)))
   await payButton(r.page).click()
   await r.page.waitForTimeout(500)
   await r.page.goBack()
@@ -809,13 +809,13 @@ screen(1080, "checkout-review-terms-changed", async (r) => {
 })
 screen(1082, "checkout-review-busy", async (r) => {
   await review(r)
-  await r.page.route("**/api/invoice", posting(/\/api\/invoice$/, () => new Promise(() => undefined)))
+  await r.page.route(NAMES, onCommand("order", held))
   await payButton(r.page).click()
   await r.page.waitForTimeout(500)
 })
 screen(1084, "checkout-review-sending", async (r) => {
   await review(r)
-  await r.page.route("**/api/invoice", posting(/\/api\/invoice$/, () => new Promise(() => undefined)))
+  await r.page.route(NAMES, onCommand("order", held))
   await payButton(r.page).click()
   await r.page.waitForTimeout(500)
   await r.page.goBack()
@@ -1147,9 +1147,9 @@ const refusedOrder = async (r: Reach, refuse: () => Promise<unknown>, says: stri
 }
 screen(1214, "checkout-status-price-changed", (r) => refusedOrder(r, () => control(r.request, "search", { invoiceError: "catalog_changed" }), "The price changed"))
 screen(1216, "checkout-status-too-many", (r) => refusedOrder(r,
-  () => r.page.route("**/api/invoice", posting(/\/api\/invoice$/, (route) => answer(route, 429, "rate_limited", 30))), "Too many attempts"))
+  () => r.page.route(NAMES, onCommand("order", (route) => answer(route, 429, "rate_limited", 30))), "Too many attempts"))
 screen(1218, "checkout-status-too-many-ended", async (r) => {
-  await refusedOrder(r, () => r.page.route("**/api/invoice", posting(/\/api\/invoice$/, (route) => answer(route, 429, "rate_limited", 2))), "Too many attempts")
+  await refusedOrder(r, () => r.page.route(NAMES, onCommand("order", (route) => answer(route, 429, "rate_limited", 2))), "Too many attempts")
   await expect(onStep(r.page).getByRole("button", { name: "Try again" })).toBeEnabled({ timeout: 10_000 })
 })
 screen(1220, "checkout-status-taken", (r) => refusedOrder(r, async () => {
@@ -1159,14 +1159,14 @@ screen(1220, "checkout-status-taken", (r) => refusedOrder(r, async () => {
 screen(1222, "checkout-status-failed", (r) => refusedOrder(r, () => control(r.request, "search", { invoiceError: "internal" }), "The order could not be placed"))
 screen(1224, "checkout-status-failed-retrying", async (r) => {
   await refusedOrder(r, () => control(r.request, "search", { invoiceError: "internal" }), "The order could not be placed")
-  await r.page.route("**/api/invoice", posting(/\/api\/invoice$/, held))
+  await r.page.route(NAMES, onCommand("order", held))
   await press(r.page, "Try again")
   await expect(onStep(r.page).getByRole("button", { name: "Try again" })).toHaveAttribute("aria-busy", "true")
 })
 screen(1226, "checkout-status-unavailable", (r) => refusedOrder(r, () => control(r.request, "general-terms", { link: UNREADABLE_TERMS }), "Names can't be ordered right now"))
 screen(1228, "checkout-status-unavailable-retrying", async (r) => {
-  await refusedOrder(r, () => r.page.route("**/api/invoice", posting(/\/api\/invoice$/, (route) => answer(route, 503, "terms_unavailable"))), "Names can't be ordered right now")
-  await r.page.route("**/api/invoice", posting(/\/api\/invoice$/, held))
+  await refusedOrder(r, () => r.page.route(NAMES, onCommand("order", (route) => answer(route, 503, "terms_unavailable"))), "Names can't be ordered right now")
+  await r.page.route(NAMES, onCommand("order", held))
   await press(r.page, "Try again")
   await expect(onStep(r.page).getByRole("button", { name: "Try again" })).toHaveAttribute("aria-busy", "true")
 })
@@ -1175,7 +1175,7 @@ screen(1232, "checkout-status-failed-sign-unread", (r) => refusedOrder(r, () => 
 const linkRefusedAtPay = async (r: Reach, kind: "contact" | "channel") => {
   await search(r.page, r.id)
   await toReview(r.page)
-  await r.page.route("**/api/invoice", posting(/\/api\/invoice$/, (route) => answer(route, 400, "invalid_link", undefined, { kind })))
+  await r.page.route(NAMES, onCommand("order", (route) => answer(route, 400, "invalid_link", undefined, { kind })))
   await payButton(r.page).click()
   await shown(r.page, `The ${kind} link is not a SimpleX short link`)
 }
@@ -1217,8 +1217,8 @@ const registeringAs = async (r: Reach, change: Record<string, unknown>) => {
   const view = registrationView(order, { phase: committedPhase(r), commitTx: "0x02", ...change })
   const invoice = { invoiceId: `inv-${r.id}`, status: "paid", amount: 10000, currency: "usd", expiresAt: new Date((r.now + 3600) * 1000).toISOString(), kind: "name",
     registration: view, cryptoCurrency: "btc", cryptoAmount: "0.00156", cryptoAmountPaid: "0.00156", cryptoAmountDue: "0", paidInFull: true, address: "bcrt1qjhmc6927ct4w4vnas0g70pg3sdhgfdhcl8pd7s" }
-  await r.page.route(`**/api/invoice/inv-${r.id}*`, (route) => route.fulfill({ json: invoice }))
-  await r.page.route(`**/api/registration/reg-${r.id}*`, (route) => route.fulfill({ json: view }))
+  await r.page.route(NAMES, onCommand("readInvoice", (route) => route.fulfill({ json: invoice }), `inv-${r.id}`))
+  await r.page.route(NAMES, onCommand("readRegistration", (route) => route.fulfill({ json: view }), `reg-${r.id}`))
   await r.page.goto(`/?order=inv-${r.id}`)
 }
 
@@ -1243,7 +1243,7 @@ screen(2012, "order-registering-stalled", async (r) => {
 })
 screen(2014, "order-registering-signature-refused", async (r) => {
   const { invoiceId, registrationId } = await ordered(r, r.id)
-  await r.page.route("**/api/registration/*/reveal", (route) => answer(route, 400, "bad_request"))
+  await r.page.route(NAMES, onCommand("reveal", (route) => answer(route, 400, "bad_request")))
   await control(r.request, `stale/${registrationId}`)
   await control(r.request, `settle/${invoiceId}`)
   await shown(r.page, "The name could not be signed")
@@ -1267,7 +1267,7 @@ screen(2018, "order-registering-community-terms-asked", async (r) => {
   await control(r.request, "community-terms", { text: null })
 })
 screen(2020, "order-registering-terms-ticked", async (r) => {
-  await r.page.route("**/api/registration/*/reveal", (route) => new Promise(() => route))
+  await r.page.route(NAMES, onCommand("reveal", (route) => new Promise(() => route)))
   await termsChangedOrder(r)
   await agreeToTerms(r.page)
 })
@@ -1288,9 +1288,9 @@ screen(2026, "order-registering-lapsed", async (r) => { await lapsedOrder(r, r.i
 const BALANCE = { amount: 10000, refunded: 0 }
 const codeOrderAs = async (r: Reach, change: Record<string, unknown>) => {
   const order = await kept(r, `reg-${r.id}`, null, r.id)
-  await r.page.route(`**/api/registration/reg-${r.id}*`, (route) => route.fulfill({ json: registrationView(order, {
+  await r.page.route(NAMES, onCommand("readRegistration", (route) => route.fulfill({ json: registrationView(order, {
     payment: { type: "code" }, price: 0, commitTx: "0x02", ...change,
-  }) }))
+  }) }), `reg-${r.id}`))
   await r.page.goto(`/?registration=reg-${r.id}`)
 }
 const outpaid = async (r: Reach) => {
@@ -1350,8 +1350,8 @@ screen(2089, "order-failed-signature-refused-code", async (r) => {
   await codeOrderAs(r, failedFor("signatureRefused"))
   await heading(r.page, "Not registered")
 })
-const monthLater = (page: Page, change: Record<string, unknown>) => page.route(/\/api\/(invoice|registration)\/[^/?]+(\?.*)?$/, async (route) => {
-  if (route.request().method() !== "GET") return route.fallback()
+const monthLater = (page: Page, change: Record<string, unknown>) => page.route(NAMES, async (route) => {
+  if (!["readInvoice", "readRegistration"].includes(commandOf(route).type)) return route.fallback()
   const res = await route.fetch()
   const json = await res.json()
   const view = json.registration ?? json
@@ -1389,8 +1389,7 @@ screen(2098, "order-failed-unread-code", async (r) => {
 
 const continueRefused = async (r: Reach, refuse: (route: Route) => Promise<unknown>) => {
   await unreadOrder(r)
-  await r.page.unroute("**/api/registration/*/reveal")
-  await r.page.route("**/api/registration/*/reveal", posting(/\/reveal$/, refuse))
+  await r.page.route(NAMES, onCommand("reveal", refuse))
   await press(r.page, "Continue")
   await expect(onStep(r.page).locator(".notice").nth(1)).toBeVisible()
 }
@@ -1400,7 +1399,7 @@ screen(2102, "order-failed-action-failed", (r) => continueRefused(r, (route) => 
 
 const nameChecked = (page: Page) => expect(onStep(page).locator(".name-check:not(.unchecked)")).toBeVisible()
 const TAKEN_ANSWER = registeredTo(OTHER_OWNER, START_S + 2 * YEAR_S)
-const cancelAnswer = (page: Page, f: (route: Route) => Promise<unknown>) => page.route("**/api/invoice/*/cancel", posting(/\/cancel$/, f))
+const cancelAnswer = (page: Page, f: (route: Route) => Promise<unknown>) => page.route(NAMES, onCommand("cancel", f))
 const STRIPE_STUB = (declines: boolean, amount: number) => `window.Stripe = () => ({
   retrievePaymentIntent: async () => (${fakeIntent(amount)}),
   confirmPayment: async () => (${declines} ? { error: { type: "card_error", message: "Your card was declined." } } : { paymentIntent: { status: "processing" } }),
@@ -1523,12 +1522,12 @@ screen(2148, "order-confirming-crypto", async (r) => {
 screen(2150, "order-confirming-crypto-settle", async (r) => {
   const order = await kept(r, `reg-${r.id}`, `inv-${r.id}`, r.id)
   const view = registrationView(order)
-  await r.page.route(`**/api/invoice/inv-${r.id}*`, (route) => route.fulfill({ json: {
+  await r.page.route(NAMES, onCommand("readInvoice", (route) => route.fulfill({ json: {
     invoiceId: `inv-${r.id}`, status: "open", amount: 10000, currency: "usd", expiresAt: new Date((r.now + 3600) * 1000).toISOString(), kind: "name", registration: view,
     cryptoCurrency: "btc", cryptoAmount: "0.00156", cryptoAmountPaid: "0.00156", cryptoAmountDue: "0", paidInFull: true, requiredConfirmations: 0,
     address: "bcrt1qjhmc6927ct4w4vnas0g70pg3sdhgfdhcl8pd7s",
-  } }))
-  await r.page.route(`**/api/registration/reg-${r.id}*`, (route) => route.fulfill({ json: view }))
+  } }), `inv-${r.id}`))
+  await r.page.route(NAMES, onCommand("readRegistration", (route) => route.fulfill({ json: view }), `reg-${r.id}`))
   await r.page.goto(`/?order=inv-${r.id}`)
   await shown(r.page, "Waiting for the payment to settle")
 })
@@ -1765,13 +1764,13 @@ screen(2246, "order-price-changed", async (r) => {
 })
 screen(2248, "order-unreadable", async (r) => {
   await kept(r, `reg-${r.id}`, `inv-${r.id}`, r.id)
-  await r.page.route(`**/api/invoice/inv-${r.id}*`, (route) => answer(route, 500, "internal"))
+  await r.page.route(NAMES, onCommand("readInvoice", (route) => answer(route, 500, "internal"), `inv-${r.id}`))
   await r.page.goto(`/?order=inv-${r.id}`)
   await heading(r.page, "The order could not be loaded now")
 })
 screen(2250, "order-loading", async (r) => {
   await kept(r, `reg-${r.id}`, `inv-${r.id}`, r.id)
-  await r.page.route(`**/api/invoice/inv-${r.id}*`, held)
+  await r.page.route(NAMES, onCommand("readInvoice", held, `inv-${r.id}`))
   await r.page.goto(`/?order=inv-${r.id}`)
   await shown(r.page, "Opening the order")
 })
@@ -1821,7 +1820,7 @@ screen(3009, "names-balance-taken-before-commit", async (r) => {
 screen(3010, "names-pending-config-unread", async (r) => {
   await search(r.page, r.id)
   await toReview(r.page)
-  await r.page.route("**/api/invoice", posting(/\/api\/invoice$/, async (route) => {
+  await r.page.route(NAMES, onCommand("order", async (route) => {
     await route.fetch()
     await route.abort()
   }))
@@ -1929,8 +1928,8 @@ const keptInvoice = (r: Reach, invoiceId: string, view: Record<string, unknown>,
 const faked = async (r: Reach, name: string, change: Record<string, unknown>, invoice: Record<string, unknown> | null = null, answer: Record<string, unknown> | null = null) => {
   const order = await kept(r, `reg-${name}`, invoice ? `inv-${name}` : null, name)
   const view = registrationView(order, { ...invoice ? {} : { payment: { type: "code" }, price: 0 }, ...change })
-  await r.page.route(`**/api/registration/reg-${name}*`, (route) => route.fulfill({ json: view }))
-  if (invoice) await r.page.route(`**/api/invoice/inv-${name}*`, (route) => route.fulfill({ json: keptInvoice(r, `inv-${name}`, view, invoice) }))
+  await r.page.route(NAMES, onCommand("readRegistration", (route) => route.fulfill({ json: view }), `reg-${name}`))
+  if (invoice) await r.page.route(NAMES, onCommand("readInvoice", (route) => route.fulfill({ json: keptInvoice(r, `inv-${name}`, view, invoice) }), `inv-${name}`))
   if (answer) await answerName(r.page, name, answer)
   return order
 }
@@ -1965,7 +1964,7 @@ screen(3034, "names-list-empty-no-storage", async ({ page }) => {
 })
 screen(3036, "names-list-reading", async (r) => {
   await kept(r, `reg-${r.id}`, null, r.id)
-  await r.page.route(`**/api/registration/reg-${r.id}*`, held)
+  await r.page.route(NAMES, onCommand("readRegistration", held, `reg-${r.id}`))
   await r.page.goto("/#/names")
   await shown(r.page, "Reading your names")
 })
@@ -2014,7 +2013,7 @@ screen(3042, "names-rows-invoices", async (r) => {
   await control(r.request, `expire/${lateSupport}`)
   await control(r.request, `late/${lateSupport}`, { waiting: "support" })
   await control(r.request, `settle/${lateSupport}`)
-  await r.page.route(`**/api/invoice/${unread}*`, (route) => answer(route, 503, "provider_unavailable"))
+  await r.page.route(NAMES, onCommand("readInvoice", (route) => answer(route, 503, "provider_unavailable"), unread))
   await yourNames(r.page, ["rows-unread", "rows-late-support"])
 }, { covers: INVOICE_ROWS, timeout: 300_000 })
 
@@ -2119,12 +2118,13 @@ screen(3052, "names-rows-pending", async (r) => {
     await tab.close()
   }
   await codeStep(r.page, "rows-pending-here")
-  await r.page.route("**/api/registration/find", (route) => {
-    const { owner } = route.request().postDataJSON() as { owner: string }
-    if (owner.toLowerCase() === owners["rows-pending-finding"]) return held()
-    if (owner.toLowerCase() === owners["rows-pending-unchecked"]) return answer(route, 503, "provider_unavailable")
+  await r.page.route(NAMES, onCommand("find", (route) => {
+    const { binding } = route.request().postDataJSON() as { binding: string }
+    const owner = checksumAddress(fromBase64url(binding).slice(0, 20)).toLowerCase()
+    if (owner === owners["rows-pending-finding"]) return held()
+    if (owner === owners["rows-pending-unchecked"]) return answer(route, 503, "provider_unavailable")
     return route.fallback()
-  })
+  }))
   await yourNames(r.page, ["rows-pending-here", "rows-pending-finding"])
   for (const name of ["rows-pending-none", "rows-pending-unchecked", "rows-pending-finding"]) {
     await listRow(r.page, name).getByRole("button", { name: "Find the order" }).click()
@@ -2245,9 +2245,9 @@ const ownerChecked = async (r: Reach, before: (other: Page, invoiceId: string) =
 screen(3096, "names-check-owner-found", (r) => ownerChecked(r))
 screen(3098, "names-check-owner-none", ({ page }) => checked(page, NO_ORDER_CODE))
 screen(3100, "names-check-owner-other", async ({ page, now }) => {
-  await page.route("**/api/registration/find", (route) => route.fulfill({ json: { registrations: [{
+  await page.route(NAMES, onCommand("find", (route) => route.fulfill({ json: { registrations: [{
     registrationId: "reg-x", invoiceId: null, phase: "unpaid", createdAt: new Date(now * 1000).toISOString(), labelHash: hex(labelHash("someone-else")), sealed: "sealed",
-  }] } }))
+  }] } })))
   await checked(page, newOwnerCode())
 })
 screen(3102, "names-check-owner-rate-limited", async ({ page, request }) => {
@@ -2255,13 +2255,13 @@ screen(3102, "names-check-owner-rate-limited", async ({ page, request }) => {
   await checked(page, NO_ORDER_CODE)
 })
 screen(3104, "names-check-owner-unchecked", async ({ page }) => {
-  await page.route("**/api/registration/find", (route) => answer(route, 503, "provider_unavailable"))
+  await page.route(NAMES, onCommand("find", (route) => answer(route, 503, "provider_unavailable")))
   await checked(page, NO_ORDER_CODE)
 })
 const added = async (r: Reach, read: (route: Route) => Promise<unknown>, says?: string) => {
   const other = await ownerChecked(r, async (page, invoiceId) => {
-    await page.route(`**/api/invoice/${invoiceId}*`, read)
-    await page.route(`**/api/registration/${await registrationOf(r.request, invoiceId)}*`, read)
+    await page.route(NAMES, onCommand("readInvoice", read, invoiceId))
+    await page.route(NAMES, onCommand("readRegistration", read, await registrationOf(r.request, invoiceId)))
   })
   await press(other, "Add to Your names")
   if (says) await shown(other, says)
@@ -2309,9 +2309,9 @@ const editOf = async (r: Reach, links: { contact: string; channel: string } | nu
 }
 const editFaked = async (r: Reach, change: Record<string, unknown>, answered: (order: KeptOrder) => Record<string, unknown> | null) => {
   const order = await kept(r, `reg-${r.id}`, null, r.id)
-  await r.page.route(`**/api/registration/reg-${r.id}*`, (route) => route.fulfill({ json: registrationView(order, {
+  await r.page.route(NAMES, onCommand("readRegistration", (route) => route.fulfill({ json: registrationView(order, {
     commitTx: "0x02", registerTx: "0x03", payment: { type: "code" }, price: 0, ...change,
-  }) }))
+  }) }), `reg-${r.id}`))
   const json = answered(order)
   if (json) await answerName(r.page, r.id, json)
   await r.page.goto("about:blank")
@@ -2321,7 +2321,7 @@ const editFaked = async (r: Reach, change: Record<string, unknown>, answered: (o
 const SAVE = "Save links"
 screen(3120, "names-edit-loading", async (r) => {
   await kept(r, `reg-${r.id}`, null, r.id)
-  await r.page.route(`**/api/registration/reg-${r.id}*`, held)
+  await r.page.route(NAMES, onCommand("readRegistration", held, `reg-${r.id}`))
   await r.page.goto("about:blank")
   await r.page.goto(`/#/edit/reg-${r.id}`)
   await shown(r.page, "Reading the name")
@@ -2332,7 +2332,7 @@ screen(3122, "names-edit-no-code", async ({ page }) => {
 })
 screen(3124, "names-edit-unreadable", async (r) => {
   await kept(r, `reg-${r.id}`, null, r.id)
-  await r.page.route(`**/api/registration/reg-${r.id}*`, (route) => answer(route, 503, "provider_unavailable"))
+  await r.page.route(NAMES, onCommand("readRegistration", (route) => answer(route, 503, "provider_unavailable"), `reg-${r.id}`))
   await r.page.goto(`/#/edit/reg-${r.id}`)
   await shown(r.page, "The name could not be loaded now")
 })
@@ -2343,7 +2343,7 @@ screen(3125, "names-edit-unregistered", async (r) => {
 screen(3126, "names-edit-unreadable-reading", async (r) => {
   await kept(r, `reg-${r.id}`, null, r.id)
   let reads = 0
-  await r.page.route(`**/api/registration/reg-${r.id}*`, (route) => reads++ === 0 ? answer(route, 503, "provider_unavailable") : held())
+  await r.page.route(NAMES, onCommand("readRegistration", (route) => reads++ === 0 ? answer(route, 503, "provider_unavailable") : held(), `reg-${r.id}`))
   await r.page.goto(`/#/edit/reg-${r.id}`)
   await shown(r.page, "The name could not be loaded now")
   await press(r.page, "Try again")

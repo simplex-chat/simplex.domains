@@ -9,7 +9,7 @@ export const FALLBACK_METHOD: Record<Method, Method> = { card: "btc", btc: "xmr"
 export type Refusal = "price-changed" | "too-many" | "failed" | "taken" | "unavailable" | "codes-only" | "downtime" | `link-${LinkKind}`
 export type CheckoutKind = CheckoutStep | `status:${Refusal}`
 
-export interface WaitingOrder { registrationId: string; invoiceId: string }
+export interface WaitingOrder { registrationId: string; invoiceId: string; ownerCode: string }
 interface OpenOrder { invoiceId: string }
 
 export interface CheckoutState {

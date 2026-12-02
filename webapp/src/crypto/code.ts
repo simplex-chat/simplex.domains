@@ -98,6 +98,11 @@ export function base64url(bytes: Uint8Array): string {
   return btoa(s).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "")
 }
 
+export const base64urlPadded = (bytes: Uint8Array) => {
+  const text = base64url(bytes)
+  return text + "=".repeat((4 - (text.length % 4)) % 4)
+}
+
 export function fromBase64url(text: string): Uint8Array {
   const s = atob(text.replace(/-/g, "+").replace(/_/g, "/"))
   return Uint8Array.from(s, (c) => c.charCodeAt(0))
