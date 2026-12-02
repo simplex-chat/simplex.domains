@@ -75,9 +75,9 @@ function markCurrent(): void {
 }
 
 export function movedLine(site: string): HTMLElement {
-  return el("p", { class: "moved" }, "The names page is now at ", el("a", { href: site }, new URL(site).host),
-    ". To see your names there, copy each name code from ", el("a", { href: "/#/names" }, "Your names"),
-    " and enter it in ", el("a", { href: `${site}${CODE_URL}` }, "Check your code"), ".")
+  return el("p", { class: "moved" }, "This page has moved to ", el("a", { href: site }, new URL(site).host),
+    ". Copy your name codes from ", el("a", { href: "/#/names" }, "Your names"),
+    " and enter them there in ", el("a", { href: `${site}${CODE_URL}` }, "Check your code"), ".")
 }
 
 export function setUpChrome(): void {

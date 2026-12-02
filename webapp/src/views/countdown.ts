@@ -66,7 +66,7 @@ function countdown(source: string, signal: AbortSignal): HTMLElement {
     el("div", { class: "cd-space cd-cap" }),
     el("div", { class: "cd-cta" },
       el("a", { class: "cd-pill", href: panelUrl("invest") }, "Invest to claim your name"),
-      el("p", { class: "cd-perk" }, "Invest in SimpleX Chat ", el("br", { class: "cd-perk-br" }), "to get a name for 5 years"),
+      el("p", { class: "cd-perk" }, "Invest in SimpleX Chat ", el("br", { class: "cd-perk-br" }), "to get a free name for 5 years"),
       el("a", { class: "cd-code-link", href: CODE_URL }, "Register with code")),
     el("div", { class: "cd-space" }),
     el("div", { class: "cd-foot" },
