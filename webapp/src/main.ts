@@ -1,9 +1,11 @@
 // The router: one page per route, redrawn on navigation.
-import { loadConfig } from "./config.ts"
+import { loadConfig, loadedSite, modeOf, presaleStarted, refreshSale } from "./config.ts"
 import { el } from "./dom.ts"
+import { pageMode, setPageMode } from "./mode.ts"
+import { setTestingToken } from "./session.ts"
 import { checkoutStepOf, EDIT_PATH, fromOrder, IN_PAGE_LINK, orderReference, panelOf, routePath, viewOf } from "./screens/routes.ts"
 import { checkoutPage } from "./views/checkout.ts"
-import { movedLine, setUpChrome } from "./views/chrome.ts"
+import { movedLine, saleLine, setUpChrome } from "./views/chrome.ts"
 import { countdownPage } from "./views/countdown.ts"
 import { checkCodePage, editPage, historyPage, trademarksPage } from "./views/names.ts"
 import { orderPage } from "./views/order.ts"
@@ -34,7 +36,12 @@ function render(): void {
   if (view !== "home" && !configRead) return renderOnRead()
   nextRoute()
   switch (view) {
-    case "home": return countdownPage(panelOf(path), query, new URLSearchParams(hashQuery))
+    case "home": {
+      const sale = loadedSite()?.sale
+      if (!configRead) renderOnRead()
+      else if (!panelOf(path) && sale && presaleStarted(sale)) return searchPage(new URLSearchParams(hashQuery))
+      return countdownPage(panelOf(path), query, new URLSearchParams(hashQuery))
+    }
     case "order": return orderPage(query.get("order"), query.get("registration"))
     case "checkout": return checkoutPage(checkoutStepOf(path))
     case "names": return historyPage()
@@ -45,7 +52,34 @@ function render(): void {
   }
 }
 
+const TESTING_LINK = /^#token=([A-Za-z0-9_-]{22,})$/
+
+function keepTestingToken(): void {
+  const token = TESTING_LINK.exec(location.hash)?.[1]
+  if (!token) return
+  setTestingToken(token)
+  history.replaceState(history.state, "", `${location.pathname}${location.search}`)
+}
+
+const SALE_READ_MS = 60_000
+
+async function readSale(): Promise<void> {
+  if (document.visibilityState !== "visible") return
+  await refreshSale()
+  const mode = modeOf(loadedSite())
+  if (mode === pageMode()) return
+  setPageMode(mode)
+  const [hashPath] = location.hash.replace(/^#/, "").split("?")
+  const view = viewOf(new URLSearchParams(location.search), routePath(location.pathname, hashPath))
+  if (view === "home" || view === "search") render()
+}
+
+function followSale(): void {
+  if (loadedSite()?.sale) setInterval(() => void readSale(), SALE_READ_MS)
+}
+
 function start(): void {
+  keepTestingToken()
   setRenderer(render)
   // The worker keeps this build for opening offline, registered after load so it does not slow the first visit; the dev server has none.
   if (import.meta.env.PROD && "serviceWorker" in navigator) {
@@ -55,6 +89,7 @@ function start(): void {
     })
   }
   if (MOVED_TO) document.querySelector("body > header")!.after(movedLine(MOVED_TO))
+  document.querySelector("body > main")!.before(saleLine())
   setUpChrome()
   window.addEventListener("popstate", (e) => {
     if (historyMoved(e) && !reloadedForRoute()) render()
@@ -82,6 +117,7 @@ function start(): void {
   })
   render()
   void config.then(followServedMode)
+  void config.then(followSale)
 }
 
 if (window.top !== window.self) {

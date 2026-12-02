@@ -1,7 +1,7 @@
 // A page drawn in a mode the service no longer serves loads again from the service: at once when that loses nothing,
 // otherwise at its next route, which leaves the screen on show anyway.
 import { changeOnItsWay } from "../api.ts"
-import { readConfig } from "../config.ts"
+import { modeOf, readConfig } from "../config.ts"
 import { type Mode, pageMode } from "../mode.ts"
 import * as session from "../session.ts"
 import * as store from "../store.ts"
@@ -9,7 +9,7 @@ import * as store from "../store.ts"
 // Past the HTTP cache; the worker answers from the network while it is there.
 async function servedMode(): Promise<Mode | null> {
   const config = await readConfig({ cache: "no-store" })
-  return config && (config.names?.codesOnly ? "codes" : "open")
+  return config && modeOf(config.names)
 }
 
 // a field typed into since it was drawn holds what the page has not kept

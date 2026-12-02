@@ -492,10 +492,11 @@ async function sendOrder(): Promise<void> {
         store.saveOrder({ ...flow.recordFor(draft, built, "code", 0, { registrationId: res.registrationId, invoiceId: null }), years: c.code.years, prepaidCode: c.code.display })
         return done(store.orderUrl({ invoiceId: null, registrationId: res.registrationId }))
       }
-      const res = await api.createOrder(flow.signerOf(draft.ownerCode), built.request, method, c.price, c.chain.chainId)
-      const paidBy = flow.paidWith(res)
-      store.saveOrder({ ...flow.recordFor(draft, built, paidBy.method, paidBy.paid, { registrationId: res.registration.id, invoiceId: res.invoiceId }), years: c.years })
-      done(store.orderUrl({ invoiceId: res.invoiceId, registrationId: res.registration.id }))
+      const res = await api.createOrder(flow.signerOf(draft.ownerCode), built.request, method, c.price, c.chain.chainId, session.testingToken())
+      const ids = res.type === "invoice" ? { registrationId: res.invoice.registration.id, invoiceId: res.invoice.invoiceId } : { registrationId: res.registrationId, invoiceId: null }
+      const paidBy = res.type === "invoice" ? flow.paidWith(res.invoice) : { method, paid: c.price }
+      store.saveOrder({ ...flow.recordFor(draft, built, paidBy.method, paidBy.paid, ids), years: c.years })
+      done(store.orderUrl(ids))
     } catch (e) {
       if (!(e instanceof api.ApiError && e.code === "order_exists")) throw e
       // this name code already has a live order for the name, which it opens instead

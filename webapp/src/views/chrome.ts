@@ -1,6 +1,8 @@
 // The header's parts that change: the phone's menu, which its button opens over the page, and the tab's active code.
+import { serviceSeconds } from "../api.ts"
+import { loadedSite, presaleStarted, type Sale } from "../config.ts"
 import { el } from "../dom.ts"
-import { dollars } from "../format.ts"
+import { dollars, longClock } from "../format.ts"
 import { CODE_URL, NAMES_URL, PATH_PAGES, routePath, viewOf } from "../screens/routes.ts"
 import { codeCover } from "../screens/search.ts"
 import * as session from "../session.ts"
@@ -10,7 +12,7 @@ import { onDrawn, onPageLeft, refresh } from "./shell.ts"
 const menuButton = () => document.querySelector<HTMLButtonElement>(".menu-button")!
 const menu = () => document.querySelector<HTMLElement>("#menu")!
 const PHONE = "(max-width: 520px)"
-const COVERED = "body > .moved, body > main, body > .invest, body > footer"
+const COVERED = "body > .moved, body > .sale-line, body > main, body > .invest, body > footer"
 
 function setMenu(open: boolean): void {
   menu().hidden = !open
@@ -73,6 +75,27 @@ function markCurrent(): void {
     if (a.getAttribute("href") === here) a.setAttribute("aria-current", "page")
     else a.removeAttribute("aria-current")
   }
+}
+
+const waitingText = (n: number) => n === 1 ? "1 order waiting" : `${n.toLocaleString("en-US")} orders waiting`
+
+export function saleText(sale: Sale | undefined): string | null {
+  if (!sale || !presaleStarted(sale) || (sale.open && sale.waiting === 0)) return null
+  const left = sale.opensAt - serviceSeconds()
+  const state = sale.open ? "The sale is open" : left > 0 ? `The sale opens in ${longClock(left)}` : "The sale is opening…"
+  return sale.waiting > 0 ? `${state} · ${waitingText(sale.waiting)}` : state
+}
+
+export function saleLine(): HTMLElement {
+  const line = el("p", { class: "sale-line" })
+  const tick = () => {
+    const text = saleText(loadedSite()?.sale)
+    line.hidden = text === null
+    if (text !== null && line.textContent !== text) line.textContent = text
+  }
+  tick()
+  setInterval(tick, 1000)
+  return line
 }
 
 export function movedLine(site: string): HTMLElement {

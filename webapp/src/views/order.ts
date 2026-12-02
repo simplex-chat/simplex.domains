@@ -1,9 +1,9 @@
 // An order's page (?order=<invoice>) or a code registration's (?registration=<id>): payment, registration, and every ending.
 import * as api from "../api.ts"
-import { namesSite, readSite } from "../config.ts"
+import { loadedSite, namesSite, readSite } from "../config.ts"
 import { alertBox, announce, btn, codeDisplay, copyButton, el, gradName, icon, type Kid, link, nameCodeQr, nameText, refill, setAction, type Tone, waitOut } from "../dom.ts"
 import * as flow from "../flow.ts"
-import { clock, dateOf, dollars, methodName, SEP, timeOf } from "../format.ts"
+import { clock, dateOf, dollars, longClock, methodName, SEP, timeOf } from "../format.ts"
 import { paymentUri, qrSvg } from "../qr.ts"
 import {
   closedBalance, type ClosedCase, closedCase, coinOf, costOf, failedAlert, failedLead, finished, supportCase, type SupportCase, initialState, type Note, type OrderEvent, type OrderKind,
@@ -187,6 +187,20 @@ async function follow(mine: number, invoiceId: string | null, registrationId: st
     let record = known && await flow.syncRecord(known, view)
     if (!isRoute(mine)) return
     if (!record) return dispatch({ type: "not-held" })
+    if (!invoiceId && !record.invoiceId && view.phase.type === "unpaid" && view.payment.type === "invoice") {
+      let made: string | null = null
+      try {
+        made = await flow.invoiceIdOf(record)
+      } catch {
+        made = null
+      }
+      if (!isRoute(mine)) return
+      if (made) {
+        store.updateOrder(record.registrationId, { invoiceId: made })
+        return redirect(store.invoiceUrl(made))
+      }
+      again = true
+    }
     // A late payment to a replaced invoice keeps its page, which says that it is kept as the order's balance.
     let unread: number | null = null
     try {
@@ -335,6 +349,33 @@ function buildUnreadable({ reference }: OrderState): HTMLElement {
 function buildUnknownLink(): HTMLElement {
   return outcome({ tone: "info", icon: "link", title: "This link does not work", text: "No order has this reference. Please check the link.",
     action: btn("Search a name", "", () => go(SEARCH_URL)) })
+}
+
+function waitingNote(s: OrderState): string {
+  const sale = loadedSite()?.sale
+  const left = sale ? sale.opensAt - api.serviceSeconds() : 0
+  if (s.view!.phase.type !== "waiting") return "Opening your invoice…"
+  if (sale && !sale.open && left > 0) return `The sale opens in ${longClock(left)}.`
+  if (sale && !sale.open) return "The sale is opening…"
+  return "Invoices are made in the order people pressed Pay."
+}
+
+function buildWaiting(s: OrderState, signal: AbortSignal): HTMLElement {
+  const phase = s.view!.phase
+  const note = el("span", {})
+  const tick = () => { const text = waitingNote(s); if (note.textContent !== text) note.textContent = text }
+  tick()
+  const timer = setInterval(tick, 1000)
+  signal.addEventListener("abort", () => clearInterval(timer), { once: true })
+  return screen({ title: "Your order is in the queue", lead: "Keep this page open. Your invoice shows here when your turn comes." },
+    el("p", { class: "queue-order" }, ...orderLine(s)),
+    el("div", { class: "countdown" }, el("b", {}, phase.type === "waiting" ? `Your place: ${phase.place} of ${phase.waiting}` : "Your turn came"), el("p", {}, note)),
+    referenceLine(s.view!.id))
+}
+
+function buildWaitingClosed({ view }: OrderState): HTMLElement {
+  return outcome({ tone: "info", icon: "link", title: "This name is no longer available", text: "Another order paid for it before your turn came. Nothing was paid for this order.",
+    action: btn("Search a name", "", () => go(searchLink(""))), reference: view!.id })
 }
 
 function buildPaidByInvoice({ view, record }: OrderState): HTMLElement {
@@ -908,12 +949,13 @@ async function newInvoice(invoice: api.InvoiceView, record: store.OrderRecord | 
     const terms = termsOrAsk(gen, record, signed, quote)
     if (terms === null) return
     const built = await flow.orderRequest(flow.draftAgain(record, quote, terms, method))
-    const res = await api.createOrder(flow.signerOf(record.ownerCode), built.request, method, invoice.amount, readSite().chainId)
-    const next = store.orderUrl({ invoiceId: res.invoiceId, registrationId: res.registration.id })
+    const res = await api.createOrder(flow.signerOf(record.ownerCode), built.request, method, invoice.amount, readSite().chainId, session.testingToken())
+    const ids = res.type === "invoice" ? { invoiceId: res.invoice.invoiceId, registrationId: res.invoice.registration.id } : { invoiceId: null, registrationId: res.registrationId }
+    const next = store.orderUrl(ids)
     // the old record is the stored owner code until the new one is stored too
-    store.saveOrder({ ...record, request: built.request, terms, registrationId: res.registration.id, invoiceId: res.invoiceId, ...flow.paidWith(res), cancelled: false, cardSubmittedAt: undefined, replacedBy: undefined, createdAt: new Date(api.serviceNow()).toISOString() })
+    store.saveOrder({ ...record, request: built.request, terms, ...ids, ...(res.type === "invoice" ? flow.paidWith(res.invoice) : { method, paid: invoice.amount }), cancelled: false, cardSubmittedAt: undefined, replacedBy: undefined, createdAt: new Date(api.serviceNow()).toISOString() })
     // Your names lists the old order only while money it received needs its reference; its page leads to the new one
-    if (res.registration.id !== record.registrationId) store.updateOrder(record.registrationId, { replacedBy: next })
+    if (ids.registrationId !== record.registrationId) store.updateOrder(record.registrationId, { replacedBy: next })
     if (isOpen(gen)) go(next)
   } catch (e) {
     if (!isOpen(gen)) {
@@ -1181,6 +1223,8 @@ async function codeSpent(code: string): Promise<boolean | null | { checkAgainIn:
 }
 
 const BUILDERS: Record<OrderKind, Builder<OrderState>> = {
+  waiting: buildWaiting,
+  "status:waiting-closed": buildWaitingClosed,
   "pay-crypto": buildPayCrypto,
   "pay-card": buildPayCard,
   confirming: buildConfirming,

@@ -70,7 +70,7 @@ const SIGN_AGAIN = ["InvalidNonce", "TermsNotAccepted", "TermsMismatch"]
 const COMMUNITY_TEXT_MAX = 200
 const SECP256K1_HALF_N = 0x7fffffffffffffffffffffffffffffff5d576e7357a4501ddfe92f46681b20a0n
 
-export type Phase = "unpaid" | "queued" | "committing" | "committed" | "registering" | "registered" | "ended" | "taken" | "failed"
+export type Phase = "waiting" | "unpaid" | "queued" | "committing" | "committed" | "registering" | "registered" | "ended" | "taken" | "failed"
 type Method = "card" | "btc" | "xmr"
 type Coin = Exclude<Method, "card">
 const isMethod = (v: unknown): v is Method => v === "card" || v === "btc" || v === "xmr"
@@ -115,6 +115,8 @@ interface Registration {
   takenAt: number | null
   disputeDays: number
   disputeUntil: number | null
+  tester: string | null
+  waitClosed: "cancelled" | null
 }
 
 interface Invoice {
@@ -171,8 +173,10 @@ const taking = new Map<string, Promise<void>>()
 // a fetch of a link in fetchDelays takes that many milliseconds;
 // a late payment is credited at the lower of its invoice's rate and the coin's current rate in cents, when one is set;
 // in codes mode, as the service's [names] codes_only, names are registered only with prepaid codes
-const control: { mode: Mode; chainDown: boolean; limitedUntil: number; invoiceError: string | null; findLimitedUntil: number; unsentUntil: number; unreadUntil: number; writeDelayMs: number; fetchDelays: Record<string, number>; rates: Record<Coin, bigint | null> } =
-  { mode: "open", chainDown: false, limitedUntil: 0, invoiceError: null, findLimitedUntil: 0, unsentUntil: 0, unreadUntil: 0, writeDelayMs: 0, fetchDelays: {}, rates: { btc: null, xmr: null } }
+interface SaleControl { start: number; presaleHours: number; saleOn: boolean; testOn: boolean; tokens: Record<string, string> }
+
+const control: { mode: Mode; chainDown: boolean; limitedUntil: number; invoiceError: string | null; findLimitedUntil: number; unsentUntil: number; unreadUntil: number; writeDelayMs: number; fetchDelays: Record<string, number>; rates: Record<Coin, bigint | null>; sale: SaleControl | null } =
+  { mode: "open", chainDown: false, limitedUntil: 0, invoiceError: null, findLimitedUntil: 0, unsentUntil: 0, unreadUntil: 0, writeDelayMs: 0, fetchDelays: {}, rates: { btc: null, xmr: null }, sale: null }
 
 const sendTx: typeof send = (...args) => Date.now() < control.unsentUntil ? Promise.reject(new NotSent()) : send(...args)
 
@@ -474,11 +478,17 @@ function monthAfter(seconds: number): number {
   return Math.floor(d.getTime() / 1000)
 }
 
-const closedOf = (reg: Registration) => reg.invoiceId === null ? null : invoices.get(reg.invoiceId)!.closedBy
+const closedOf = (reg: Registration) => reg.invoiceId === null ? reg.waitClosed : invoices.get(reg.invoiceId)!.closedBy
+
+const waitingOrders = () => [...registrations.values()].filter((r) => r.phase === "waiting")
 
 async function phaseView(reg: Registration): Promise<Record<string, unknown>> {
   const closedBy = closedOf(reg)
   switch (reg.phase) {
+    case "waiting": {
+      const queue = waitingOrders()
+      return { type: "waiting", place: queue.indexOf(reg) + 1, waiting: queue.length }
+    }
     case "unpaid": return closedBy ? { type: "closed", closedBy } : { type: "unpaid" }
     case "committed": return { type: "committed", revealAfter: reg.revealAfter, revealBefore: reg.revealBefore,
       signature: reg.label !== null ? { type: "signed" } : lapsed(reg) ? { type: "lapsed" } : { type: "awaiting", toSign: await toSignOf(reg) } }
@@ -666,6 +676,7 @@ async function checkOrderSigner(o: OrderBody, body: Record<string, unknown>): Pr
 const freshTimestamp = (timestamp: unknown) => { if (Math.abs(nowSeconds() - (timestamp as number)) > SIGNED_REQUEST_SECONDS) throw badRequest() }
 
 function live(reg: Registration): boolean {
+  if (reg.phase === "waiting") return true
   if (reg.phase === "unpaid") return reg.invoiceId !== null && invoices.get(reg.invoiceId)!.status === "open"
   return reg.phase !== "taken" && reg.phase !== "registered" && reg.phase !== "ended"
 }
@@ -725,19 +736,75 @@ const orderOfCommand = (owner: Address, v: unknown) => {
   return orderBody({ ...fields, terms: signedTermsOf(fields.terms), owner })
 }
 
+const saleOpenNow = (sale: SaleControl) => sale.saleOn && nowSeconds() >= sale.start
+const testerOf = (token: unknown) => control.sale && typeof token === "string" && Object.hasOwn(control.sale.tokens, token) ? control.sale.tokens[token] : null
+
+function saleGate(tester: string | null): "invoiceable" | "waits" | "refused" {
+  const sale = control.sale
+  if (!sale || saleOpenNow(sale) || (sale.testOn && tester !== null)) return "invoiceable"
+  if (tester !== null || nowSeconds() >= sale.start - sale.presaleHours * 3600) return "waits"
+  return "refused"
+}
+
 async function invoiceOrder(order: OrderBody, method: Method, body: Record<string, unknown>): Promise<Record<string, unknown>> {
   const orderHash = orderHashOf("invoice", order, [method, body.price])
   const resent = existingOrder(order, orderHash)
-  if (resent) return invoiceView(invoices.get(resent.invoiceId!)!)
+  if (resent) return resent.invoiceId ? invoiceView(invoices.get(resent.invoiceId)!) : { registrationId: resent.id }
+  const tester = testerOf(body.testingToken)
+  const gate = saleGate(tester)
+  if (gate === "refused") throw new HttpError(403, CODES_ONLY)
   checkDuration(order.duration, YEARS)
   await checkTerms(order)
   await nameFree(order.labelHash)
   const price = await chainPrice(order.length, YEARS)
   if (body.price !== price) throw new HttpError(409, "catalog_changed", { price })
   const rv = await orderReveal({ ...order, disputeDays: DISPUTE_DAYS[method] }, body.reveal)
+  if (gate === "waits" || (control.sale && waitingOrders().length > 0)) {
+    const waiting = newRegistration(order, { years: YEARS, paid: price, method, prepaidCode: null, phase: "waiting", orderHash, tester }, rv)
+    return { registrationId: waiting.id }
+  }
   const reg = newRegistration(order, { years: YEARS, paid: price, method, prepaidCode: null, phase: "unpaid", orderHash }, rv)
   return invoiceView(openInvoice(reg, method, price))
 }
+
+const QUEUE_AT_ONCE = 4
+const QUEUE_PASS_MS = 500
+
+function queuePass(): void {
+  const sale = control.sale
+  if (!sale) return
+  const open = saleOpenNow(sale)
+  const testers = Object.values(sale.tokens)
+  const turn = waitingOrders().filter((r) => open || (sale.testOn && r.tester !== null && testers.includes(r.tester))).slice(0, QUEUE_AT_ONCE)
+  for (const reg of turn) {
+    reg.phase = "unpaid"
+    if (held(reg.labelHash, reg)) reg.waitClosed = "cancelled"
+    else openInvoice(reg, reg.method as Method, reg.paid)
+    changed(reg)
+  }
+}
+
+setInterval(queuePass, QUEUE_PASS_MS).unref()
+
+export function controlSale(body: Record<string, unknown>): Record<string, unknown> {
+  if (body.sale === null) {
+    control.sale = null
+    for (const reg of waitingOrders()) {
+      reg.phase = "unpaid"
+      reg.waitClosed = "cancelled"
+      changed(reg)
+    }
+    return { sale: null }
+  }
+  const { start, presaleHours, saleOn, testOn, tokens } = body
+  if (!Number.isInteger(start) || !Number.isInteger(presaleHours) || typeof saleOn !== "boolean" || typeof testOn !== "boolean") throw badRequest()
+  if (typeof tokens !== "object" || tokens === null || !Object.values(tokens).every((name) => typeof name === "string")) throw badRequest()
+  control.sale = { start: start as number, presaleHours: presaleHours as number, saleOn, testOn, tokens: { ...tokens } as Record<string, string> }
+  return { sale: control.sale }
+}
+
+const saleView = (sale: SaleControl) =>
+  ({ presaleAt: sale.start - sale.presaleHours * 3600, opensAt: sale.start, open: saleOpenNow(sale), waiting: waitingOrders().length })
 
 function openInvoice(reg: Registration, method: Method, amount: number): Invoice {
   const inv: Invoice = {
@@ -752,13 +819,13 @@ function openInvoice(reg: Registration, method: Method, amount: number): Invoice
   return inv
 }
 
-type NewRegistration = Pick<Registration, "years" | "paid" | "method" | "prepaidCode" | "phase" | "orderHash">
+type NewRegistration = Pick<Registration, "years" | "paid" | "method" | "prepaidCode" | "phase" | "orderHash"> & Partial<Pick<Registration, "tester">>
 
 const DISPUTE_DAYS: Record<Method | "code", number> = { card: 120, btc: 14, xmr: 14, code: 14 }
 
 function newRegistration(order: OrderBody, extra: NewRegistration, rv: Reveal): Registration {
   const reg: Registration = {
-    id: id(), invoiceId: null, ...order, ...extra, ...rv, commitTx: null, registerTx: null,
+    id: id(), invoiceId: null, tester: null, waitClosed: null, ...order, ...extra, ...rv, commitTx: null, registerTx: null,
     revealAfter: null, revealBefore: null, expiresAt: null, error: null, createdAt: iso(nowSeconds()), failNext: false, staleNext: false, version: 1,
     paidAt: extra.phase === "queued" ? nowSeconds() : null, takenAt: null, disputeDays: DISPUTE_DAYS[extra.method], disputeUntil: null,
   }
@@ -1673,7 +1740,8 @@ export const modeNow = () => ({ mode: control.mode })
 
 export const siteConfig = (): { stripePublishableKey: null; names: NamesSite } => ({
   stripePublishableKey: null,
-  names: { codesOnly: control.mode === "codes", chainId: deployment.chainId, resolver: deployment.resolver, sponsor: deployment.sponsor, tld: deployment.tld, termStart: TERM_START_S },
+  names: { codesOnly: control.mode === "codes", chainId: deployment.chainId, resolver: deployment.resolver, sponsor: deployment.sponsor, tld: deployment.tld, termStart: TERM_START_S,
+    ...(control.sale ? { sale: saleView(control.sale) } : {}) },
 })
 
 export async function controlClock(body: Record<string, unknown>): Promise<Record<string, unknown>> {

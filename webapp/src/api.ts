@@ -57,7 +57,7 @@ export function retryDelay(e: unknown, usual: number): number | null {
   return e.status >= 400 && e.status < 500 ? null : usual
 }
 
-export type Phase = "unpaid" | "closed" | "queued" | "committing" | "committed" | "registering" | "registered" | "ended" | "taken" | "failed"
+export type Phase = "waiting" | "unpaid" | "closed" | "queued" | "committing" | "committed" | "registering" | "registered" | "ended" | "taken" | "failed"
 export type Method = "card" | "btc" | "xmr"
 
 export interface ChainInfo {
@@ -188,6 +188,7 @@ export type ToSign = { type: "unread" } | { type: "read"; intentNonce: number; a
 export type Signing = { type: "awaiting"; toSign: ToSign } | { type: "signed" } | { type: "lapsed" }
 
 export type PhaseView =
+  | { type: "waiting"; place: number; waiting: number }
   | { type: "unpaid" }
   | { type: "closed"; closedBy: "expired" | "cancelled" | "reversed" }
   | { type: "queued" }
@@ -460,7 +461,7 @@ const isLinkProfile = (p: unknown) => isObject(p) && CHAT_KINDS.includes(p.kind 
 const isPreview = (p: unknown) => isObject(p) && LINK_KINDS.includes(p.kind as Preview["kind"]) && isObject(p.profile)
   && (p.profile.type === "ok" ? isLinkProfile(p.profile.linkProfile) : PROFILE_STATES.includes(p.profile.type as Profile["profile"]))
 const isEntity = (e: unknown) => isObject(e) && isPreview(e.preview) && isText(e.link) && isText(e.deepLink)
-const PHASES: Phase[] = ["unpaid", "closed", "queued", "committing", "committed", "registering", "registered", "ended", "taken", "failed"]
+const PHASES: Phase[] = ["waiting", "unpaid", "closed", "queued", "committing", "committed", "registering", "registered", "ended", "taken", "failed"]
 const METHODS: Method[] = ["card", "btc", "xmr"]
 const isBalance = (v: unknown) => isObject(v) && isAmount(v.amount) && isAmount(v.refunded)
 const isPayment = (v: unknown) => isObject(v) && ((v.type === "invoice" && METHODS.includes(v.method as Method)) || v.type === "code")
@@ -472,6 +473,7 @@ const isAcceptance = (v: unknown) => isObject(v) && typeof v.community === "bool
 const isToSign = (v: unknown) => isObject(v) && (v.type === "unread" || (v.type === "read" && isAmount(v.intentNonce) && isAcceptance(v.acceptance)))
 const isSigning = (v: unknown) => isObject(v) && ((v.type === "awaiting" && isToSign(v.toSign)) || v.type === "signed" || v.type === "lapsed")
 const isPhase = (v: unknown) => isObject(v) && PHASES.includes(v.type as Phase) && (v.type !== "closed" || v.closedBy === "expired" || v.closedBy === "cancelled" || v.closedBy === "reversed")
+  && (v.type !== "waiting" || (isCount(v.place) && isCount(v.waiting)))
   && (v.type !== "committed" || (isAmount(v.revealAfter) && isAmount(v.revealBefore) && isSigning(v.signature)))
   && (v.type !== "registered" || isAmount(v.expiresAt)) && (v.type !== "failed" || (FAIL_REASONS.includes(v.reason as FailReason) && optional(v.heldUntil, isTime)))
 const isRegistration = (v: unknown) => isObject(v) && isText(v.id) && Number.isInteger(v.version) && isPhase(v.phase) && isText(v.labelHash)
@@ -548,8 +550,12 @@ const signingTerms = (sent: Promise<unknown>, chainId: number) => sent.catch((e:
   throw new TermsChanged(e, e.body.terms as Terms, e.body.community as Community | null)
 })
 
-export const createOrder = (signer: Signer, order: SentOrder, method: Method, price: number, chainId: number) =>
-  checkedInvoice(signingTerms(names(signer, { type: "order", order: orderFields(order), method, price, reveal: order.reveal }), chainId))
+export type Ordered = { type: "invoice"; invoice: InvoiceView } | { type: "waiting"; registrationId: string }
+
+export const createOrder = (signer: Signer, order: SentOrder, method: Method, price: number, chainId: number, testingToken: string | null = null) =>
+  checked<Record<string, unknown>>(signingTerms(names(signer, { type: "order", order: orderFields(order), method, price, reveal: order.reveal, ...(testingToken ? { testingToken } : {}) }), chainId),
+    (a) => isInvoice(a) || (isText(a.registrationId) && Object.keys(a).length === 1))
+    .then((a): Ordered => isInvoice(a) ? { type: "invoice", invoice: clampDue(a as unknown as InvoiceView) } : { type: "waiting", registrationId: a.registrationId as string })
 export const registerWithCode = (signer: Signer, order: SentOrder, code: string, chainId: number) =>
   checked<{ registrationId: string }>(signingTerms(names(signer, { type: "codeOrder", order: orderFields(order), code, reveal: order.reveal }), chainId), (a) => isText(a.registrationId))
 

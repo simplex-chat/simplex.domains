@@ -168,6 +168,7 @@ export const waitsToSign = (view: RegistrationView, now: number) =>
   view.phase.type === "committed" && view.label === null && now / 1000 >= view.phase.revealAfter
 
 const PHASE_CHIPS: Record<Exclude<Phase, "closed">, [string, string]> = {
+  waiting: ["In the queue", "warn"],
   unpaid: ["Waiting for payment", "warn"],
   queued: ["Registering", "brand"], committing: ["Registering", "brand"], committed: ["Registering", "brand"], registering: ["Registering", "brand"],
   registered: ["Registered", "ok"], ended: ["Cancelled", "bad"], taken: ["Taken first", "warn"], failed: ["Not registered", "bad"],

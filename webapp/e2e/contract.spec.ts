@@ -1107,7 +1107,9 @@ test("an order of the new form is read and cancelled by its owner, while another
   const label = uniqueLabel("nf")
   const draft = await draftOf(label)
   const built = await flow.orderRequest(draft)
-  const invoice = await api.createOrder(flow.signerOf(draft.ownerCode), built.request, "btc", (await quote(label)).price, readSite().chainId)
+  const ordered = await api.createOrder(flow.signerOf(draft.ownerCode), built.request, "btc", (await quote(label)).price, readSite().chainId)
+  if (ordered.type !== "invoice") throw new Error("the order waits without an invoice")
+  const invoice = ordered.invoice
   const session = await sessionNow()
   const other = boundFor(flow.newOwnerCode())
   const read = { type: "readInvoice", invoiceId: invoice.invoiceId }

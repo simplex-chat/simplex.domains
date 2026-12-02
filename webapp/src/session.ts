@@ -46,6 +46,7 @@ export interface Checkout {
 const CHECKOUT = "simplex-names-checkout"
 const ACTIVE_CODE = "simplex-names-code"
 const SCROLLED = "simplex-names-scrolled"
+const TESTING_TOKEN = "simplex-names-testing-token"
 const memory = new Map<string, string>()
 // keys whose last write did not reach sessionStorage, which then holds an older value
 const unsaved = new Set<string>()
@@ -96,6 +97,9 @@ export const activeCode = () => read<AppliedCode>(ACTIVE_CODE)
 export function setActiveCode(code: AppliedCode | null): void {
   write(ACTIVE_CODE, code)
 }
+export const testingToken = () => read<string>(TESTING_TOKEN)
+export const setTestingToken = (token: string) => write(TESTING_TOKEN, token)
+
 // a code an order took, or the service refused, stops paying only if it is still the one the tab pays with
 export function dropActiveCode(display: string): void {
   if (activeCode()?.display === display) setActiveCode(null)

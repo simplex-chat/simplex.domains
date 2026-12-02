@@ -1,0 +1,64 @@
+import { type APIRequestContext, expect, type Page } from "@playwright/test"
+import { control, MOCK, onStep, payButton, search, shot, test, toReview, uniqueLabel } from "./helpers.ts"
+
+const TOKEN = "presale-tester-token-0123456789"
+const HOUR = 3600
+const QUEUE_HEADING = "Your order is in the queue"
+const CODES_ONLY_LINE = "Names can be registered only with a code right now."
+const INVOICE_MS = 30_000
+
+async function mockNow(request: APIRequestContext): Promise<number> {
+  const res = await request.get(`${MOCK}/api/config`)
+  return Math.floor(Date.parse(res.headers()["date"]) / 1000)
+}
+
+const setSale = async (request: APIRequestContext, opensIn: number, switches: { testOn?: boolean } = {}) =>
+  control(request, "sale", { start: await mockNow(request) + opensIn, presaleHours: 24, saleOn: true, testOn: switches.testOn ?? false, tokens: { [TOKEN]: "tester" } })
+
+test.afterEach(async ({ request }) => {
+  await control(request, "sale", { sale: null })
+})
+
+async function payIntoQueue(page: Page): Promise<void> {
+  await toReview(page)
+  await page.getByRole("radio", { name: "Bitcoin" }).click()
+  await payButton(page).click()
+  await page.waitForURL(/\?registration=/)
+  await expect(onStep(page).getByRole("heading", { name: QUEUE_HEADING })).toBeVisible()
+  await expect(onStep(page).getByText(/^Your place: \d+ of \d+$/)).toBeVisible()
+}
+
+test("a presale order waits in the queue with its place, and its payment opens on its page when the sale opens", async ({ page, request }) => {
+  await setSale(request, HOUR)
+  await search(page, uniqueLabel("pq"))
+  await payIntoQueue(page)
+  await expect(page.locator(".sale-line")).toHaveText(/^The sale opens in \d\d:\d\d:\d\d/)
+  await shot(page, "presale-queue")
+  await setSale(request, -1)
+  await page.waitForURL(/\?order=/, { timeout: INVOICE_MS })
+  await expect(onStep(page).getByRole("heading", { name: QUEUE_HEADING })).toHaveCount(0)
+})
+
+test("before the presale a search is by code only, and a testing link pays into the queue, invoiced once test payments are on", async ({ page, request }) => {
+  await setSale(request, 48 * HOUR)
+  await search(page, uniqueLabel("tq"))
+  await expect(page.getByText(CODES_ONLY_LINE)).toBeVisible()
+  await page.goto(`/register#token=${TOKEN}`)
+  await expect(page).toHaveURL(/\/register$/)
+  await page.getByLabel("Name", { exact: true }).fill(uniqueLabel("tq"))
+  await page.getByLabel("Name", { exact: true }).press("Enter")
+  await payIntoQueue(page)
+  await setSale(request, 48 * HOUR, { testOn: true })
+  await page.waitForURL(/\?order=/, { timeout: INVOICE_MS })
+})
+
+test("the home is the countdown before the presale, and the search from it", async ({ page, request }) => {
+  await setSale(request, 48 * HOUR)
+  await page.goto("/")
+  await expect(page.locator(".launch")).toBeVisible()
+  await setSale(request, HOUR)
+  await page.goto("/")
+  await expect(page.getByLabel("Name", { exact: true })).toBeVisible()
+  await expect(page.locator(".launch")).toHaveCount(0)
+  await shot(page, "presale-home")
+})

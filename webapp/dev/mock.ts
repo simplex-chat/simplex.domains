@@ -4,7 +4,7 @@ import { isIP } from "node:net"
 import { takeCodeToken } from "./mock/limits.ts"
 import type { Address } from "viem"
 import {
-  cancelInvoice, checkCode, checkNamesRequest, codeOrderAs, controlClock, controlCommunity, controlCommunityTerms, controlCredit, controlEdits, controlGeneralTerms, controlInvoice, controlLate, controlMode, controlRate, controlRefund, controlRegistration, controlSearch, controlSeed, controlTake, controlUnregister, createInvoice, currentTerms, dump, editRecords, find, findAs, findLimited,
+  cancelInvoice, checkCode, checkNamesRequest, codeOrderAs, controlClock, controlCommunity, controlCommunityTerms, controlCredit, controlEdits, controlGeneralTerms, controlInvoice, controlLate, controlMode, controlRate, controlSale, controlRefund, controlRegistration, controlSearch, controlSeed, controlTake, controlUnregister, createInvoice, currentTerms, dump, editRecords, find, findAs, findLimited,
   HttpError, invoiceOrderAs, issueCode, modeNow, newSession, oneOrderAtATime, setCodeState, previewLink, readInvoice, readRegistration, registerWithCode, retry, reveal, search, selectName, selectNameAs, signFor, siteConfig,
 } from "./mock/service.ts"
 
@@ -102,6 +102,7 @@ const routes: [string, RegExp, Handler, Limit?][] = [
   ["POST", /^\/control\/search$/, (_, b) => controlSearch(b)],
   ["POST", /^\/control\/general-terms$/, (_, b) => controlGeneralTerms(b)],
   ["POST", /^\/control\/mode$/, (_, b) => controlMode(b)],
+  ["POST", /^\/control\/sale$/, (_, b) => controlSale(b)],
   ["GET", /^\/control\/mode$/, () => modeNow()],
   ["GET", /^\/api\/config$/, () => siteConfig()],
   ["POST", /^\/control\/community$/, (_, b) => controlCommunity(b)],

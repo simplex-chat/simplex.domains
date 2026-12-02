@@ -210,7 +210,9 @@ describe.skipIf(!DIR)("the names page reads the service's recorded answers", () 
 
   it("reads a name invoice for Bitcoin with its order's view, as made and as read again", async () => {
     answering("invoice-view-btc")
-    const made = await api.createOrder(SIGNER, order, "btc", 10000, chainId())
+    const ordered = await api.createOrder(SIGNER, order, "btc", 10000, chainId())
+    if (ordered.type !== "invoice") throw new Error("the order waits without an invoice")
+    const made = ordered.invoice
     expect([made.status, made.cryptoCurrency, made.registration.phase]).toEqual(["open", "btc", { type: "unpaid" }])
     expect(Object.keys(made.registration).sort()).toEqual(VIEW_FIELDS)
     answering("invoice-view-btc")
