@@ -62,6 +62,8 @@ const SLOW = read(card(), undefined, { record: record({ method: "card" }), cardS
 const LAPSED = read(null, registration({ ...committed, revealBefore: NOW / 1000 - 1, lapsed: true }))
 
 const STATES: Record<OrderKind, OrderState> = {
+  waiting: read(null, registration({ phase: "waiting" }), { record: record({ invoiceId: null }), reference: "reg-1" }),
+  "status:waiting-closed": read(null, registration({ phase: "closed", closedBy: "cancelled" }), { record: record({ invoiceId: null }), reference: "reg-1" }),
   "pay-crypto": read(crypto()),
   "pay-card": read(card(), undefined, { record: record({ method: "card" }) }),
   confirming: read(crypto({ paidInFull: true, cryptoAmountPaid: "0.00025" })),
@@ -98,6 +100,9 @@ describe("screenOf", () => {
     ["a cancelled invoice that money reached", read(crypto({ status: "expired", cryptoAmountPaid: "0.0001" }), undefined, { record: record({ cancelled: true }) }), "status:closed"],
     ["an expired invoice with nothing received", STATES["status:closed"], "status:closed"],
     ["a registration link of an unpaid order", STATES["status:paid-by-invoice"], "status:paid-by-invoice"],
+    ["an order waiting for its invoice", STATES.waiting, "waiting"],
+    ["a waiting order whose invoice this browser has not found yet", read(null, registration(), { record: record({ invoiceId: null }), reference: "reg-1" }), "waiting"],
+    ["a waiting order closed at its turn", STATES["status:waiting-closed"], "status:waiting-closed"],
     ["a registered order", STATES.registered, "registered"],
     ["a registration ended in its dispute period", STATES.ended, "ended"],
     ["a registration ended, seen without the name code", read(null, registration({ phase: "ended", label: "alice" }), { record: null }), "ended"],

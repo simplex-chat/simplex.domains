@@ -23,6 +23,7 @@ export function viewOf(base: ViewBase, change: ShortView): RegistrationView {
   const payment: Payment = { type: "invoice", method: "btc" }
   const toSign: ToSign = unread || intentNonce === null || acceptance === null ? { type: "unread" } : { type: "read", intentNonce, acceptance }
   const phaseView: PhaseView = phase === "committed" ? { type: phase, revealAfter, revealBefore, signature: view.label !== null ? { type: "signed" } : lapsed ? { type: "lapsed" } : { type: "awaiting", toSign } }
-    : phase === "registered" ? { type: phase, expiresAt } : phase === "failed" ? { type: phase, reason } : phase === "closed" ? { type: phase, closedBy } : { type: phase }
+    : phase === "registered" ? { type: phase, expiresAt } : phase === "failed" ? { type: phase, reason } : phase === "closed" ? { type: phase, closedBy }
+    : phase === "waiting" ? { type: phase, place: 1, waiting: 1 } : { type: phase }
   return { payment, ...view, phase: phaseView }
 }
