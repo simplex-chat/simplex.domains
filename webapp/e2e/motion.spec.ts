@@ -74,7 +74,7 @@ const RUNNING = () => {
 
 // Whole-screen swaps, a purchase step's among them, an addition within a step and a change of theme, each recorded frame by frame.
 async function moveAround(page: Page): Promise<string[]> {
-  await page.goto("/#/register")
+  await page.goto("/register")
   await expect(page.getByLabel("Name", { exact: true })).toBeVisible()
   await page.evaluate(() => document.fonts.ready)
   await recordFrames(page, RUNNING)

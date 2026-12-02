@@ -92,7 +92,7 @@ test("each mode's home is drawn from its first frame, never the other mode's fir
   }, true)
   for (const mode of ["codes", "open"] as const) {
     await setMode(request, mode)
-    for (const route of ["/#/register", "/#/?name=bakery"]) {
+    for (const route of ["/register", "/#/?name=bakery"]) {
       await page.goto("about:blank")
       await page.goto(route)
       await expect(nameField(page)).toBeVisible()
@@ -112,7 +112,7 @@ test("a load asks the service's mode once, as the preload's answer is the one th
   await setMode(request, "codes")
   const asked: string[] = []
   page.on("request", (r) => { if (new URL(r.url()).pathname === "/api/config") asked.push(r.resourceType()) })
-  await page.goto("/#/register")
+  await page.goto("/register")
   await expect(nameField(page)).toBeDisabled()
   await page.waitForTimeout(RELOAD_MS)
   expect(asked, "one request, the preload's").toHaveLength(1)
@@ -338,7 +338,7 @@ test("an order paid as the service takes codes only loads again with its invoice
 test("a codes-only page open as the service opens loads again with the search on", async ({ page, request }) => {
   await setMode(request, "codes")
   const checked = modeChecked(page)
-  await page.goto("/#/register")
+  await page.goto("/register")
   await checked
   await expect(nameField(page)).toBeDisabled()
   await setMode(request, "open")

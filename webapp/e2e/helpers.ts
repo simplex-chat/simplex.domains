@@ -263,7 +263,7 @@ export const rowFit = (page: Page) => page.evaluate(() => {
 })
 
 export async function search(page: Page, label: string): Promise<void> {
-  await page.goto("/#/register")
+  await page.goto("/register")
   await page.getByLabel("Name", { exact: true }).fill(label)
   await page.getByLabel("Name", { exact: true }).press("Enter")
 }
