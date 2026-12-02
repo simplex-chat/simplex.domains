@@ -23,7 +23,7 @@ async function shipped(mode: "development" | "production"): Promise<string> {
   }
 }
 
-async function pageOf(apiOrigin: string | null): Promise<string> {
+async function builtFiles(apiOrigin: string | null = null): Promise<Map<string, string>> {
   const env = process.env.NODE_ENV
   const api = process.env.VITE_API_ORIGIN
   process.env.NODE_ENV = "production"
@@ -31,14 +31,15 @@ async function pageOf(apiOrigin: string | null): Promise<string> {
   else process.env.VITE_API_ORIGIN = apiOrigin
   try {
     const outputs = await build({ root: ROOT, mode: "production", logLevel: "silent", build: { write: false } }) as Rollup.RollupOutput | Rollup.RollupOutput[]
-    const page = [outputs].flat().flatMap((o) => o.output).find((file) => file.fileName === "index.html")!
-    return page.type === "asset" ? String(page.source) : ""
+    return new Map([outputs].flat().flatMap((o) => o.output).map((file) => [file.fileName, file.type === "asset" ? String(file.source) : file.code]))
   } finally {
     process.env.NODE_ENV = env
     if (api === undefined) delete process.env.VITE_API_ORIGIN
     else process.env.VITE_API_ORIGIN = api
   }
 }
+
+const pageOf = async (apiOrigin: string | null) => (await builtFiles(apiOrigin)).get("index.html") ?? ""
 
 const inlineHashes = (html: string) => [...html.matchAll(/<script>([\s\S]*?)<\/script>/g)].map((m) => `'sha256-${createHash("sha256").update(m[1]).digest("base64")}'`)
 const policyIn = (html: string) => /<head>\s*<meta http-equiv="Content-Security-Policy" content="([^"]*)">/.exec(html)?.[1] ?? null
@@ -60,6 +61,11 @@ describe("the page's own policy", () => {
     const html = await pageOf(null)
     expect(policyIn(html)).toContain("connect-src 'self' https://api.stripe.com;")
     expect(html).toContain('<link rel="preload" href="/api/config"')
+  }, BUILD_MS)
+
+  it("is the shell of each page with a path of its own, a copy of index.html", async () => {
+    const outputs = await builtFiles()
+    for (const page of ["register", "code", "names"]) expect(outputs.get(`${page}.html`), page).toBe(outputs.get("index.html"))
   }, BUILD_MS)
 
   it("allows the inline scripts that the README's policy names", async () => {

@@ -158,6 +158,8 @@ describe("service worker routing", () => {
     expect(strategy("/index.html")).toBe("shell")
     // an order's link is the same document
     expect(strategy("/?order=abc#/x")).toBe("shell")
+    for (const page of ["/register", "/code", "/names", "/register#?name=abc"]) expect(strategy(page), page).toBe("shell")
+    expect(strategy("/registers")).toBe("bypass")
     expect(strategy("/assets/index-AAAA.js")).toBe("asset")
     expect(strategy("/fonts/Manrope/Manrope-Medium-latin.woff2")).toBe("asset")
     // an older build's file is not this build's

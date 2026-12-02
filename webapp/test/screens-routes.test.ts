@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest"
-import { type CheckoutStep, checkoutStepOf, checkoutUrl, CODE_FROM_ORDER_URL, CODE_URL, EDIT_PATH, editUrl, fromOrder, HOME_URL, panelOf, panelUrl, SEARCH_URL, type View, viewOf } from "../src/screens/routes.ts"
+import { type CheckoutStep, checkoutStepOf, checkoutUrl, CODE_FROM_ORDER_URL, CODE_URL, EDIT_PATH, editUrl, fromOrder, HOME_URL, panelOf, panelUrl, routePath, SEARCH_URL, searchUrl, type View, viewOf } from "../src/screens/routes.ts"
 
 describe("viewOf", () => {
   const cases: [string, string, View][] = [
@@ -48,8 +48,34 @@ describe("the home's panels", () => {
   })
 
   it("leave the home for the search at its own address", () => {
-    expect(viewOf(new URLSearchParams(), HOME_URL.replace(/^\//, ""))).toBe("home")
-    expect(viewOf(new URLSearchParams(), SEARCH_URL.slice("/#".length))).toBe("search")
+    expect(viewOf(new URLSearchParams(), routePath(HOME_URL, ""))).toBe("home")
+    expect(viewOf(new URLSearchParams(), routePath(SEARCH_URL, ""))).toBe("search")
+  })
+})
+
+describe("the pages with paths of their own", () => {
+  const cases: [string, string, View][] = [
+    ["/register", "", "search"],
+    ["/register/", "", "search"],
+    ["/code", "", "code"],
+    ["/names", "", "names"],
+    ["/names/", "", "names"],
+    ["/", "", "home"],
+    ["/registers", "", "home"],
+    ["/register", "/checkout", "checkout"],
+    ["/code", "/names", "names"],
+  ]
+  for (const [pathname, hashPath, view] of cases) {
+    it(`read ${view} from "${pathname}" and the hash "${hashPath}"`, () => {
+      expect(viewOf(new URLSearchParams(), routePath(pathname, hashPath))).toBe(view)
+    })
+  }
+
+  it("keep the search's name and order after the hash, and Check your code's from an order's page", () => {
+    const url = new URL(searchUrl(new URLSearchParams({ name: "bakery", order: "reg-1" })), "https://simplex.domains")
+    expect([url.pathname, url.search, url.hash]).toEqual(["/register", "", "#?name=bakery&order=reg-1"])
+    const code = new URL(CODE_FROM_ORDER_URL, "https://simplex.domains")
+    expect([code.pathname, code.search, code.hash]).toEqual(["/code", "", "#?from=order"])
   })
 })
 
@@ -64,10 +90,11 @@ describe("checkoutStepOf and checkoutUrl", () => {
 })
 
 describe("Check your code's links", () => {
-  // as main.ts reads a link: the path and the query after the hash
-  const read = (url: string) => {
-    const [path, query = ""] = url.replace(/^\/#/, "").split("?")
-    return { view: viewOf(new URLSearchParams(), path), fromOrder: fromOrder(new URLSearchParams(query)) }
+  // as main.ts reads a link: the page's path, and the path and the query after the hash
+  const read = (link: string) => {
+    const url = new URL(link, "https://simplex.domains")
+    const [hashPath, query = ""] = url.hash.replace(/^#/, "").split("?")
+    return { view: viewOf(url.searchParams, routePath(url.pathname, hashPath)), fromOrder: fromOrder(new URLSearchParams(query)) }
   }
   it("opens Check your code from the header's link, and from an order's page saying so", () => {
     expect(read(CODE_URL)).toEqual({ view: "code", fromOrder: false })

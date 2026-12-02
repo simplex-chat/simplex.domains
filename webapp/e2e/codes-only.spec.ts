@@ -163,7 +163,7 @@ test("without a code, the home's search is greyed, takes no pointer, focus or En
 
   await page.getByRole("button", { name: REGISTER_WITH_CODE }).click()
   await expect(onStep(page).getByRole("heading", { name: "Check your code" })).toBeVisible()
-  await expect(page).toHaveURL(/#\/code$/)
+  await expect(page).toHaveURL(/\/code$/)
 })
 
 test("#/code opens Check your code from a cold load, its field ready for the code", async ({ page, request }) => {

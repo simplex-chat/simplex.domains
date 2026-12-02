@@ -8,7 +8,12 @@ const PANELS: readonly string[] = ["invest", "trademarks", "updates"] satisfies 
 const RETIRED_PANELS: readonly string[] = ["testing"]
 
 export const HOME_URL = "/"
-export const SEARCH_URL = "/#/register"
+export const SEARCH_URL = "/register"
+export const NAMES_URL = "/names"
+export const PATH_PAGES = ["register", "code", "names"] as const
+const PATH_PAGE = new RegExp(`^/(${PATH_PAGES.join("|")})/?$`)
+export const routePath = (pathname: string, hashPath: string) => hashPath === "" ? PATH_PAGE.exec(pathname)?.[0].replace(/\/$/, "") ?? "" : hashPath
+export const searchUrl = (params: URLSearchParams) => `${SEARCH_URL}#?${params}`
 export const panelOf = (path: string): Panel | null => PANELS.includes(path) ? path as Panel : null
 export const panelUrl = (panel: Panel) => `#${panel}`
 
@@ -25,10 +30,10 @@ export function viewOf(query: URLSearchParams, path: string): View {
 
 export const checkoutStepOf = (path: string): CheckoutStep => (CHECKOUT_PATH.exec(path)?.[1] as CheckoutStep | undefined) ?? "review"
 export const checkoutUrl = (step: CheckoutStep) => step === "review" ? "/#/checkout" : `/#/checkout/${step}`
-export const CODE_URL = "/#/code"
+export const CODE_URL = "/code"
 export const editUrl = (registrationId: string) => `/#/edit/${registrationId}`
 // Check your code opened from an order's page, which goes on to the order a name code finds rather than to Your names
-export const CODE_FROM_ORDER_URL = `${CODE_URL}?from=order`
+export const CODE_FROM_ORDER_URL = `${CODE_URL}#?from=order`
 export const codeFromOrderUrl = (reference: string) => `${CODE_FROM_ORDER_URL}&reference=${encodeURIComponent(reference)}`
 export const fromOrder = (hashQuery: URLSearchParams) => hashQuery.get("from") === "order"
 export const orderReference = (hashQuery: URLSearchParams) => hashQuery.get("reference")

@@ -1,6 +1,7 @@
 /// <reference types="vitest/config" />
 import { createHash } from "node:crypto"
 import { defineConfig, loadEnv, type Plugin } from "vite"
+import { PATH_PAGES } from "./src/screens/routes.ts"
 import { serviceWorker } from "./sw/plugin.ts"
 
 const MOCK = process.env.MOCK_URL ?? "http://127.0.0.1:8099"
@@ -35,13 +36,26 @@ function sitePage(apiOrigin: string): Plugin {
   }
 }
 
+function pathPages(): Plugin {
+  return {
+    name: "path-pages",
+    apply: "build",
+    enforce: "post",
+    generateBundle(_, bundle) {
+      const shell = bundle["index.html"]
+      if (shell?.type !== "asset") return this.error("the build has no index.html")
+      for (const page of PATH_PAGES) this.emitFile({ type: "asset", fileName: `${page}.html`, source: shell.source })
+    },
+  }
+}
+
 export default defineConfig(({ mode }) => {
   const apiOrigin = loadEnv(mode, process.cwd(), "VITE_").VITE_API_ORIGIN ?? ""
   return {
     server: { port: 5173, strictPort: true, proxy: { "/api": MOCK, "/control": MOCK } },
     preview: { port: 4173, strictPort: true, proxy: { "/api": MOCK, "/control": MOCK } },
     build: { target: "es2022" },
-    plugins: [sitePage(apiOrigin), serviceWorker(apiOrigin)],
+    plugins: [sitePage(apiOrigin), serviceWorker(apiOrigin), pathPages()],
     // e2e/ holds Playwright's tests, which need the browser and the dev backend
     test: { include: ["test/**/*.test.ts"] },
   }

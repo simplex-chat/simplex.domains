@@ -11,7 +11,7 @@ import {
   awaitsCode, changeOf, codeEntry, type CheckoutEvent, type CheckoutKind, type CheckoutState, initialState, METHODS, reduce, screenOf, stepFor, type WaitingOrder,
 } from "../screens/checkout.ts"
 import { CODES_ONLY, codesOnly } from "../mode.ts"
-import { type CheckoutStep, checkoutUrl, CODE_URL, SEARCH_URL } from "../screens/routes.ts"
+import { type CheckoutStep, checkoutUrl, CODE_URL, NAMES_URL, SEARCH_URL } from "../screens/routes.ts"
 import { ticked } from "../screens/terms.ts"
 import * as session from "../session.ts"
 import * as store from "../store.ts"
@@ -433,7 +433,7 @@ const BUILDERS: Record<CheckoutKind, Builder<CheckoutState>> = {
 
 async function submitOrder(): Promise<void> {
   const c = session.checkout()
-  if (!c) return go("/#/names")
+  if (!c) return go(NAMES_URL)
   if (session.isSending(c) || holding() || awaitsCode(c, state.codesOnly)) return
   // a card payment awaiting confirmation, met since the page was drawn, blocks a second paid order; the page shows it
   if (!c.code && !c.order && waitingCardOrder()) return refresh()
@@ -448,7 +448,7 @@ async function submitOrder(): Promise<void> {
 async function sendOrder(): Promise<void> {
   const c = session.checkout()
   // a page left open while its order went through, in this tab or by Back and Forward, has nothing left to send
-  if (!c) return go("/#/names")
+  if (!c) return go(NAMES_URL)
   dispatch({ type: "send-started" })
   const links = { contact: c.contact, channel: c.channel }
   const terms = api.termsFor(c.terms, c.community)
@@ -476,7 +476,7 @@ async function sendOrder(): Promise<void> {
     try {
       if (c.order) {
         const taken = store.orderByRegistration(c.order.registrationId)
-        if (!taken) return done("/#/names")
+        if (!taken) return done(NAMES_URL)
         try {
           await flow.selectName(taken, draft, built)
         } catch (e) {

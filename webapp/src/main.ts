@@ -1,7 +1,7 @@
 // The router: one page per route, redrawn on navigation.
 import { loadConfig } from "./config.ts"
 import { el } from "./dom.ts"
-import { checkoutStepOf, EDIT_PATH, fromOrder, orderReference, panelOf, viewOf } from "./screens/routes.ts"
+import { checkoutStepOf, EDIT_PATH, fromOrder, orderReference, panelOf, routePath, viewOf } from "./screens/routes.ts"
 import { checkoutPage } from "./views/checkout.ts"
 import { movedLine, setUpChrome } from "./views/chrome.ts"
 import { countdownPage } from "./views/countdown.ts"
@@ -28,7 +28,8 @@ function renderOnRead(): void {
 
 function render(): void {
   const query = new URLSearchParams(location.search)
-  const [path, hashQuery = ""] = location.hash.replace(/^#/, "").split("?")
+  const [hashPath, hashQuery = ""] = location.hash.replace(/^#/, "").split("?")
+  const path = routePath(location.pathname, hashPath)
   const view = viewOf(query, path)
   if (view !== "home" && !configRead) return renderOnRead()
   nextRoute()
@@ -75,7 +76,7 @@ function start(): void {
     const a = (e.target as Element | null)?.closest("a")
     const href = a?.getAttribute("href")
     if (!a || !href || a.target || e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return
-    if (!/^\/($|#|\?)/.test(href)) return
+    if (!/^\/($|#|\?|(register|code|names)($|#))/.test(href)) return
     e.preventDefault()
     go(href)
   })

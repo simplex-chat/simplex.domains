@@ -25,7 +25,7 @@
 <script>try{const t=localStorage.getItem("theme");if(t==="dark"||(!t&&matchMedia("(prefers-color-scheme: dark)").matches))document.documentElement.classList.add("dark")}catch{if(matchMedia("(prefers-color-scheme: dark)").matches)document.documentElement.classList.add("dark")}document.documentElement.style.backgroundColor=document.documentElement.classList.contains("dark")?"var(--page-color, #000832)":"var(--page-color, #F3FAFF)"</script>
 <!-- a page opening on a step's frame, by routes.ts and session.ts, holds it before its first draw, and the home holds the
      whole window; hash in the README's CSP -->
-<script>try{const q=new URLSearchParams(location.search),p=location.hash.replace(/^#/,"").split("?")[0],c=JSON.parse(sessionStorage.getItem("simplex-names-checkout")??"null");if(q.get("order")||q.get("registration")||p==="/names"||p==="/code"||/^\/edit\/[\w-]+$/.test(p)||(/^\/checkout(?:\/(links|code))?$/.test(p)&&c?.label&&c.chain&&c.terms&&typeof c.termStart==="number"))document.documentElement.classList.add("framed");else if(p===""||/^(invest|trademarks|testing|updates)$/.test(p))document.documentElement.classList.add("landing")}catch{}</script>
+<script>try{const q=new URLSearchParams(location.search),h=location.hash.replace(/^#/,"").split("?")[0],m=/^\/(register|code|names)\/?$/.exec(location.pathname),p=h||(m?"/"+m[1]:""),c=JSON.parse(sessionStorage.getItem("simplex-names-checkout")??"null");if(q.get("order")||q.get("registration")||p==="/names"||p==="/code"||/^\/edit\/[\w-]+$/.test(p)||(/^\/checkout(?:\/(links|code))?$/.test(p)&&c?.label&&c.chain&&c.terms&&typeof c.termStart==="number"))document.documentElement.classList.add("framed");else if(p===""||/^(invest|trademarks|testing|updates)$/.test(p))document.documentElement.classList.add("landing")}catch{}</script>
 <!-- in the head, so the page waits for it before its first paint; after the inline scripts, so they need not wait -->
 <link rel="stylesheet" href="/src/styles.css">
 <script type="module" src="/src/main.ts"></script>
@@ -41,7 +41,7 @@
   </svg></a>
   <!-- the prepaid code this tab pays with, in place of Check your code -->
   <span class="code-chip" hidden><span class="what"></span><button class="unlink" type="button" aria-label="Remove code"><svg class="i" viewBox="0 0 24 24" width="12" height="12" aria-hidden="true"><path d="M2 2 22 22 M22 2 2 22"/></svg></button></span>
-  <nav class="top-links" aria-label="Site"><a class="check-link" href="/#/code">Check your code</a><a href="/#/names">Your names</a><button class="theme-switch" type="button" aria-label="Switch light or dark theme">
+  <nav class="top-links" aria-label="Site"><a class="check-link" href="/code">Check your code</a><a href="/names">Your names</a><button class="theme-switch" type="button" aria-label="Switch light or dark theme">
   <svg class="sun" viewBox="0 0 469 469" width="22" height="22" fill="none" xmlns="http://www.w3.org/2000/svg">
     <path d="M225.768 1.44594C220.301 3.84594 214.701 10.6459 213.768 15.9793C213.234 18.3793 213.101 31.7126 213.368 45.7126L213.768 71.1793L217.634 76.1126C226.701 88.1126 242.968 87.5793 252.301 75.0459C254.968 71.5793 255.101 69.5793 255.101 42.2459C255.101 14.9126 254.968 12.9126 252.301 9.44594C250.834 7.44594 248.034 4.51261 246.168 3.17928C241.768 -0.154057 231.101 -1.08739 225.768 1.44594Z"/>
     <path d="M72.9687 65.3128C63.7687 71.5794 60.1687 81.4461 63.7687 91.1794C65.502 95.4461 98.702 129.446 104.035 132.379C106.035 133.446 110.569 134.246 114.035 134.246C126.035 134.246 134.435 125.846 134.435 113.846C134.435 110.379 133.635 105.846 132.569 103.846C129.635 98.5128 95.6353 65.3128 91.3687 63.5794C85.102 61.3128 77.902 61.9794 72.9687 65.3128Z"/>
@@ -63,7 +63,7 @@
     <svg class="cross" viewBox="0 0 13 13" width="16" height="16" aria-hidden="true"><path d="M12.8 11.55 7.6 6.5l5.2-5.05a.66.66 0 0 0-.92-.97L6.65 5.58 1.1.18a.66.66 0 0 0-.92.97L5.39 6.2.2 11.25a.66.66 0 0 0 .92.97L6.35 7.1l5.5 5.4a.66.66 0 0 0 .95-.95Z"/></svg>
   </button>
   <nav class="menu" id="menu" aria-label="Menu" hidden>
-    <a href="/#/register">Find a name</a><a href="/#/code">Check your code</a><a href="/#/names">Your names</a>
+    <a href="/register">Find a name</a><a href="/code">Check your code</a><a href="/names">Your names</a>
     <hr>
     <a class="small" href="https://wefunder.com/simplex.chat?utm_source=domains" target="_blank" rel="noopener">Invest on Wefunder</a>
     <a class="small" href="/#/trademarks">Trademark owners</a>

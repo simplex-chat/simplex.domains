@@ -66,7 +66,7 @@ test("Back from the payment lands once on the search, past the checkout's steps,
   expect(await page.evaluate(() => history.length), "the checkout's entries gave way to the order").toBe(entries + 1)
   await page.goBack()
   await expect(page.getByLabel("Name", { exact: true })).toHaveValue(label)
-  expect(new URL(page.url()).hash).toBe(`#/register?name=${label}`)
+  expect([new URL(page.url()).pathname, new URL(page.url()).hash]).toEqual(["/register", `#?name=${label}`])
   await page.goForward()
   await expect(page.getByRole("heading", { name: "Pay with Bitcoin" })).toBeVisible()
 })
@@ -800,7 +800,7 @@ test("a press on Your names shows its page at once, marked in the header or the 
       const w = window as unknown as { __pressed: number; __shown: number }
       addEventListener("click", () => { w.__pressed = performance.now() }, { capture: true })
       const look = () => {
-        const marked = document.querySelector('a[aria-current="page"][href="/#/names"]')
+        const marked = document.querySelector('a[aria-current="page"][href="/names"]')
         if (document.querySelector("body > main h1")?.textContent === "Your names" && marked && !w.__shown) w.__shown = performance.now()
         else requestAnimationFrame(look)
       }

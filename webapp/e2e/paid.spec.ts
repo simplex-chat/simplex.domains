@@ -158,7 +158,7 @@ test("a Bitcoin order pays in two parts, registers on chain, takes its links on 
 
   await page.goto(`/#/?name=${label}`)
   await expect(page.locator(".answer").getByRole("button", { name: "Contact A1Y8m3, contact address" })).toBeVisible()
-  await expect(page.locator(".answer .row").getByRole("link", { name: "Your name" })).toHaveAttribute("href", "/#/names")
+  await expect(page.locator(".answer .row").getByRole("link", { name: "Your name" })).toHaveAttribute("href", "/names")
   await shot(page, "N2a-taken-own")
   // the saves below are more than a name's yearly limit of edits
   editsRaised = true

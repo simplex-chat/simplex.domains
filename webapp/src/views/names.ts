@@ -10,7 +10,7 @@ import {
   initialRestore, lapsed, lateLine, ranOut, moneyReached, nameRows, ORDER_CHIP_WORDS, paidLine, type ListEvent, type ListState, NOT_SAVED, phaseChip, reduceEdit,
   reduceList, reduceRestore, REFUSALS, registrableAgain, ROW_CHIPS, rowsDrawn, unanswered, type RestoreEvent, type RestoreState, type RowSeen, type CodeCheck, screenOfEdit, type Stored, waitsToSign,
 } from "../screens/names.ts"
-import { checkoutUrl, CODE_URL, editUrl, SEARCH_URL } from "../screens/routes.ts"
+import { checkoutUrl, CODE_URL, editUrl, NAMES_URL, SEARCH_URL } from "../screens/routes.ts"
 import * as session from "../session.ts"
 import type { AppliedCode } from "../session.ts"
 import * as store from "../store.ts"
@@ -30,7 +30,7 @@ const NAMES_TITLE = "Your names"
 const READING = "Reading your names…"
 const CODE_CHECKING = "Checking"
 const CODE_CHIP_WORDS = [CODE_CHECKING, ROW_CHIPS.unchecked, ...Object.values(CODE_CHIPS).map(([words]) => words)]
-const NAMES = "/#/names"
+const NAMES = NAMES_URL
 
 // a row's action keeps focus over a redraw by its row's key and its own; one that opens a popup says so
 const small = (text: string, key: string, onclick: () => void, popup = false) =>

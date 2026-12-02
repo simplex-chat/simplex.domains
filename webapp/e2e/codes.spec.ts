@@ -741,7 +741,7 @@ test("a code checked is listed in Your names, used again from there, and forgott
   await expect(row).toHaveCount(0)
   // the confirmed question is drawn away, so focus goes to the page's heading
   await expect(page.getByRole("heading", { name: "Your names" })).toBeFocused()
-  await expect(page.getByRole("link", { name: "Add a name code" })).toHaveAttribute("href", "/#/code")
+  await expect(page.getByRole("link", { name: "Add a name code" })).toHaveAttribute("href", "/code")
 })
 
 // The service's code check answers a rate limit with this wait the first `times` it is asked, and the page's checks are counted.

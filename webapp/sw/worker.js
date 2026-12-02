@@ -15,6 +15,7 @@ const CACHE = `names-${BUILD}`
 const SHELL = "/"
 const CONFIG = "/api/config"
 const PRECACHED = new Set(PRECACHE)
+const PATH_PAGES = new Set(["/register", "/code", "/names"])
 
 // The whole routing decision, from the URL alone.
 function strategyFor(url) {
@@ -22,7 +23,7 @@ function strategyFor(url) {
   if (url.pathname === CONFIG) return "config"
   // before anything that could reach a cache: an order, a name or a code read from a cache would show a past state
   if (/^\/(api|control)(\/|$)/.test(url.pathname)) return "network-only"
-  if (url.pathname === SHELL || url.pathname === "/index.html") return "shell"
+  if (url.pathname === SHELL || url.pathname === "/index.html" || PATH_PAGES.has(url.pathname)) return "shell"
   if (PRECACHED.has(url.pathname)) return "asset"
   return "bypass"
 }
