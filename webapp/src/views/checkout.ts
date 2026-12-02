@@ -493,7 +493,7 @@ async function sendOrder(): Promise<void> {
         store.saveOrder({ ...flow.recordFor(draft, built, "code", 0, { registrationId: res.registrationId, invoiceId: null }), years: c.code.years, prepaidCode: c.code.display })
         return done(store.orderUrl({ invoiceId: null, registrationId: res.registrationId }))
       }
-      const res = await api.createOrder(flow.signerOf(draft.ownerCode), built.request, method, c.price, c.chain.chainId, session.testingToken())
+      const res = await api.createOrder(flow.signerOf(draft.ownerCode), built.request, method, c.price, c.chain.chainId, session.testing())
       const ids = res.type === "invoice" ? { registrationId: res.invoice.registration.id, invoiceId: res.invoice.invoiceId } : { registrationId: res.registrationId, invoiceId: null }
       const paidBy = res.type === "invoice" ? flow.paidWith(res.invoice) : { method, paid: c.price }
       store.saveOrder({ ...flow.recordFor(draft, built, paidBy.method, paidBy.paid, ids), years: c.years })

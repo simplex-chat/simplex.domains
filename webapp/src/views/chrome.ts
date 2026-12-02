@@ -1,6 +1,6 @@
 // The header's parts that change: the phone's menu, which its button opens over the page, and the tab's active code.
 import { serviceSeconds } from "../api.ts"
-import { loadedSite, presaleStarted, type Sale } from "../config.ts"
+import { loadedSite, presaleStarted, type Sale, saleOf } from "../config.ts"
 import { el } from "../dom.ts"
 import { dollars, longClock } from "../format.ts"
 import { CODE_URL, NAMES_URL, PATH_PAGES, routePath, viewOf } from "../screens/routes.ts"
@@ -97,7 +97,7 @@ export function saleLine(): HTMLElement {
   const rest = el("span", {})
   const line = el("p", { class: "sale-line" }, lead, time, rest)
   const tick = () => {
-    const words = saleWords(loadedSite()?.sale)
+    const words = saleWords(saleOf(loadedSite()))
     line.hidden = words === null
     if (!words) return
     say(lead, words.lead)

@@ -2,7 +2,7 @@
 // index.html preloads it, so its answer is normally in before the page's modules have loaded.
 import { apiOrigin, ApiError, type ChainInfo, serviceSeconds } from "./api.ts"
 import { type Mode, setPageMode } from "./mode.ts"
-import { testingToken } from "./session.ts"
+import { testing } from "./session.ts"
 import { setPublishableKey } from "./stripe.ts"
 
 export const CONFIG_PATH = "/api/config"
@@ -50,7 +50,16 @@ let site: NamesSite | null = null
 
 export const presaleStarted = (sale: Sale | undefined) => sale === undefined || serviceSeconds() >= sale.presaleAt
 
-export const modeOf = (names: NamesSite | null): Mode => names?.codesOnly || (!presaleStarted(names?.sale) && !testingToken()) ? "codes" : "open"
+// a tester's page shows the presale as started and the sale opening at the time of its testing link
+export function saleOf(names: NamesSite | null): Sale | undefined {
+  const sale = names?.sale
+  const t = testing()
+  if (!sale || !t || sale.open) return sale
+  const now = serviceSeconds()
+  return { ...sale, presaleAt: Math.min(sale.presaleAt, now), opensAt: t.opensAt, open: now >= t.opensAt }
+}
+
+export const modeOf = (names: NamesSite | null): Mode => names?.codesOnly || !presaleStarted(saleOf(names)) ? "codes" : "open"
 
 // Unread, the page stays in open mode with no card form, as a page with nothing to pay with, until namesSite reads it.
 export async function loadConfig(): Promise<void> {

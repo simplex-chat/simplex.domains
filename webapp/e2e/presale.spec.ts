@@ -12,8 +12,10 @@ async function mockNow(request: APIRequestContext): Promise<number> {
   return Math.floor(Date.parse(res.headers()["date"]) / 1000)
 }
 
-const setSale = async (request: APIRequestContext, opensIn: number, switches: { testOn?: boolean } = {}) =>
-  control(request, "sale", { start: await mockNow(request) + opensIn, presaleHours: 24, saleOn: true, testOn: switches.testOn ?? false, tokens: { [TOKEN]: "tester" } })
+const setSale = async (request: APIRequestContext, opensIn: number) =>
+  control(request, "sale", { start: await mockNow(request) + opensIn, presaleHours: 24, saleOn: true, tokens: { [TOKEN]: "tester" } })
+
+const isoSeconds = (seconds: number) => new Date(seconds * 1000).toISOString().replace(/\.\d{3}Z$/, "Z")
 
 test.afterEach(async ({ request }) => {
   await control(request, "sale", { sale: null })
@@ -39,18 +41,20 @@ test("a presale order waits in the queue with its place, and its payment opens o
   await expect(onStep(page).getByRole("heading", { name: QUEUE_HEADING })).toHaveCount(0)
 })
 
-test("before the presale a search is by code only, and a testing link pays into the queue, invoiced once test payments are on", async ({ page, request }) => {
+test("before the presale a search is by code only, and a testing link opens the sale for its tester at its time", async ({ page, request }) => {
   await setSale(request, 48 * HOUR)
   await page.goto("/register")
   await expect(page.getByText(CODES_ONLY_LINE)).toBeVisible()
   await expect(page.getByLabel("Name", { exact: true })).toBeDisabled()
-  await page.goto(`/register#token=${TOKEN}`)
-  await expect(page).toHaveURL(/\/register$/)
+  const opens = await mockNow(request) + 45
+  await page.goto(`/#token=${TOKEN}&opens=${isoSeconds(opens)}`)
+  await expect(page).toHaveURL(/\/$/)
+  await expect(page.locator(".sale-line")).toHaveText(/^The sale opens in 00:00:[0-4]\d/)
   await page.getByLabel("Name", { exact: true }).fill(uniqueLabel("tq"))
   await page.getByLabel("Name", { exact: true }).press("Enter")
   await payIntoQueue(page)
-  await setSale(request, 48 * HOUR, { testOn: true })
-  await page.waitForURL(/\?order=/, { timeout: INVOICE_MS })
+  await expect(onStep(page).getByText(/^The sale opens in \d\d:\d\d:\d\d\.$/)).toBeVisible()
+  await page.waitForURL(/\?order=/, { timeout: 45_000 + INVOICE_MS })
 })
 
 test("the home is the countdown before the presale, and the search from it", async ({ page, request }) => {

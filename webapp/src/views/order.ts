@@ -1,6 +1,6 @@
 // An order's page (?order=<invoice>) or a code registration's (?registration=<id>): payment, registration, and every ending.
 import * as api from "../api.ts"
-import { loadedSite, namesSite, readSite } from "../config.ts"
+import { loadedSite, namesSite, readSite, saleOf } from "../config.ts"
 import { alertBox, announce, btn, codeDisplay, copyButton, el, gradName, icon, type Kid, link, nameCodeQr, nameText, refill, setAction, type Tone, waitOut } from "../dom.ts"
 import * as flow from "../flow.ts"
 import { clock, dateOf, dollars, longClock, methodName, SEP, timeOf } from "../format.ts"
@@ -352,7 +352,7 @@ function buildUnknownLink(): HTMLElement {
 }
 
 function waitingNote(s: OrderState): [string, string, string] {
-  const sale = loadedSite()?.sale
+  const sale = saleOf(loadedSite())
   const left = sale ? sale.opensAt - api.serviceSeconds() : 0
   if (s.view!.phase.type !== "waiting") return ["Opening your invoice…", "", ""]
   if (sale && !sale.open && left > 0) return ["The sale opens in ", longClock(left), "."]
@@ -951,7 +951,7 @@ async function newInvoice(invoice: api.InvoiceView, record: store.OrderRecord | 
     const terms = termsOrAsk(gen, record, signed, quote)
     if (terms === null) return
     const built = await flow.orderRequest(flow.draftAgain(record, quote, terms, method))
-    const res = await api.createOrder(flow.signerOf(record.ownerCode), built.request, method, invoice.amount, readSite().chainId, session.testingToken())
+    const res = await api.createOrder(flow.signerOf(record.ownerCode), built.request, method, invoice.amount, readSite().chainId, session.testing())
     const ids = res.type === "invoice" ? { invoiceId: res.invoice.invoiceId, registrationId: res.invoice.registration.id } : { invoiceId: null, registrationId: res.registrationId }
     const next = store.orderUrl(ids)
     // the old record is the stored owner code until the new one is stored too

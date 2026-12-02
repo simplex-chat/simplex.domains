@@ -1,8 +1,9 @@
 // The router: one page per route, redrawn on navigation.
-import { loadConfig, loadedSite, modeOf, presaleStarted, refreshSale } from "./config.ts"
+import { serviceSeconds } from "./api.ts"
+import { loadConfig, loadedSite, modeOf, presaleStarted, refreshSale, saleOf } from "./config.ts"
 import { el } from "./dom.ts"
 import { pageMode, setPageMode } from "./mode.ts"
-import { setTestingToken } from "./session.ts"
+import { setTesting } from "./session.ts"
 import { checkoutStepOf, EDIT_PATH, fromOrder, IN_PAGE_LINK, orderReference, panelOf, routePath, viewOf } from "./screens/routes.ts"
 import { checkoutPage } from "./views/checkout.ts"
 import { movedLine, saleLine, setUpChrome } from "./views/chrome.ts"
@@ -29,7 +30,7 @@ function renderOnRead(): void {
 }
 
 function render(): void {
-  if (keepTestingToken() && configRead) setPageMode(modeOf(loadedSite()))
+  if (keepTesting() && configRead) setPageMode(modeOf(loadedSite()))
   const query = new URLSearchParams(location.search)
   const [hashPath, hashQuery = ""] = location.hash.replace(/^#/, "").split("?")
   const path = routePath(location.pathname, hashPath)
@@ -38,7 +39,7 @@ function render(): void {
   nextRoute()
   switch (view) {
     case "home": {
-      const sale = loadedSite()?.sale
+      const sale = saleOf(loadedSite())
       if (!configRead) renderOnRead()
       else if (!panelOf(path) && sale && presaleStarted(sale)) return searchPage(new URLSearchParams(hashQuery))
       return countdownPage(panelOf(path), query, new URLSearchParams(hashQuery))
@@ -53,12 +54,13 @@ function render(): void {
   }
 }
 
-const TESTING_LINK = /^#token=([A-Za-z0-9_-]{22,})$/
+const TESTING_LINK = /^#token=([A-Za-z0-9_-]{22,})(?:&opens=(\d{4}-\d\d-\d\dT\d\d:\d\d(?::\d\d)?Z))?$/
 
-function keepTestingToken(): boolean {
-  const token = TESTING_LINK.exec(location.hash)?.[1]
-  if (!token) return false
-  setTestingToken(token)
+function keepTesting(): boolean {
+  const link = TESTING_LINK.exec(location.hash)
+  const opensAt = link?.[2] ? Math.floor(Date.parse(link[2]) / 1000) : serviceSeconds()
+  if (!link || !Number.isFinite(opensAt)) return false
+  setTesting({ token: link[1], opensAt })
   history.replaceState(history.state, "", `${location.pathname}${location.search}`)
   return true
 }
@@ -81,7 +83,7 @@ function followSale(): void {
 }
 
 function start(): void {
-  keepTestingToken()
+  keepTesting()
   setRenderer(render)
   window.addEventListener("hashchange", () => { if (TESTING_LINK.test(location.hash)) render() })
   // The worker keeps this build for opening offline, registered after load so it does not slow the first visit; the dev server has none.

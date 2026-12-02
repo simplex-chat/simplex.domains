@@ -115,7 +115,7 @@ interface Registration {
   takenAt: number | null
   disputeDays: number
   disputeUntil: number | null
-  tester: string | null
+  tester: { name: string; opensAt: number } | null
   waitClosed: "cancelled" | null
 }
 
@@ -173,7 +173,7 @@ const taking = new Map<string, Promise<void>>()
 // a fetch of a link in fetchDelays takes that many milliseconds;
 // a late payment is credited at the lower of its invoice's rate and the coin's current rate in cents, when one is set;
 // in codes mode, as the service's [names] codes_only, names are registered only with prepaid codes
-interface SaleControl { start: number; presaleHours: number; saleOn: boolean; testOn: boolean; tokens: Record<string, string> }
+interface SaleControl { start: number; presaleHours: number; saleOn: boolean; tokens: Record<string, string> }
 
 const control: { mode: Mode; chainDown: boolean; limitedUntil: number; invoiceError: string | null; findLimitedUntil: number; unsentUntil: number; unreadUntil: number; writeDelayMs: number; fetchDelays: Record<string, number>; rates: Record<Coin, bigint | null>; sale: SaleControl | null } =
   { mode: "open", chainDown: false, limitedUntil: 0, invoiceError: null, findLimitedUntil: 0, unsentUntil: 0, unreadUntil: 0, writeDelayMs: 0, fetchDelays: {}, rates: { btc: null, xmr: null }, sale: null }
@@ -739,9 +739,9 @@ const orderOfCommand = (owner: Address, v: unknown) => {
 const saleOpenNow = (sale: SaleControl) => sale.saleOn && nowSeconds() >= sale.start
 const testerOf = (token: unknown) => control.sale && typeof token === "string" && Object.hasOwn(control.sale.tokens, token) ? control.sale.tokens[token] : null
 
-function saleGate(tester: string | null): "invoiceable" | "waits" | "refused" {
+function saleGate(tester: Registration["tester"]): "invoiceable" | "waits" | "refused" {
   const sale = control.sale
-  if (!sale || saleOpenNow(sale) || (sale.testOn && tester !== null)) return "invoiceable"
+  if (!sale || saleOpenNow(sale) || (tester !== null && nowSeconds() >= tester.opensAt)) return "invoiceable"
   if (tester !== null || nowSeconds() >= sale.start - sale.presaleHours * 3600) return "waits"
   return "refused"
 }
@@ -750,7 +750,8 @@ async function invoiceOrder(order: OrderBody, method: Method, body: Record<strin
   const orderHash = orderHashOf("invoice", order, [method, body.price])
   const resent = existingOrder(order, orderHash)
   if (resent) return resent.invoiceId ? invoiceView(invoices.get(resent.invoiceId)!) : { registrationId: resent.id }
-  const tester = testerOf(body.testingToken)
+  const name = testerOf(body.testingToken)
+  const tester = name === null ? null : { name, opensAt: Number.isInteger(body.testingOpensAt) ? body.testingOpensAt as number : nowSeconds() }
   const gate = saleGate(tester)
   if (gate === "refused") throw new HttpError(403, CODES_ONLY)
   checkDuration(order.duration, YEARS)
@@ -775,7 +776,7 @@ function queuePass(): void {
   if (!sale) return
   const open = saleOpenNow(sale)
   const testers = Object.values(sale.tokens)
-  const turn = waitingOrders().filter((r) => open || (sale.testOn && r.tester !== null && testers.includes(r.tester))).slice(0, QUEUE_AT_ONCE)
+  const turn = waitingOrders().filter((r) => open || (r.tester !== null && testers.includes(r.tester.name) && nowSeconds() >= r.tester.opensAt)).slice(0, QUEUE_AT_ONCE)
   for (const reg of turn) {
     reg.phase = "unpaid"
     if (held(reg.labelHash, reg)) reg.waitClosed = "cancelled"
@@ -796,10 +797,10 @@ export function controlSale(body: Record<string, unknown>): Record<string, unkno
     }
     return { sale: null }
   }
-  const { start, presaleHours, saleOn, testOn, tokens } = body
-  if (!Number.isInteger(start) || !Number.isInteger(presaleHours) || typeof saleOn !== "boolean" || typeof testOn !== "boolean") throw badRequest()
+  const { start, presaleHours, saleOn, tokens } = body
+  if (!Number.isInteger(start) || !Number.isInteger(presaleHours) || typeof saleOn !== "boolean") throw badRequest()
   if (typeof tokens !== "object" || tokens === null || !Object.values(tokens).every((name) => typeof name === "string")) throw badRequest()
-  control.sale = { start: start as number, presaleHours: presaleHours as number, saleOn, testOn, tokens: { ...tokens } as Record<string, string> }
+  control.sale = { start: start as number, presaleHours: presaleHours as number, saleOn, tokens: { ...tokens } as Record<string, string> }
   return { sale: control.sale }
 }
 

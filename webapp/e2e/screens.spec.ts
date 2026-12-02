@@ -2577,7 +2577,7 @@ screen(3210, "moved-line", async ({ page }) => {
 })
 const QUEUE_HEADING = "Your order is in the queue"
 const presale = (r: Reach, opensIn = 3600, saleOn = true) =>
-  control(r.request, "sale", { start: r.now + opensIn, presaleHours: 24, saleOn, testOn: false, tokens: {} })
+  control(r.request, "sale", { start: r.now + opensIn, presaleHours: 24, saleOn, tokens: {} })
 const queued = async (r: Reach) => {
   await presale(r)
   await search(r.page, r.id)
