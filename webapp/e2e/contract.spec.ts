@@ -149,8 +149,9 @@ function withAcceptance(view: api.RegistrationView, acceptance: api.Acceptance):
 async function revealBodyOf(view: api.RegistrationView, record: store.OrderRecord): Promise<Json> {
   const sending = globalThis.fetch
   let body: Json = {}
-  globalThis.fetch = async (_, init) => {
-    body = JSON.parse(String(init?.body))
+  globalThis.fetch = async (input, init) => {
+    if (input !== "/api/names") return sending(input, init)
+    body = (JSON.parse(String(init?.body)) as { command: { reveal: Json } }).command.reveal
     return new Response("{}", { status: 200 })
   }
   try {
