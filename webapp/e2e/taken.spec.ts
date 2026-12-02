@@ -189,7 +189,7 @@ test("an order failed unread offers Continue only outside the service's downtime
   const label = uniqueLabel("unt")
   const { invoiceId } = await startOrder(page, label, { method: "btc" })
   const registrationId = await registrationOf(request, invoiceId)
-  await page.route("**/api/registration/*/reveal", (route) => route.abort())
+  await page.route(NAMES, onCommand("reveal", (route) => route.abort()))
   await control(request, `stale/${registrationId}`)
   await control(request, `settle/${invoiceId}`)
   await expect.poll(async () => {

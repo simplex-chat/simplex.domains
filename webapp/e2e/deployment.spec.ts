@@ -3,7 +3,8 @@ import { heldPrice } from "../src/config.ts"
 import { dollars } from "../src/format.ts"
 import { REVEAL_ATTEMPTS } from "../src/screens/order.ts"
 import {
-  control, MOCK, mockRegistration, onStep, orderedAtMock, payButton, REGISTRATION_MS, registrationOf, restoreOrder, search, startOrder, test, toReview, uniqueLabel, useCode, waitRegistered,
+  commandIn, control, MOCK, mockRegistration, NAMES, onCommand, onStep, orderedAtMock, payButton, REGISTRATION_MS, registrationOf, restoreOrder, search, startOrder, test, toReview, uniqueLabel, useCode,
+  waitRegistered,
 } from "./helpers.ts"
 
 const NOT_NOW = "Names can't be ordered right now. Please try again later."
@@ -118,7 +119,7 @@ test("a committed order whose view asks for the acceptance under another policy 
   const label = uniqueLabel("reveal")
   const { invoiceId } = await startOrder(page, label, { method: "btc" })
   const reveals: string[] = []
-  page.on("request", (r) => { if (r.method() === "POST" && /\/api\/registration\/[^/]+\/reveal$/.test(new URL(r.url()).pathname)) reveals.push(r.url()) })
+  page.on("request", (r) => { if (commandIn(r)?.type === "reveal") reveals.push(r.url()) })
   await control(request, `stale/${await registrationOf(request, invoiceId)}`)
   await mismatched(request, { policy: true }, async () => {
     await control(request, `settle/${invoiceId}`)
@@ -131,10 +132,10 @@ test("a committed order whose view asks for the acceptance under another policy 
 test("a committed order whose reveal the service answers as another signer's, not_found, says after three tries that the name could not be signed", async ({ page, request }) => {
   const { invoiceId } = await startOrder(page, uniqueLabel("signer"), { method: "btc" })
   let reveals = 0
-  await page.route("**/api/registration/*/reveal", (route) => {
+  await page.route(NAMES, onCommand("reveal", (route) => {
     reveals += 1
     return route.fulfill({ status: 404, json: { type: "not_found" } })
-  })
+  }))
   await control(request, `stale/${await registrationOf(request, invoiceId)}`)
   await control(request, `settle/${invoiceId}`)
   await expect(onStep(page).getByText("The name could not be signed")).toBeVisible({ timeout: REGISTRATION_MS })

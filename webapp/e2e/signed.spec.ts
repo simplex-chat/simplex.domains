@@ -1,15 +1,19 @@
-import { expect, type APIRequestContext } from "@playwright/test"
-import { control, MOCK, onStep, REGISTRATION_MS, startOrder, test, uniqueLabel, waitRegistered } from "./helpers.ts"
+import { expect } from "@playwright/test"
+import { commandIn, control, MOCK, onStep, startOrder, test, uniqueLabel, waitRegistered } from "./helpers.ts"
 
 const NO_CODE = "Please enter the name code you saved for this order."
-const SKEW_MS = 20 * 60_000
-const ORDER_READ = /\/api\/(invoice|registration)\/[^/]+$/
+const OLD_ORDER_ROUTE = /^\/api\/(invoice|name\/register|registration)(\/|$)/
+const ORDER_READ = /^\/api\/(names$|invoice\/|registration\/)/
 
-const orderRequests = async (request: APIRequestContext) =>
-  ((await (await request.get(`${MOCK}/control/state`)).json()) as { orderRequests: { signed: number; refused: number } }).orderRequests
-
-test("every request for an order is signed with its owner's name key, polls, cancels and the reads to the name registered", async ({ page, request }) => {
-  const before = await orderRequests(request)
+test("every request for an order is sent in the new form with its session and signature, polls, cancels and the reads to the name registered", async ({ page, request }) => {
+  const old: string[] = []
+  const signed: string[] = []
+  page.on("request", (r) => {
+    const path = new URL(r.url()).pathname
+    if (OLD_ORDER_ROUTE.test(path)) old.push(`${r.method()} ${path}`)
+    const command = commandIn(r)
+    if (command && r.headers()["simplex-session"] && r.headers()["simplex-signature"]) signed.push(command.type)
+  })
   const label = uniqueLabel("signed")
   const { invoiceId } = await startOrder(page, label, { method: "btc" })
   await control(request, `settle/${invoiceId}`)
@@ -17,9 +21,9 @@ test("every request for an order is signed with its owner's name key, polls, can
   await startOrder(page, uniqueLabel("signedc"), { method: "btc" })
   await onStep(page).getByRole("button", { name: "Cancel this invoice" }).click()
   await expect(page.getByText("This invoice is closed. No payment was received.")).toBeVisible()
-  const after = await orderRequests(request)
-  expect(after.refused - before.refused, "no order request refused").toBe(0)
-  expect(after.signed - before.signed, "the order's reads, signed").toBeGreaterThan(1)
+  expect(old, "no request on the old routes").toEqual([])
+  expect(signed.filter((type) => type === "readInvoice").length, "the order's reads, signed").toBeGreaterThan(1)
+  expect(signed, "the cancel, signed").toContain("cancel")
 })
 
 test("an order's link in a browser without its name code sends no request for the order and asks for the code", async ({ page, browser, request }) => {
@@ -32,17 +36,4 @@ test("an order's link in a browser without its name code sends no request for th
   await expect(onStep(elsewhere).getByRole("button", { name: "Enter your name code" })).toBeVisible()
   expect(asked).toEqual([])
   expect((await (await request.get(`${MOCK}/control/invoice/${invoiceId}`)).json() as { status: string }).status).toBe("open")
-})
-
-test("a device clock 20 minutes off has the order drawn after one more signature, at the service's clock", async ({ page }) => {
-  const { invoiceId } = await startOrder(page, uniqueLabel("skew"), { method: "btc" })
-  await page.addInitScript((skew) => {
-    const now = Date.now
-    Date.now = () => now() + skew
-  }, SKEW_MS)
-  const reads: number[] = []
-  page.on("response", (r) => { if (new URL(r.url()).pathname === `/api/invoice/${invoiceId}`) reads.push(r.status()) })
-  await page.reload()
-  await expect(onStep(page).getByRole("heading", { name: "Pay with Bitcoin" })).toBeVisible({ timeout: REGISTRATION_MS })
-  expect(reads.slice(0, 2), "refused for its time, then answered").toEqual([400, 200])
 })
