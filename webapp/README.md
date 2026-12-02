@@ -99,6 +99,7 @@ Tests and manual checks advance orders with `POST` requests to the mock:
 | `/control/code` `{"minLength", "years", "state"}` | issues a prepaid code |
 | `/control/code/state` `{"code", "state"}` | sets a prepaid code's state, as an order elsewhere taking it or letting it go |
 | `/control/mode` `{"mode"}` | `codes` refuses every name invoice with `403 {"error": "codes_only"}`, as the service with `[names] codes_only` on; `open`, the mock's mode at its start, takes them again. `GET /control/mode` answers it, and `GET /api/config` carries it to the page, as the service's does |
+| `/control/sale` `{"start", "presaleHours", "saleOn", "testOn", "tokens"}` or `{"sale": null}` | the sale, as the service with `[names] sale_start`, `presale_hours` and `testing_tokens` (`{token: tester}`) and the owners' `/sale` and `/test` switches: before `presaleHours` before `start` a paid order without a tester's token is refused with `403 codes_only`; otherwise, unless it may have its invoice and no order waits, it waits without one and answers `{"registrationId"}`. Every 500 ms the earliest 4 waiting orders that may have invoices get them: all once the sale is open (`saleOn` and past `start`), testers' orders while `testOn`; one whose name another order holds is closed as cancelled. `GET /api/config` carries `names.sale`. `null` ends the sale, closing the orders still waiting |
 | `/control/clock` `{"now"}` | the mock's clock is set to `now` (unix seconds), from where it runs on, and the chain is moved forward to it; a chain already past it is refused with `409 {"error": "chain_ahead"}`. The mock's answers carry its clock in their `Date` header |
 | `/control/seed` `{"seed"}` | the mock's ids, references, addresses and codes are drawn from this text from now on, the same each time, or at random again with `null` |
 
@@ -160,6 +161,15 @@ Until the full launch, names are registered only with prepaid codes. The page is
 - Nothing offers a payment: a closed invoice offers no new one; refunds, Your names, restoring, link edits and order pages work as in `open` mode.
 - The service answers `403 {"type": "codes_only"}` to an order for a name, the command `order` of `POST /api/names` or the old `POST /api/invoice`. A page opened before the switch meets it: Check your order then says registration is by code only for now, and a closed invoice's page says so under its button, each with a way to enter a code. The screen after it is a fresh load of the page, in codes mode.
 - A page follows the service's mode while it is open (`src/views/served-mode.ts`). A load reads the mode before it draws a screen that shows it, so the page checks it again, from `GET /api/config` past the HTTP cache, only each time the tab comes back into view, and when Back or Forward restores it from the browser's cache. When the mode differs, the page loads again at once if that loses nothing: no order or change on its way, no card form, no field typed into and not kept, no terms ticked on an order's page, a tick only the page holds, and storage holding everything the tab keeps. Otherwise it loads again at its next screen. The checkout, the tab's code and the orders are in storage, so a reload keeps them. A load checks nothing after it draws, so a service whose mode flips with every answer reloads the page at most once per return to the tab.
+
+## Presale
+
+With `[names] sale_start` set, `GET /api/config` answers `names.sale`: `presaleAt`, `opensAt`, `open` and the count of waiting orders, `waiting`. The page reads it again every minute while the tab is in view (`followSale` in `src/main.ts`).
+
+- Before `presaleAt` the page is in `codes` mode, unless the tab holds a testing token; the home is the countdown.
+- From `presaleAt` the home is the search, and a line under the header gives the time to `opensAt` and the count of waiting orders; once the sale is open, it shows while orders wait.
+- A testing link, `/register#token=<token>`, keeps the token in the tab's `sessionStorage`, drops it from the address and puts the page in `open` mode; each order sends it as `testingToken`.
+- An order the service answers with `{"registrationId"}` waits for its invoice: its page, `/?registration=<id>`, shows its place in the queue and follows it; when its phase is `unpaid`, the page finds the invoice with the owner's `find` and opens it at `/?order=<invoice>`. A waiting order closed at its turn says its name is no longer available.
 
 ## Hosting
 
