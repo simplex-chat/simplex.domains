@@ -674,12 +674,15 @@ describe("restore of an order this browser holds", () => {
 })
 
 describe("walletOf", () => {
-  it("keeps each code's wallet until the codes are forgotten", async () => {
+  it("keeps each code's wallet and request key until the codes are forgotten", async () => {
     const { flow } = await modules()
     const kept = flow.walletOf(OWNER_CODE)
+    const key = flow.signerOf(OWNER_CODE)()
     expect(flow.walletOf(OWNER_CODE)).toBe(kept)
+    expect(flow.signerOf(OWNER_CODE)()).toBe(key)
     flow.forgetWallets()
     expect(flow.walletOf(OWNER_CODE)).not.toBe(kept)
+    expect(flow.signerOf(OWNER_CODE)().privateKey).not.toEqual(key.privateKey)
   })
 })
 

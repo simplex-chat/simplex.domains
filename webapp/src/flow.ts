@@ -34,7 +34,10 @@ const REBIND_SECONDS = 300
 const MAX_BINDING_SECONDS = 86400
 const requestKeys = new Map<string, api.RequestKey & { expires: number }>()
 
-export const forgetWallets = () => wallets.clear()
+export const forgetWallets = () => {
+  wallets.clear()
+  requestKeys.clear()
+}
 
 export const signerOf = (ownerCode: string): api.Signer => () => {
   const held = requestKeys.get(ownerCode)
