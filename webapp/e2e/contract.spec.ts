@@ -289,7 +289,7 @@ test("an order without cleared records, as earlier pages made it, is accepted, a
     label, tld: draft.chain.tld, owner: wallet.address, duration: BigInt(cleared.duration), secret: commitmentSecret(wallet.seed, label),
     resolver: fromHex(draft.chain.resolver), clearRecords: false, contactLink: null, channelLink: null,
   }))
-  const signed = await signedAt(draft.ownerCode, { ...cleared, commitment }, cleared.timestamp)
+  const signed = await signedAt(draft.ownerCode, { ...cleared, commitment }, api.serviceSeconds())
   const recordOf = (registrationId: string) => flow.recordFor(draft, { request: signed, owner }, "code", 0, { registrationId, invoiceId: null })
   const reveal = await flow.revealFor(recordOf(""), signed.duration, await api.signFor(signed.labelHash, owner))
   const res = await call("POST", "/api/name/register", codeBody({ ...signed, reveal }, code))
