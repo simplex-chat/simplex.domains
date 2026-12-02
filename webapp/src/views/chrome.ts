@@ -79,19 +79,30 @@ function markCurrent(): void {
 
 const waitingText = (n: number) => n === 1 ? "1 order waiting" : `${n.toLocaleString("en-US")} orders waiting`
 
-export function saleText(sale: Sale | undefined): string | null {
+export interface SaleWords { lead: string; time: string; rest: string }
+
+export function saleWords(sale: Sale | undefined): SaleWords | null {
   if (!sale || !presaleStarted(sale) || (sale.open && sale.waiting === 0)) return null
   const left = sale.opensAt - serviceSeconds()
-  const state = sale.open ? "The sale is open" : left > 0 ? `The sale opens in ${longClock(left)}` : "The sale is opening…"
-  return sale.waiting > 0 ? `${state} · ${waitingText(sale.waiting)}` : state
+  const rest = sale.waiting > 0 ? ` · ${waitingText(sale.waiting)}` : ""
+  if (sale.open) return { lead: "The sale is open", time: "", rest }
+  return left > 0 ? { lead: "The sale opens in ", time: longClock(left), rest } : { lead: "The sale is opening…", time: "", rest }
 }
 
+const say = (node: HTMLElement, text: string) => { if (node.textContent !== text) node.textContent = text }
+
 export function saleLine(): HTMLElement {
-  const line = el("p", { class: "sale-line" })
+  const lead = el("span", {})
+  const time = el("span", { class: "time" })
+  const rest = el("span", {})
+  const line = el("p", { class: "sale-line" }, lead, time, rest)
   const tick = () => {
-    const text = saleText(loadedSite()?.sale)
-    line.hidden = text === null
-    if (text !== null && line.textContent !== text) line.textContent = text
+    const words = saleWords(loadedSite()?.sale)
+    line.hidden = words === null
+    if (!words) return
+    say(lead, words.lead)
+    say(time, words.time)
+    say(rest, words.rest)
   }
   tick()
   setInterval(tick, 1000)

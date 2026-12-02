@@ -351,25 +351,25 @@ function buildUnknownLink(): HTMLElement {
     action: btn("Search a name", "", () => go(SEARCH_URL)) })
 }
 
-function waitingNote(s: OrderState): string {
+function waitingNote(s: OrderState): [string, string, string] {
   const sale = loadedSite()?.sale
   const left = sale ? sale.opensAt - api.serviceSeconds() : 0
-  if (s.view!.phase.type !== "waiting") return "Opening your invoice…"
-  if (sale && !sale.open && left > 0) return `The sale opens in ${longClock(left)}.`
-  if (sale && !sale.open) return "The sale is opening…"
-  return "Invoices are made in the order people pressed Pay."
+  if (s.view!.phase.type !== "waiting") return ["Opening your invoice…", "", ""]
+  if (sale && !sale.open && left > 0) return ["The sale opens in ", longClock(left), "."]
+  if (sale && !sale.open) return ["The sale is opening…", "", ""]
+  return ["Invoices are made in the order people pressed Pay.", "", ""]
 }
 
 function buildWaiting(s: OrderState, signal: AbortSignal): HTMLElement {
   const phase = s.view!.phase
-  const note = el("span", {})
-  const tick = () => { const text = waitingNote(s); if (note.textContent !== text) note.textContent = text }
+  const parts = [el("span", {}), el("span", { class: "time" }), el("span", {})]
+  const tick = () => waitingNote(s).forEach((text, i) => { if (parts[i].textContent !== text) parts[i].textContent = text })
   tick()
   const timer = setInterval(tick, 1000)
   signal.addEventListener("abort", () => clearInterval(timer), { once: true })
   return screen({ title: "Your order is in the queue", lead: "Keep this page open. Your invoice shows here when your turn comes." },
     el("p", { class: "queue-order" }, ...orderLine(s)),
-    el("div", { class: "countdown" }, el("b", {}, phase.type === "waiting" ? `Your place: ${phase.place} of ${phase.waiting}` : "Your turn came"), el("p", {}, note)),
+    el("div", { class: "queue" }, el("p", { class: "queue-place" }, phase.type === "waiting" ? `Your place: ${phase.place} of ${phase.waiting}` : "Your turn came"), el("p", {}, ...parts)),
     referenceLine(s.view!.id))
 }
 

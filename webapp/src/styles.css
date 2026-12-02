@@ -199,6 +199,9 @@ html.framed body > main:empty { min-height: calc(var(--step-h) + var(--screen-to
 .own-tab { padding: 24px 16px; text-align: center; }
 .sale-line { grid-area: sale; margin: 0; padding: 10px clamp(16px, 3.4vw, 44px); background: var(--surface); border-bottom: 1px solid var(--surface-line); font-size: var(--fs-small); font-variant-numeric: tabular-nums; text-align: center; }
 .queue-order { text-align: center; }
+.queue { display: grid; gap: 6px; justify-items: center; text-align: center; font-variant-numeric: tabular-nums; }
+.queue p { margin: 0; }
+.queue-place { font-size: var(--fs-h2); font-weight: 700; }
 
 body:has(> main > .launch), html.landing body:has(> main:empty) { --footer-h: 0px; }
 body:has(> main > .launch) > :is(.invest, .footer), html.landing body:has(> main:empty) > :is(.invest, .footer) { display: none; }
