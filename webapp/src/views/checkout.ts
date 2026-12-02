@@ -1,6 +1,7 @@
 // The checkout's steps: the links the name opens, its name code, a community name's community terms, and Check your order
 // with how it pays, and Pay.
 import * as api from "../api.ts"
+import { refreshSale } from "../config.ts"
 import { alertBox, announce, btn, codeDisplay, el, type Kid, line, link, nameText, setAction } from "../dom.ts"
 import * as flow from "../flow.ts"
 import { bonusDays, bonusHint, dateOf, dollars, freeDays, methodName, termEnd } from "../format.ts"
@@ -496,6 +497,7 @@ async function sendOrder(): Promise<void> {
       const ids = res.type === "invoice" ? { registrationId: res.invoice.registration.id, invoiceId: res.invoice.invoiceId } : { registrationId: res.registrationId, invoiceId: null }
       const paidBy = res.type === "invoice" ? flow.paidWith(res.invoice) : { method, paid: c.price }
       store.saveOrder({ ...flow.recordFor(draft, built, paidBy.method, paidBy.paid, ids), years: c.years })
+      if (res.type === "waiting") void refreshSale()
       done(store.orderUrl(ids))
     } catch (e) {
       if (!(e instanceof api.ApiError && e.code === "order_exists")) throw e

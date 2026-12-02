@@ -367,8 +367,10 @@ function buildWaiting(s: OrderState, signal: AbortSignal): HTMLElement {
   tick()
   const timer = setInterval(tick, 1000)
   signal.addEventListener("abort", () => clearInterval(timer), { once: true })
+  const label = labelOf(s.view!, s.record)
   return screen({ title: "Your order is in the queue", lead: "Keep this page open. Your invoice shows here when your turn comes." },
-    el("p", { class: "queue-order" }, ...orderLine(s)),
+    el("p", { class: "queue-order" }, label ? nameText(label, readSite().tld) : UNKNOWN_NAME, SEP,
+      el("span", { class: "nowrap" }, `${dollars(s.view!.price)} / ${api.termYears(s.view!.community, s.view!.years)} years`)),
     el("div", { class: "queue" }, el("p", { class: "queue-place" }, phase.type === "waiting" ? `Your place: ${phase.place} of ${phase.waiting}` : "Your turn came"), el("p", {}, ...parts)),
     referenceLine(s.view!.id))
 }

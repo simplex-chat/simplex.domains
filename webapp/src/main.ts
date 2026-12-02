@@ -29,6 +29,7 @@ function renderOnRead(): void {
 }
 
 function render(): void {
+  if (keepTestingToken() && configRead) setPageMode(modeOf(loadedSite()))
   const query = new URLSearchParams(location.search)
   const [hashPath, hashQuery = ""] = location.hash.replace(/^#/, "").split("?")
   const path = routePath(location.pathname, hashPath)
@@ -54,11 +55,12 @@ function render(): void {
 
 const TESTING_LINK = /^#token=([A-Za-z0-9_-]{22,})$/
 
-function keepTestingToken(): void {
+function keepTestingToken(): boolean {
   const token = TESTING_LINK.exec(location.hash)?.[1]
-  if (!token) return
+  if (!token) return false
   setTestingToken(token)
   history.replaceState(history.state, "", `${location.pathname}${location.search}`)
+  return true
 }
 
 const SALE_READ_MS = 60_000
@@ -81,6 +83,7 @@ function followSale(): void {
 function start(): void {
   keepTestingToken()
   setRenderer(render)
+  window.addEventListener("hashchange", () => { if (TESTING_LINK.test(location.hash)) render() })
   // The worker keeps this build for opening offline, registered after load so it does not slow the first visit; the dev server has none.
   if (import.meta.env.PROD && "serviceWorker" in navigator) {
     addEventListener("load", () => {
