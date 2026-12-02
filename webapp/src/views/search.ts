@@ -10,7 +10,7 @@ import { codesOnly } from "../mode.ts"
 import { foldLabel, MAX_LABEL_LENGTH, MIN_LABEL_LENGTH } from "../names.ts"
 import { type Hold, LIMITED_LEAD } from "../screens/hold.ts"
 import { ranOut, registrableAgain } from "../screens/names.ts"
-import { checkoutUrl, CODE_URL } from "../screens/routes.ts"
+import { checkoutUrl, CODE_URL, NAMES_URL, searchUrl } from "../screens/routes.ts"
 import {
   type Answer, codeCover, coverOf, initialSearch, type Opening, reduce, returnedTo, screenOf, searchDue, type SearchEvent,
   orderCode, type OrderRead, ownOrders, type OwnOrders, type SearchKind, searchLocked, type SearchState,
@@ -84,7 +84,7 @@ function submit(): void {
   const params = new URLSearchParams(location.hash.split("?")[1] ?? "")
   if (params.get("name") !== label) {
     params.set("name", label)
-    history.replaceState(history.state, "", `/#/?${params}`)
+    history.replaceState(history.state, "", searchUrl(params))
   }
   // the name searched is in the URL, which a reload draws again, so the field holds nothing a reload would lose
   if (field) field.defaultValue = label
@@ -340,7 +340,7 @@ function takenAnswer(s: SearchState, found: Found, answer: api.SearchAnswer): Ki
     ? `Expired: ${dateOf(expiresAt)}. Anybody can register it from ${dateOf(again.at)}.`
     : [`${ranOut(expiresAt)} `, order && el("a", { href: store.orderUrl(order) }, "Open your order")]
   const own = answer.found.type === "taken" ? s.ownOrder : null
-  const whose = own ? null : mine && again?.when !== "taken" ? (lapsed ? el("span", { class: "soft" }, "Expired") : el("a", { class: "nowrap", href: "/#/names" }, "Your name"))
+  const whose = own ? null : mine && again?.when !== "taken" ? (lapsed ? el("span", { class: "soft" }, "Expired") : el("a", { class: "nowrap", href: NAMES_URL }, "Your name"))
     : el("span", { class: "soft" }, "Taken")
   const { tld } = readSite()
   const name = `${label}.${tld}`

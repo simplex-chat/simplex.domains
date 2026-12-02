@@ -51,7 +51,7 @@ test("an order's page keeps focus when another tab changes the order", async ({ 
   const { invoiceId } = await startOrder(page, uniqueLabel("ordfocus"), { method: "btc" })
   const key = await page.evaluate((id) => Object.keys(localStorage).find((k) => k.startsWith("simplex-names:order:") && localStorage.getItem(k)!.includes(id))!, invoiceId)
   const other = await page.context().newPage()
-  await other.goto("/")
+  await other.goto("/register")
   await page.getByRole("button", { name: "Cancel this invoice" }).focus()
   await drawnAgain(page, invoiceId, () => touchRecord(other, key))
   await expect(page.getByRole("button", { name: "Cancel this invoice" })).toBeFocused()
@@ -147,7 +147,7 @@ const said = (page: Page) => page.evaluate(() => (window as unknown as { __said:
 
 test("a screen reached with focus left on the header is said in the status region outside main", async ({ page }) => {
   await page.addInitScript(watchStatus)
-  await page.goto("/")
+  await page.goto("/register")
   await page.locator("body > header").getByRole("link", { name: "Your names" }).focus()
   await page.keyboard.press("Enter")
   await expect(page.getByRole("heading", { name: "Your names" })).toBeVisible()

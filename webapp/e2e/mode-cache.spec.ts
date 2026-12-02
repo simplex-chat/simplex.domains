@@ -4,6 +4,7 @@ import { createServer, type Server } from "node:http"
 import type { AddressInfo } from "node:net"
 import { extname, join, normalize } from "node:path"
 import type { Mode } from "../src/mode.ts"
+import { PATH_PAGES } from "../src/screens/routes.ts"
 
 // The production build, which has the worker, served by this spec as the store service serves it.
 test.skip(!process.env.BASE_URL, "needs the production build in dist/, which runs with BASE_URL")
@@ -35,7 +36,7 @@ class Service {
   async start(): Promise<void> {
     const server = createServer((req, res) => {
       const path = normalize(new URL(req.url ?? "/", "http://x").pathname)
-      const file = join(DIST, path === "/" ? "index.html" : path)
+      const file = join(DIST, path === "/" ? "index.html" : PATH_PAGES.some((p) => path === `/${p}`) ? `${path}.html` : path)
       const answer = () => {
         if (path === "/api/config") {
           const mode = this.mode
@@ -93,7 +94,7 @@ function loads(page: Page): { count: number } {
 // A reader's page, opened once the service is in the given mode, and controlled by the worker it installed then.
 async function installedIn(page: Page, service: Service, mode: Mode): Promise<void> {
   service.mode = mode
-  await page.goto(service.url)
+  await page.goto(`${service.url}/register`)
   await page.evaluate(() => navigator.serviceWorker.ready)
   const controlled = await page.reload()
   expect(controlled?.fromServiceWorker(), "the page loads through its worker").toBe(true)
@@ -202,7 +203,7 @@ test("no reload loop: a service whose mode flips with every answer loads the pag
   await installedIn(page, service, "open")
   service.flips = true
   const seen = loads(page)
-  await page.goto(service.url)
+  await page.goto(`${service.url}/register`)
   await page.waitForTimeout(SETTLE_MS)
   expect(seen.count, "the page and at most one load again").toBeLessThanOrEqual(2)
   for (let i = 0; i < 3; i++) {

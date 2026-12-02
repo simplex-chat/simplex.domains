@@ -1,6 +1,7 @@
 // The header's parts that change: the phone's menu, which its button opens over the page, and the tab's active code.
 import { el } from "../dom.ts"
 import { dollars } from "../format.ts"
+import { CODE_URL, NAMES_URL, PATH_PAGES, routePath, viewOf } from "../screens/routes.ts"
 import { codeCover } from "../screens/search.ts"
 import * as session from "../session.ts"
 import * as store from "../store.ts"
@@ -9,7 +10,7 @@ import { onDrawn, onPageLeft, refresh } from "./shell.ts"
 const menuButton = () => document.querySelector<HTMLButtonElement>(".menu-button")!
 const menu = () => document.querySelector<HTMLElement>("#menu")!
 const PHONE = "(max-width: 520px)"
-const COVERED = "body > main, body > .invest, body > footer"
+const COVERED = "body > .moved, body > main, body > .invest, body > footer"
 
 function setMenu(open: boolean): void {
   menu().hidden = !open
@@ -33,8 +34,8 @@ function keepFocusIn(e: KeyboardEvent): void {
 const chip = () => document.querySelector<HTMLElement>(".code-chip")!
 
 function choosingFor(): store.OrderRecord | null {
-  const [path, query] = location.hash.slice(1).split("?")
-  const id = (path || "/") === "/" && query ? new URLSearchParams(query).get("order") : null
+  const [hashPath, query] = location.hash.slice(1).split("?")
+  const id = viewOf(new URLSearchParams(), routePath(location.pathname, hashPath)) === "search" && query ? new URLSearchParams(query).get("order") : null
   return id ? store.orderByRegistration(id) ?? null : null
 }
 
@@ -66,11 +67,18 @@ function removeChip(): void {
 }
 
 function markCurrent(): void {
-  const here = location.search ? null : location.hash.split("?")[0] || "#/"
+  const path = routePath(location.pathname, location.hash.slice(1).split("?")[0])
+  const here = location.search ? null : PATH_PAGES.some((page) => path === `/${page}`) ? path : `/#${path}`
   for (const a of document.querySelectorAll<HTMLAnchorElement>(".top-links a, .menu a")) {
-    if (a.getAttribute("href")?.slice(1) === here) a.setAttribute("aria-current", "page")
+    if (a.getAttribute("href") === here) a.setAttribute("aria-current", "page")
     else a.removeAttribute("aria-current")
   }
+}
+
+export function movedLine(site: string): HTMLElement {
+  return el("p", { class: "moved" }, "This page has moved to ", el("a", { href: site }, new URL(site).host),
+    ". Copy your name codes from ", el("a", { href: NAMES_URL }, "Your names"),
+    " and enter them there in ", el("a", { href: `${site}${CODE_URL}` }, "Check your code"), ".")
 }
 
 export function setUpChrome(): void {

@@ -263,7 +263,7 @@ export const rowFit = (page: Page) => page.evaluate(() => {
 })
 
 export async function search(page: Page, label: string): Promise<void> {
-  await page.goto("/")
+  await page.goto("/register")
   await page.getByLabel("Name", { exact: true }).fill(label)
   await page.getByLabel("Name", { exact: true }).press("Enter")
 }
@@ -487,8 +487,8 @@ const CSP_REPORT = "reportCspViolation"
 const OCTET = 256
 export const newClient = () => ({ "x-forwarded-for": `10.${randomInt(OCTET)}.${randomInt(OCTET)}.${randomInt(OCTET)}` })
 
-// Every page's CSP refusals fail its test, in the test's own context and in every context it opens; only a server that
-// sends the policy, as `vite preview` does, makes any.
+// Every page's CSP refusals fail its test, in the test's own context and in every context it opens; only a production
+// build, which carries the policy, makes any.
 export const test = base.extend<{ cspViolations: void }>({
   baseURL: async ({ baseURL }, use) => use(baseURL ?? pageUrl(SLOT)),
   extraHTTPHeaders: async ({ extraHTTPHeaders }, use) => use({ ...extraHTTPHeaders, ...newClient() }),

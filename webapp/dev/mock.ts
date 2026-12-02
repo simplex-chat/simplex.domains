@@ -145,8 +145,17 @@ function refused(res: ServerResponse, e: HttpError): void {
   reply(res, e.status, { ...e.body, ...e.retryAfter ? { retryAfter: e.retryAfter } : {} }, e.retryAfter)
 }
 
+const CORS = { "access-control-expose-headers": "Date, Retry-After", vary: "Origin" }
+const PREFLIGHT = { "access-control-allow-methods": "GET, POST", "access-control-allow-headers": "content-type, simplex-session, simplex-signature, x-forwarded-for", "access-control-max-age": "86400" }
+
 const server = createServer(async (req, res) => {
   const url = new URL(req.url ?? "/", "http://mock")
+  const origin = req.headers.origin
+  if (origin && url.pathname.startsWith("/api/")) {
+    res.setHeader("access-control-allow-origin", origin)
+    if (req.method === "OPTIONS") return void res.writeHead(204, PREFLIGHT).end()
+    for (const [name, value] of Object.entries(CORS)) res.setHeader(name, value)
+  }
   if (req.method === "POST" && url.pathname === "/api/names") return namesRequest(req, res)
   const route = routes.find(([method, path]) => method === req.method && path.test(url.pathname))
   if (!route) return reply(res, 404, { type: "not_found" })

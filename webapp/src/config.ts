@@ -1,6 +1,6 @@
 // What differs between deployments, which the service answers at GET /api/config, so the same build serves every one.
 // index.html preloads it, so its answer is normally in before the page's modules have loaded.
-import { ApiError, type ChainInfo } from "./api.ts"
+import { apiOrigin, ApiError, type ChainInfo } from "./api.ts"
 import { setPageMode } from "./mode.ts"
 import { setPublishableKey } from "./stripe.ts"
 
@@ -27,7 +27,7 @@ export function configOf(body: unknown): SiteConfig | null {
 
 export async function readConfig(init?: RequestInit): Promise<SiteConfig | null> {
   try {
-    const res = await fetch(CONFIG_PATH, init)
+    const res = await fetch(`${apiOrigin()}${CONFIG_PATH}`, init)
     return res.ok ? configOf(await res.json()) : null
   } catch {
     return null

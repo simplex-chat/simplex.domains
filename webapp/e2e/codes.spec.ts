@@ -283,7 +283,7 @@ test("Check your code checks a code with the key icon, and Search keeps the magn
   await page.goto("/#/code")
   const check = onStep(page).getByRole("button", { name: "Check", exact: true })
   expect(await pathOf(check)).toBe(key)
-  await page.goto("/")
+  await page.goto("/register")
   const lens = await pathOf(page.getByRole("button", { name: "Search", exact: true }))
   expect(lens, "the magnifying glass").toMatch(/^M10\.5 17a6\.5 6\.5/)
   expect(lens).not.toBe(key)
@@ -401,7 +401,7 @@ async function noAutofill(page: Page, where: string, fields: number): Promise<vo
 }
 
 test("no field offers autofill, autocorrect or a password manager: the name search, both code fields and every link field", async ({ page }) => {
-  await page.goto("/")
+  await page.goto("/register")
   await noAutofill(page, "the name search", 1)
   await page.goto("/#/code")
   await noAutofill(page, "Check your code", 1)
@@ -741,7 +741,7 @@ test("a code checked is listed in Your names, used again from there, and forgott
   await expect(row).toHaveCount(0)
   // the confirmed question is drawn away, so focus goes to the page's heading
   await expect(page.getByRole("heading", { name: "Your names" })).toBeFocused()
-  await expect(page.getByRole("link", { name: "Add a name code" })).toHaveAttribute("href", "/#/code")
+  await expect(page.getByRole("link", { name: "Add a name code" })).toHaveAttribute("href", "/code")
 })
 
 // The service's code check answers a rate limit with this wait the first `times` it is asked, and the page's checks are counted.
@@ -791,7 +791,7 @@ test("a code row in Your names whose check meets the rate limit counts down its 
 
 test("an owner code made at checkout is kept in Your names until its order exists", async ({ page }) => {
   const label = uniqueLabel("pend")
-  await page.goto("/")
+  await page.goto("/register")
   await page.getByLabel("Name", { exact: true }).fill(label)
   await page.getByLabel("Name", { exact: true }).press("Enter")
   await toCodeStep(page)
@@ -831,7 +831,7 @@ test("Your names continues this tab's unfinished checkout at the step it was lef
 
 test("an order refused at checkout for a name taken meanwhile leaves no unfinished checkout in Your names", async ({ page }) => {
   const label = uniqueLabel("ptk")
-  await page.goto("/")
+  await page.goto("/register")
   await page.getByLabel("Name", { exact: true }).fill(label)
   await page.getByLabel("Name", { exact: true }).press("Enter")
   await toReview(page)
@@ -1136,7 +1136,7 @@ test("Your names reads a revoked code as not valid, and has a codes section only
   await expect(onStep(page).getByRole("heading", { name: "Your names" })).toBeVisible()
   await expect(onStep(page).getByRole("heading", { name: "Codes" })).toHaveCount(0)
   await expect(onStep(page).getByRole("link", { name: "Add a name code" })).toBeVisible()
-  await page.goto("/")
+  await page.goto("/register")
   await page.evaluate((c) => localStorage.setItem(`simplex-names:code:${c}`, JSON.stringify({ code: c, minLength: 6, years: 2, addedAt: new Date().toISOString() })), code)
   await page.goto("/#/names")
   await expect(page.locator(".list-row", { hasText: code }).locator(".chip")).toHaveText("Not valid")

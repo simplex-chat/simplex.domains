@@ -13,7 +13,7 @@ import { LIMITED_LEAD } from "../screens/hold.ts"
 import { termsToSign, ticked } from "../screens/terms.ts"
 import { CODES_ONLY, codesOnly } from "../mode.ts"
 import type { LinkKind } from "../names.ts"
-import { checkoutUrl, CODE_URL, codeFromOrderUrl, editUrl } from "../screens/routes.ts"
+import { checkoutUrl, CODE_URL, codeFromOrderUrl, editUrl, SEARCH_URL } from "../screens/routes.ts"
 import { hasLinks, linksAction } from "../screens/names.ts"
 import * as session from "../session.ts"
 import * as store from "../store.ts"
@@ -334,7 +334,7 @@ function buildUnreadable({ reference }: OrderState): HTMLElement {
 
 function buildUnknownLink(): HTMLElement {
   return outcome({ tone: "info", icon: "link", title: "This link does not work", text: "No order has this reference. Please check the link.",
-    action: btn("Search a name", "", () => go("/#/")) })
+    action: btn("Search a name", "", () => go(SEARCH_URL)) })
 }
 
 function buildPaidByInvoice({ view, record }: OrderState): HTMLElement {

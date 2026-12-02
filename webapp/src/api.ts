@@ -325,6 +325,7 @@ type NameCommand =
 // the service decides; a link edit answers once it is mined, which a fee bump can stretch to minutes.
 const REQUEST_TIMEOUT_MS = 60_000
 const EDIT_TIMEOUT_MS = 10 * 60_000
+export const apiOrigin = (): string => import.meta.env?.VITE_API_ORIGIN ?? ""
 // a wait asked for longer than this is taken as this long, as the badge web client does
 const MAX_RETRY_AFTER_S = 300
 const TOO_MANY_REQUESTS = 429
@@ -394,7 +395,7 @@ async function send<T>(method: string, path: string, text: string | undefined, h
   try {
     let res: Response
     try {
-      res = await fetch(path, { method, signal: stop.signal, headers, body: text })
+      res = await fetch(`${apiOrigin()}${path}`, { method, signal: stop.signal, headers, body: text })
     } catch (e) {
       if (signal?.aborted) throw e
       throw new ApiError("network", 0, null, {})

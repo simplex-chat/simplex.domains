@@ -13,7 +13,7 @@ test.afterEach(async ({ request }) => {
 })
 
 test("search answers every kind of name", async ({ page, request }) => {
-  await page.goto("/")
+  await page.goto("/register")
   await shot(page, "N1-home")
   await page.getByLabel("Name", { exact: true }).pressSequentially("BaKery")
   await expect(page.getByLabel("Name", { exact: true })).toHaveValue("bakery")
@@ -73,7 +73,7 @@ test("search answers every kind of name", async ({ page, request }) => {
 test("the window holds the home down to its invest note, with the footer below the fold, as the badges store's", async ({ page }) => {
   for (const viewport of [{ width: 1280, height: 900 }, { width: 1280, height: 800 }, { width: 390, height: 844 }]) {
     await page.setViewportSize(viewport)
-    await page.goto("/")
+    await page.goto("/register")
     await page.evaluate(() => document.fonts.ready)
     const fit = () => page.evaluate(() => {
       const footer = document.querySelector("body > footer")!.getBoundingClientRect()
@@ -163,7 +163,7 @@ test("without storage the name code step says the code shown is the only copy, a
   await expect(onStep(page).getByText("This code could not be saved in this browser")).toBeVisible()
   await expect(onStep(page).getByText("Please save a copy now.")).toBeVisible()
   await shot(page, "N3f-no-storage")
-  await page.goto("/")
+  await page.goto("/register")
   const { invoiceId } = await startOrder(page, label, { method: "btc" })
   await control(request, `settle/${invoiceId}`)
   await waitRegistered(page, label)
@@ -171,7 +171,7 @@ test("without storage the name code step says the code shown is the only copy, a
 })
 
 test("the footer's Trademark owners link opens the trademark page", async ({ page }) => {
-  await page.goto("/")
+  await page.goto("/register")
   await page.locator("body > footer").getByRole("link", { name: "Trademark owners" }).click()
   await expect(page.getByRole("heading", { name: "Trademark owners" })).toBeVisible()
   expect(new URL(page.url()).hash).toBe("#/trademarks")
@@ -295,7 +295,7 @@ for (const [failure, change, shown] of [
 }
 
 test("a search pause reads the same after leaving the page and coming back", async ({ page, request }) => {
-  await page.goto("/")
+  await page.goto("/register")
   await control(request, "search", { limitSeconds: 30 })
   await page.getByLabel("Name", { exact: true }).fill(uniqueLabel("pauseback"))
   await page.getByLabel("Name", { exact: true }).press("Enter")
@@ -334,7 +334,7 @@ test("search shows an expired name of yours with when it ran out and when it can
 const SEARCH_RTT_MS = 300
 
 test("as a search pause ends, the paused line gives way to a checking line rather than an empty room, until the answer", async ({ page, request }) => {
-  await page.goto("/")
+  await page.goto("/register")
   // what each drawn frame shows below the search, from the press on
   await recordFrames(page, () => document.querySelector(".answer .row") ? "answer" : document.querySelector(".answer .line")?.textContent ?? "")
   // each search takes a moment to answer, as one over a network does

@@ -74,13 +74,13 @@ const RUNNING = () => {
 
 // Whole-screen swaps, a purchase step's among them, an addition within a step and a change of theme, each recorded frame by frame.
 async function moveAround(page: Page): Promise<string[]> {
-  await page.goto("/")
+  await page.goto("/register")
   await expect(page.getByLabel("Name", { exact: true })).toBeVisible()
   await page.evaluate(() => document.fonts.ready)
   await recordFrames(page, RUNNING)
   await page.locator("body > header").getByRole("link", { name: "Your names" }).click()
   await expect(page.getByRole("heading", { name: "Your names" })).toBeVisible()
-  await page.locator("a.brand").click()
+  await page.evaluate(() => { location.hash = "#/register" })
   // typed into the page, as a new document would lose the frames recorded so far
   await page.getByLabel("Name", { exact: true }).fill(uniqueLabel("still"))
   await page.getByLabel("Name", { exact: true }).press("Enter")
