@@ -1,6 +1,5 @@
 // Contract Appendix C: the order and name messages with `terms`, as the service records them in its vectors. The
-// page's message format is checked against them, and its builders sign the same inputs, which only the same message bytes
-// give the same signatures for.
+// page's message format is checked against them, and its builders send the same inputs.
 import { readFileSync } from "node:fs"
 import { join } from "node:path"
 import { hashMessage, recoverMessageAddress, type Hex } from "viem"
@@ -84,7 +83,6 @@ describe.skipIf(!RECORDED)("the page's builders reproduce Appendix C", () => {
   // the term's start that leaves the vector's free days at its timestamp
   const TERM_START = TIMESTAMP + DURATION - YEARS * YEAR_S
   const NO_LINKS = { contact: "", channel: "" }
-  const vector = (kind: Kind, terms: string) => VECTORS.find((v) => v.kind === kind && v.terms === terms)!
   const TERMS = [...new Set(VECTORS.map((v) => v.terms))]
   let sent: Record<string, unknown>[]
   const TO_SIGN = { type: "read", intentNonce: 0, acceptance: { community: false, policy: CHAIN.sponsor, termsHash: `0x${PLAIN}`, nonce: 0 } }
@@ -102,11 +100,12 @@ describe.skipIf(!RECORDED)("the page's builders reproduce Appendix C", () => {
     vi.stubGlobal("fetch", async (path: string, init?: RequestInit) => {
       if (path === "/api/config") return new Response(JSON.stringify({ stripePublishableKey: null, names: { codesOnly: false, ...CHAIN, termStart: TERM_START } }), { status: 200 })
       if (path.startsWith(`/api/name/${LABEL_HASH}/sign?`)) return new Response(JSON.stringify(TO_SIGN), { status: 200 })
-      const body = JSON.parse(String(init?.body)) as Record<string, unknown>
-      sent.push(body)
+      if (path === "/api/session") return new Response(JSON.stringify({ session: "MzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzM=" }), { status: 200 })
+      const { command } = JSON.parse(String(init?.body)) as { command: Record<string, unknown> }
+      sent.push(command)
       return new Response(JSON.stringify({
         id: REGISTRATION_ID, version: 2, phase: { type: "queued" }, label: null, owner: OWNER, years: YEARS, price: 10000, payment: { type: "invoice", method: "btc" }, balance: null,
-        latePayment: null, commitTx: null, registerTx: null, community: null, ...body.fields as Record<string, unknown>,
+        latePayment: null, commitTx: null, registerTx: null, community: null, ...command.order as Record<string, unknown>,
       }), { status: 200 })
     })
     vi.resetModules()
@@ -122,7 +121,7 @@ describe.skipIf(!RECORDED)("the page's builders reproduce Appendix C", () => {
   it.each(TERMS)("order with terms %s", async (terms) => {
     const { flow } = await builders()
     const { request: { reveal, ...request } } = await flow.orderRequest(draft(terms))
-    expect(request).toEqual({ labelHash: LABEL_HASH, length: LABEL.length, duration: DURATION, owner: OWNER, commitment: COMMITMENT, sealed: SEALED, terms, timestamp: TIMESTAMP, signature: vector("order", terms).signature })
+    expect(request).toEqual({ labelHash: LABEL_HASH, length: LABEL.length, duration: DURATION, owner: OWNER, commitment: COMMITMENT, sealed: SEALED, terms })
     expect(reveal.label).toBe(LABEL)
   })
 
@@ -134,7 +133,7 @@ describe.skipIf(!RECORDED)("the page's builders reproduce Appendix C", () => {
     await flow.selectName(record, draft(terms), built)
     const agreed = { communityName: terms.startsWith("community/"), termsHash: `0x${terms.replace("community/", "")}` }
     const { reveal, ...name } = sent[0]
-    expect(name).toEqual({ fields: { labelHash: LABEL_HASH, length: LABEL.length, duration: DURATION, commitment: COMMITMENT, sealed: SEALED, terms: agreed }, timestamp: TIMESTAMP, signature: vector("name", terms).signature })
+    expect(name).toEqual({ type: "selectName", registrationId: REGISTRATION_ID, order: { labelHash: LABEL_HASH, length: LABEL.length, duration: DURATION, commitment: COMMITMENT, sealed: SEALED, terms: agreed } })
     expect(reveal).toMatchObject({ label: LABEL })
   })
 })

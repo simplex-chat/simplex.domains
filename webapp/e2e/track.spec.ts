@@ -3,7 +3,7 @@ import { YEAR_S } from "../src/crypto/registration.ts"
 import { MAX_LABEL_LENGTH } from "../src/names.ts"
 import { TX_STALL_MS } from "../src/screens/order.ts"
 import {
-  AVAILABLE_BRIEF, brokenNames, channelLink, CHECKOUT_KEY, CODE_HEADING, codeField, contactLink, control, fakeRegisteredName, fillLinks, FIT_SIZES, keepOrder, type KeptOrder, LINKS_HEADING, okPreview, onStep, payButton, previewsShown, SAVED,
+  AVAILABLE_BRIEF, brokenNames, channelLink, CHECKOUT_KEY, CODE_HEADING, codeField, contactLink, control, fakeRegisteredName, fillLinks, FIT_SIZES, keepOrder, type KeptOrder, LINKS_HEADING, NAMES, okPreview, onCommand, onStep, payButton, previewsShown, SAVED,
   lineStarts, offCentre, recordedFrames, recordFrames, REGISTRATION_MS, registeredAnswer, registrationOf, registrationView, rowFit, savedToReview, search, shot, startOrder, takenOrder, TERMS, test, toCodeStep,
   TAKEN_BRIEF, toFullReview, toReview, uniqueLabel, useCode, waitRegistered, withStripeKey,
 } from "./helpers.ts"
@@ -335,8 +335,8 @@ async function routedCardOrder(page: Page, o: CardOrder): Promise<() => Promise<
   const registration = registrationView(order, { price: o.price, payment: { type: "invoice", method: "card" } })
   const invoice = { invoiceId: CARD_INVOICE, status: "open", amount: o.price, currency: "usd", expiresAt: new Date(Date.now() + 3_600_000).toISOString(), kind: "name",
     registration, clientSecret: "pi_cardfit_secret" }
-  await page.route(`**/api/invoice/${CARD_INVOICE}*`, (route) => route.fulfill({ json: invoice }))
-  await page.route(`**/api/registration/${CARD_REGISTRATION}*`, (route) => route.fulfill({ json: registration }))
+  await page.route(NAMES, onCommand("readInvoice", (route) => route.fulfill({ json: invoice }), CARD_INVOICE))
+  await page.route(NAMES, onCommand("readRegistration", (route) => route.fulfill({ json: registration }), CARD_REGISTRATION))
   await page.route("**/api/name/**", (route) => route.fulfill({ json: o.taken ? homeAnswers(order.owner).taken : homeAnswers(order.owner).available }))
   if (o.forgetful) await page.addInitScript(() => {
     const keep = Storage.prototype.setItem
@@ -452,8 +452,8 @@ test.describe(() => {
     const frames: Record<string, Frame[]> = {}
     const order = await keepOrder(page, "reg-fitall", FIT_INVOICE, label)
     let invoice = invoiceOf(order, "open", {}, PART)
-    await page.route(`**/api/invoice/${FIT_INVOICE}*`, (route) => route.fulfill({ json: invoice }))
-    await page.route("**/api/registration/reg-fitall*", (route) => route.fulfill({ json: invoice.registration }))
+    await page.route(NAMES, onCommand("readInvoice", (route) => route.fulfill({ json: invoice }), FIT_INVOICE))
+    await page.route(NAMES, onCommand("readRegistration", (route) => route.fulfill({ json: invoice.registration }), "reg-fitall"))
     const shown = async (name: string, next: typeof invoice, heading: string | RegExp) => {
       invoice = next
       await page.goto("/#/trademarks")
@@ -470,13 +470,11 @@ test.describe(() => {
     await shown("o3-paid-not-registered", invoiceOf(order, "paid", { phase: { type: "failed", reason: "registryRefused" }, commitTx: "0x02" }), "Paid, not registered")
     await shown("o4-taken", invoiceOf(order, "paid", { phase: { type: "taken" }, commitTx: "0x02", balance: { amount: 10000, refunded: 0 } }), /is no longer available$/)
     await expect(onStep(page).getByRole("button", { name: "Get a refund" })).toBeVisible()
-    // a taken order seen in a browser without its code, which says where to add the code
     const elsewhere = await browser.newContext()
     const stranger = await elsewhere.newPage()
-    await stranger.route(`**/api/invoice/${FIT_INVOICE}*`, (route) => route.fulfill({ json: invoiceOf(order, "paid", { phase: { type: "taken" }, commitTx: "0x02", balance: { amount: 10000, refunded: 0 } }) }))
     await stranger.goto(`/?order=${FIT_INVOICE}`)
     await expect(onStep(stranger).getByText("The name code is not in this browser")).toBeVisible()
-    await fitsWindow(stranger, "o5-taken-without-code", frames)
+    await fitsWindow(stranger, "o5-link-without-code", frames)
     await elsewhere.close()
 
     // Check your order turning down a code and a method, then the price changed and too many attempts
@@ -484,23 +482,25 @@ test.describe(() => {
     await useCode(page, code)
     await search(page, label)
     await toReview(page)
-    await page.route("**/api/name/register", (route) => route.fulfill({ status: 400, json: { type: "code_used" } }))
+    await page.route(NAMES, onCommand("codeOrder", (route) => route.fulfill({ status: 400, json: { type: "code_used" } })))
     await onStep(page).getByRole("button", { name: "Register with your code" }).click()
     await expect(onStep(page).getByText("This code was already used.")).toBeVisible()
     await page.getByRole("radio", { name: "Card" }).click()
-    await page.route("**/api/invoice", (route) => route.request().method() === "POST" ? route.fulfill({ status: 503, json: { type: "provider_unavailable" } }) : route.continue())
+    const unavailable = onCommand("order", (route) => route.fulfill({ status: 503, json: { type: "provider_unavailable" } }))
+    await page.route(NAMES, unavailable)
     await payButton(page).click()
     await expect(onStep(page).getByText("Card is unavailable right now")).toBeVisible()
     await fitsWindow(page, "o6-review-code-and-method-refused", frames)
-    await page.unroute("**/api/invoice")
-    await page.route("**/api/invoice", (route) => route.request().method() === "POST" ? route.fulfill({ status: 409, json: { type: "catalog_changed", price: 12345 } }) : route.continue())
+    await page.unroute(NAMES, unavailable)
+    const priced = onCommand("order", (route) => route.fulfill({ status: 409, json: { type: "catalog_changed", price: 12345 } }))
+    await page.route(NAMES, priced)
     await payButton(page).click()
     await expect(onStep(page).getByRole("heading", { name: "The price changed" })).toBeVisible()
     await fitsWindow(page, "o7-price-changed", frames)
     // the review opened again takes the new price
     await page.reload()
-    await page.unroute("**/api/invoice")
-    await page.route("**/api/invoice", (route) => route.request().method() === "POST" ? route.fulfill({ status: 429, headers: { "retry-after": "60" }, json: { type: "rate_limited" } }) : route.continue())
+    await page.unroute(NAMES, priced)
+    await page.route(NAMES, onCommand("order", (route) => route.fulfill({ status: 429, headers: { "retry-after": "60" }, json: { type: "rate_limited" } })))
     await payButton(page).click()
     await expect(onStep(page).getByRole("heading", { name: "Too many attempts" })).toBeVisible()
     await fitsWindow(page, "o8-too-many", frames)
@@ -609,7 +609,7 @@ test.describe(() => {
   test("each home answer holds its name inside its row with the same room above and under it, and a name of six letters on one line, at a laptop's and a phone's size", async ({ page }) => {
     for (const label of [SHORT_NAME, wideLabel(6), wideLabel(MAX_LABEL_LENGTH)]) {
       const { owner } = await keepOrder(page, "reg-rowfit", null, label)
-      await page.route("**/api/registration/reg-rowfit*", (route) => route.fulfill({ status: 404, json: { type: "not_found" } }))
+      await page.route(NAMES, onCommand("readRegistration", (route) => route.fulfill({ status: 404, json: { type: "not_found" } }), "reg-rowfit"))
       for (const [state, answer] of Object.entries(homeAnswers(owner))) {
         await page.unroute("**/api/name/**")
         await page.route("**/api/name/**", (route) => route.fulfill({ json: answer }))
@@ -737,10 +737,10 @@ test.describe(() => {
       await expect(words).toHaveText("It will take a few minutes and will continue automatically.")
       const before = await registeringPlaces(page)
       // the page reads the time by the service's Date header, which now says the commit has stood still past its margin
-      await page.route("**/api/registration/*", async (route) => {
+      await page.route(NAMES, onCommand("readRegistration", async (route) => {
         const response = await route.fetch()
         await route.fulfill({ response, headers: { ...response.headers(), date: new Date(Date.now() + AHEAD_MS).toUTCString() } })
-      })
+      }))
       await expect(words).toHaveText("This is taking longer than usual. It will continue automatically.")
       expect(await registeringPlaces(page), "the heading, the countdown, its words' cell and the reference").toEqual(before)
       // a long poll the route still holds would fail once the test ends
@@ -1023,10 +1023,10 @@ test("a month-ended order's balance row keeps its name on one line on a phone", 
   await page.setViewportSize(FIT_SIZES[1])
   const order = await keepOrder(page, "reg-ended", "inv-ended", "alicebakery")
   const view = registrationView(order, { phase: { type: "failed", reason: "monthEnded" }, commitTx: "0x02", balance: { amount: 10000, refunded: 0 } })
-  await page.route("**/api/invoice/inv-ended*", (route) => route.fulfill({ json: {
+  await page.route(NAMES, onCommand("readInvoice", (route) => route.fulfill({ json: {
     invoiceId: "inv-ended", status: "paid", amount: 10000, currency: "usd", expiresAt: new Date().toISOString(), kind: "name", registration: view, cryptoCurrency: "btc",
     cryptoAmount: "0.00156", cryptoAmountPaid: "0.00156", cryptoAmountDue: "0", paidInFull: true, address: "bcrt1qjhmc6927ct4w4vnas0g70pg3sdhgfdhcl8pd7s",
-  } }))
+  } }), "inv-ended"))
   await page.goto("/#/names")
   const name = page.locator('.list-row[data-key="balance-reg-ended"] .sub .nt')
   await expect(name).toHaveText("alicebakery.simplex")

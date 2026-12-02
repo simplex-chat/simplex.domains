@@ -2,9 +2,12 @@ import { readFileSync } from "node:fs"
 import { join } from "node:path"
 import { hashMessage, recoverMessageAddress, type Hex } from "viem"
 import { describe, expect, it } from "vitest"
-import { codeHash, formatOwnerCode, parseNameCode } from "../../src/crypto/code.ts"
+import { utf8ToBytes } from "@noble/hashes/utils"
+import { base64urlPadded, codeHash, formatOwnerCode, fromBase64url, parseNameCode } from "../../src/crypto/code.ts"
 import { acceptTermsDigest, makeCommitment, namehash, registerIntentDigest, setTextDigest } from "../../src/crypto/registration.ts"
-import { checksumAddress, hex, personalDigest, signDigest, walletFromEntropy } from "../../src/crypto/wallet.ts"
+import {
+  bindingFields, bindingMessage, checksumAddress, hex, personalDigest, personalDigestOf, requestMessage, requestPublicKey, signDigest, signRequest, walletFromEntropy,
+} from "../../src/crypto/wallet.ts"
 import { labelProblem } from "../../src/names.ts"
 
 const DIR = process.env.STORE_FIXTURES
@@ -29,6 +32,14 @@ interface Signatures {
 }
 
 interface Acceptance { chainId: number; policy: string; commitment: string; termsHash: string; nonce: number; deadline: number; digests: { general: string; community: string } }
+
+interface Requests {
+  owner: string
+  requestKey: string
+  expires: number
+  bindings: { scope: string[]; fields: string; digest: string; signature: string; text: string }[]
+  request: { session: string; path: string; body: string; signed: string; signature: string }
+}
 
 interface Codes {
   ownerCodes: { entropy: string; code: string }[]
@@ -85,5 +96,21 @@ describe.skipIf(!DIR)("the names page reproduces the service's recorded vectors"
 
   it("refuses exactly the labels the service refuses", () => {
     for (const { label, valid } of read<{ label: string; valid: boolean }[]>("vectors-labels")) expect(labelProblem(label) === null, label).toBe(valid)
+  })
+
+  it("binds a request key and signs a request as the service checks them", () => {
+    const r = read<Requests>("vectors-requests")
+    const wallet = walletFromEntropy(ENTROPY)
+    expect(checksumAddress(wallet.address)).toBe(r.owner)
+    const requestKey = fromHex(r.requestKey)
+    for (const b of r.bindings) {
+      const fields = bindingFields(wallet.address, requestPublicKey(requestKey), b.scope, r.expires)
+      const digest = personalDigestOf(bindingMessage(fields))
+      const signature = signDigest(wallet.privateKey, digest)
+      expect([hex(fields), hex(digest), hex(signature), base64urlPadded(new Uint8Array([...fields, ...signature]))], b.scope.join(" ")).toEqual([b.fields, b.digest, b.signature, b.text])
+    }
+    const { session, path, body, signed, signature } = r.request
+    const message = requestMessage(fromBase64url(session), path, utf8ToBytes(body))
+    expect([hex(message), base64urlPadded(signRequest(requestKey, message))]).toEqual([signed, signature])
   })
 })

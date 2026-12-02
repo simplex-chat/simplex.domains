@@ -1,6 +1,6 @@
 // The service's code limit (codeLimit in StoreService.Web.Http): the code checks and code orders a client may make in a
 // minute, counted in a window that starts at its first request.
-export const CODE_LIMIT = 10
+export const CODE_LIMIT = 20
 const LIMIT_WINDOW_MS = 60_000
 const windows = new Map<string, { count: number; started: number }>()
 

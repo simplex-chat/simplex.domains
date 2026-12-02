@@ -4,6 +4,7 @@ import {
   ApiError, cancelInvoice, checkCode, createOrder, currentTerms, editRecords, EditLimited, previewLink, readInvoice, readRegistration, registerWithCode, retryDelay, searchName, seenOf, selectName, TermsChanged,
   communityAgreed, readerUrl, type RegistrationView, selectable, signedHash, termsFor, termsLink, termsText, termYears,
 } from "../src/api.ts"
+import { base64urlPadded } from "../src/crypto/code.ts"
 
 const HASH = "ab".repeat(32)
 const COMMIT = "4cb24444a1f2e3d4c5b6a7980716253443526170"
@@ -11,9 +12,17 @@ const FORGEJO = `https://git.simplex.chat/simplex-chat/simplex-chat/raw/commit/$
 const GITHUB = `https://raw.githubusercontent.com/simplex-chat/simplex-chat/${COMMIT}`
 const termsOf = (link: string) => ({ hash: keccak256(toHex(link)), link })
 
+const SESSION = JSON.stringify({ session: "CQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQk=" })
+const SIGNER = () => ({ privateKey: new Uint8Array(32).fill(1), binding: "AAAA" })
+
+const answering = (answer: () => Response) => vi.fn(async (path: string) => path === "/api/session" ? new Response(SESSION, { status: 200 }) : answer())
+
 function answerWith(status: number, body: string, headers: Record<string, string> = {}): void {
-  vi.stubGlobal("fetch", vi.fn(async () => new Response(body, { status, headers })))
+  vi.stubGlobal("fetch", answering(() => new Response(body, { status, headers })))
 }
+
+const commandsOf = (fetched: ReturnType<typeof answering>) =>
+  fetched.mock.calls.filter(([path]) => path === "/api/names").map((c) => JSON.parse(String((c as unknown as [string, RequestInit])[1].body)).command)
 
 const CHAIN_ID = 31337
 const REVEAL = {
@@ -291,14 +300,14 @@ describe("service errors", () => {
 
   it("passes an invoice the page can draw, and takes one it cannot, or one that cannot be so, as no answer", async () => {
     answerWith(200, JSON.stringify(INVOICE))
-    expect(await readInvoice("inv1")).toMatchObject({ invoiceId: "inv1", registration: { id: "r1" } })
+    expect(await readInvoice(SIGNER, "inv1")).toMatchObject({ invoiceId: "inv1", registration: { id: "r1" } })
     for (const body of [
       {}, { ...INVOICE, registration: undefined }, { ...INVOICE, registration: { ...REGISTRATION, phase: { type: "lost" } } }, { ...INVOICE, status: "weird" },
       { ...INVOICE, amount: "lots" }, { ...INVOICE, amount: -1 }, { ...INVOICE, cryptoAmount: "a lot" }, { ...INVOICE, registration: { ...REGISTRATION, years: 0 } },
       { ...INVOICE, registration: { ...REGISTRATION, version: "4" } }, { ...INVOICE, registration: { ...REGISTRATION, phase: "unpaid" } },
     ]) {
       answerWith(200, JSON.stringify(body))
-      const e = await readInvoice("inv1").then(() => null, (e: unknown) => e)
+      const e = await readInvoice(SIGNER, "inv1").then(() => null, (e: unknown) => e)
       expect((e as ApiError).code, JSON.stringify(body).slice(0, 120)).toBe("network")
     }
   })
@@ -306,7 +315,7 @@ describe("service errors", () => {
   it("takes an overpaid invoice's negative due as nothing left to pay, from every request that answers an invoice", async () => {
     const overpaid = { ...INVOICE, cryptoAmountPaid: "0.00256", cryptoAmountDue: "-0.001", paidInFull: true }
     const reads: [string, () => Promise<unknown>][] = [
-      ["a read", () => readInvoice("inv1")], ["a cancel", () => cancelInvoice("inv1")],
+      ["a read", () => readInvoice(SIGNER, "inv1")], ["a cancel", () => cancelInvoice(SIGNER, "inv1")],
     ]
     for (const [name, read] of reads) {
       answerWith(200, JSON.stringify(overpaid))
@@ -314,7 +323,7 @@ describe("service errors", () => {
     }
     for (const cryptoAmountDue of ["-", "--0.001", "-0.001x", "- 0.001"]) {
       answerWith(200, JSON.stringify({ ...overpaid, cryptoAmountDue }))
-      const e = await readInvoice("inv1").then(() => null, (e: unknown) => e)
+      const e = await readInvoice(SIGNER, "inv1").then(() => null, (e: unknown) => e)
       expect((e as ApiError).code, cryptoAmountDue).toBe("network")
     }
   })
@@ -324,7 +333,7 @@ describe("service errors", () => {
   it("passes what a late payment waits on", async () => {
     for (const waiting of ["confirming", "crediting", "support"]) {
       answerWith(200, JSON.stringify({ ...REGISTRATION, latePayment: waiting }))
-      expect((await readRegistration("r1")).latePayment).toEqual(waiting)
+      expect((await readRegistration(SIGNER, "r1")).latePayment).toEqual(waiting)
     }
   })
 
@@ -340,7 +349,7 @@ describe("service errors", () => {
       { type: "failed", reason: "monthEnded" }, { type: "failed", reason: "unread" },
     ]) {
       answerWith(200, JSON.stringify({ ...REGISTRATION, phase }))
-      expect((await readRegistration("r1")).phase, JSON.stringify(phase)).toEqual(phase)
+      expect((await readRegistration(SIGNER, "r1")).phase, JSON.stringify(phase)).toEqual(phase)
     }
     for (const phase of [
       { type: "closed" }, { type: "closed", closedBy: "paid" }, { type: "committed", revealAfter: 1, revealBefore: 2 }, committed({ type: "awaiting" }),
@@ -348,7 +357,7 @@ describe("service errors", () => {
       { ...committed({ type: "signed" }), revealAfter: null }, { type: "registered" }, { type: "failed" }, { type: "failed", reason: "not_registered" }, { type: "failed", reason: "linksRefused" },
     ]) {
       answerWith(200, JSON.stringify({ ...REGISTRATION, phase }))
-      const e = await readRegistration("r1").then(() => null, (e: unknown) => e)
+      const e = await readRegistration(SIGNER, "r1").then(() => null, (e: unknown) => e)
       expect((e as ApiError).code, JSON.stringify(phase)).toBe("network")
     }
   })
@@ -356,7 +365,7 @@ describe("service errors", () => {
   it("passes an order's balance and how it was paid, and takes either malformed as no answer", async () => {
     for (const payment of [{ type: "invoice", method: "btc" }, { type: "code" }]) {
       answerWith(200, JSON.stringify({ ...REGISTRATION, payment, balance: BALANCE }))
-      expect(await readRegistration("r1"), JSON.stringify(payment)).toMatchObject({ payment, balance: BALANCE })
+      expect(await readRegistration(SIGNER, "r1"), JSON.stringify(payment)).toMatchObject({ payment, balance: BALANCE })
     }
     for (const change of [
       { payment: undefined }, { payment: { type: "invoice" } }, { payment: { type: "invoice", method: "eth" } },
@@ -365,21 +374,73 @@ describe("service errors", () => {
       { latePayment: undefined }, { latePayment: {} }, { latePayment: "later" },
     ]) {
       answerWith(200, JSON.stringify({ ...REGISTRATION, ...change }))
-      const e = await readRegistration("r1").then(() => null, (e: unknown) => e)
+      const e = await readRegistration(SIGNER, "r1").then(() => null, (e: unknown) => e)
       expect((e as ApiError).code, JSON.stringify(change)).toBe("network")
     }
   })
 
   it("holds a poll on the registration's version and the payment marks it has seen", async () => {
-    const fetched = vi.fn(async () => new Response(JSON.stringify(INVOICE), { status: 200 }))
-    vi.stubGlobal("fetch", fetched)
-    const invoice = await readInvoice("inv1")
-    await readInvoice("inv1", seenOf({ ...invoice, cryptoAmountPaid: "0.5", paidInFull: true }))
-    vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify(REGISTRATION), { status: 200 })))
-    await readRegistration("r1", 4)
-    await readRegistration("r1", 0)
-    const urls = [...fetched.mock.calls, ...(fetch as unknown as typeof fetched).mock.calls].map((c) => (c as unknown as [string])[0])
-    expect(urls).toEqual(["/api/invoice/inv1", "/api/invoice/inv1?wait=open&seenVersion=4&seenPaid=0.5&seenFull=1", "/api/registration/r1?seenVersion=4", "/api/registration/r1?seenVersion=0"])
+    const invoices = answering(() => new Response(JSON.stringify(INVOICE), { status: 200 }))
+    vi.stubGlobal("fetch", invoices)
+    const invoice = await readInvoice(SIGNER, "inv1")
+    await readInvoice(SIGNER, "inv1", seenOf({ ...invoice, cryptoAmountPaid: "0.5", paidInFull: true }))
+    const registrations = answering(() => new Response(JSON.stringify(REGISTRATION), { status: 200 }))
+    vi.stubGlobal("fetch", registrations)
+    await readRegistration(SIGNER, "r1", 4)
+    await readRegistration(SIGNER, "r1", 0)
+    expect([...commandsOf(invoices), ...commandsOf(registrations)]).toEqual([
+      { type: "readInvoice", invoiceId: "inv1" },
+      { type: "readInvoice", invoiceId: "inv1", wait: "open", seenVersion: 4, seenPaid: "0.5", seenFull: true },
+      { type: "readRegistration", registrationId: "r1", seenVersion: 4 },
+      { type: "readRegistration", registrationId: "r1", seenVersion: 0 },
+    ])
+  })
+
+  it("asks for one new session when requests sent at once are refused for an expired session, and sends each again with it", async () => {
+    const FRESH = base64urlPadded(new Uint8Array(32).fill(2))
+    let refused = 0
+    let renewed = 0
+    vi.stubGlobal("fetch", vi.fn(async (path: string, init?: RequestInit) => {
+      if (path === "/api/session") {
+        if (refused > 0) renewed++
+        return new Response(JSON.stringify({ session: refused > 0 ? FRESH : base64urlPadded(new Uint8Array(32).fill(1)) }), { status: 200 })
+      }
+      if ((init!.headers as Record<string, string>)["simplex-session"] === FRESH) return new Response(JSON.stringify(REGISTRATION), { status: 200 })
+      refused++
+      return new Response(JSON.stringify({ type: "session_expired" }), { status: 401 })
+    }))
+    await Promise.all([readRegistration(SIGNER, "r1"), readRegistration(SIGNER, "r2")])
+    expect([refused, renewed]).toEqual([2, 1])
+  })
+
+  it("takes a service that gives no session, as one without the new form answers, as the network failing, never as the order's refusal", async () => {
+    vi.stubGlobal("fetch", vi.fn(async (path: string) => path === "/api/session"
+      ? new Response(JSON.stringify({ type: "not_found" }), { status: 404 })
+      : new Response(JSON.stringify({ type: "session_expired" }), { status: 401 })))
+    const e = await readRegistration(SIGNER, "r1").then(() => null, (e: unknown) => e)
+    expect([e instanceof ApiError, (e as ApiError).code]).toEqual([true, "network"])
+  })
+
+  it("asks for a new session first after a resend was refused for an expired session too", async () => {
+    let issued = 0
+    let recovered = false
+    const live = new Set<string>()
+    const sent: number[] = []
+    vi.stubGlobal("fetch", vi.fn(async (path: string, init?: RequestInit) => {
+      if (path === "/api/session") {
+        const session = base64urlPadded(new Uint8Array(32).fill(100 + ++issued))
+        if (recovered) live.add(session)
+        return new Response(JSON.stringify({ session }), { status: 200 })
+      }
+      const fresh = live.has((init!.headers as Record<string, string>)["simplex-session"])
+      sent.push(fresh ? 1 : 0)
+      return fresh ? new Response(JSON.stringify(REGISTRATION), { status: 200 }) : new Response(JSON.stringify({ type: "session_expired" }), { status: 401 })
+    }))
+    await readRegistration(SIGNER, "r1").catch(() => null)
+    recovered = true
+    sent.length = 0
+    await readRegistration(SIGNER, "r1")
+    expect(sent).toEqual([1])
   })
 
   it("takes a link preview whose image is no image the page can show as no answer, and an image the service dropped as none", async () => {
@@ -471,12 +532,12 @@ describe("service errors", () => {
       const agreed = { communityName: true, termsHash: COMMUNITY_TERMS.hash }
       for (const change of [{ community: COMMUNITY, terms: agreed }, { community: null, terms: { communityName: false, termsHash: TERMS.hash } }]) {
         answerWith(200, JSON.stringify({ ...REGISTRATION, ...change }))
-        expect(await readRegistration("r1"), JSON.stringify(change)).toMatchObject(change)
+        expect(await readRegistration(SIGNER, "r1"), JSON.stringify(change)).toMatchObject(change)
       }
       for (const change of [{ community: undefined }, { community: { ...COMMUNITY, for: 1 } }, { terms: undefined }, { terms: null }, { terms: SIGNED }, { terms: { ...agreed, communityName: "yes" } },
         { terms: { ...agreed, termsHash: COMMUNITY_TERMS.hash.slice(2) } }, { terms: { communityName: true } }]) {
         answerWith(200, JSON.stringify({ ...REGISTRATION, ...change }))
-        const e = await readRegistration("r1").then(() => null, (e: unknown) => e)
+        const e = await readRegistration(SIGNER, "r1").then(() => null, (e: unknown) => e)
         expect((e as ApiError).code, JSON.stringify(change)).toBe("network")
       }
     })
@@ -487,30 +548,29 @@ describe("service errors", () => {
         signature: { type: "awaiting", toSign: { type: "read", intentNonce: 0, acceptance: accepted } } } })
       for (const accepted of [acceptance, { ...acceptance, community: false, termsHash: TERMS.hash }]) {
         answerWith(200, JSON.stringify(withAcceptance(accepted)))
-        expect(await readRegistration("r1"), JSON.stringify(accepted)).toMatchObject(withAcceptance(accepted))
+        expect(await readRegistration(SIGNER, "r1"), JSON.stringify(accepted)).toMatchObject(withAcceptance(accepted))
       }
       for (const accepted of [undefined, null, { ...acceptance, termsHash: "0x1" }, { ...acceptance, nonce: -1 }, { ...acceptance, nonce: 1.5 },
         { ...acceptance, policy: 3 }, { ...acceptance, community: undefined }, { ...acceptance, community: "community" }]) {
         answerWith(200, JSON.stringify(withAcceptance(accepted)))
-        const e = await readRegistration("r1").then(() => null, (e: unknown) => e)
+        const e = await readRegistration(SIGNER, "r1").then(() => null, (e: unknown) => e)
         expect((e as ApiError).code, JSON.stringify(accepted)).toBe("network")
       }
     })
 
     const SENDS: [string, () => Promise<unknown>][] = [
-      ["an order", () => createOrder(ORDER, "btc", 10000, 31337)],
-      ["a code order", () => registerWithCode(ORDER, "SN6-X", 31337)],
-      ["a selection", () => selectName("r1", ORDER, 31337)],
+      ["an order", () => createOrder(SIGNER, ORDER, "btc", 10000, 31337)],
+      ["a code order", () => registerWithCode(SIGNER, ORDER, "SN6-X", 31337)],
+      ["a selection", () => selectName(SIGNER, "r1", ORDER, 31337)],
     ]
 
     it.each(SENDS)("sends %s with the terms the buyer agreed to and the reveal", async (_, send) => {
-      const fetched = vi.fn(async () => new Response(JSON.stringify({ type: "name_taken" }), { status: 409 }))
+      const fetched = answering(() => new Response(JSON.stringify({ type: "name_taken" }), { status: 409 }))
       vi.stubGlobal("fetch", fetched)
       await send().catch(() => undefined)
-      const [, init] = fetched.mock.calls[0] as unknown as [string, RequestInit]
-      const body = JSON.parse(String(init.body))
-      expect((body.order ?? body).fields.terms).toEqual({ communityName: true, termsHash: COMMUNITY_TERMS.hash })
-      expect(body.reveal).toEqual(REVEAL)
+      const [command] = commandsOf(fetched)
+      expect(command.order.terms).toEqual({ communityName: true, termsHash: COMMUNITY_TERMS.hash })
+      expect(command.reveal).toEqual(REVEAL)
     })
 
     it.each(SENDS)("gives %s refused for changed terms the terms of the name's kind and the community entry as they are now", async (_, send) => {

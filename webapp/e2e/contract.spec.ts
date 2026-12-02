@@ -1,12 +1,16 @@
 // The store API contract's acceptance cases (plans/names-codes/2026-10-21-store-api.md) that the mock can show, against
 // the worker's mock directly. The page's own flows build and sign the requests.
+import { utf8ToBytes } from "@noble/hashes/utils"
 import { expect, type APIRequestContext } from "@playwright/test"
 import type { Hex } from "viem"
 import { CODE_LIMIT } from "../dev/mock/limits.ts"
 import * as api from "../src/api.ts"
 import { namesSite, readSite } from "../src/config.ts"
+import { base64urlPadded, fromBase64url } from "../src/crypto/code.ts"
 import { CHANNEL_KEY, commitmentSecret, CONTACT_KEY, labelHash, makeCommitment, namehash, setTextDigest, YEAR_S } from "../src/crypto/registration.ts"
-import { checksumAddress, fromHex, hex, personalDigest, signDigest } from "../src/crypto/wallet.ts"
+import {
+  bindingFields, bindingMessage, checksumAddress, fromHex, hex, newRequestKey, personalDigest, personalDigestOf, requestMessage, requestPublicKey, signDigest, signRequest,
+} from "../src/crypto/wallet.ts"
 import * as flow from "../src/flow.ts"
 import * as store from "../src/store.ts"
 import {
@@ -69,15 +73,25 @@ async function selectionOf(record: store.OrderRecord, to: string, terms?: string
   return flow.selectName(record, draft, await flow.orderRequest(draft))
 }
 
+type SignedOrder = api.SentOrder & { timestamp: number; signature: string }
+type LegacyBuilt = { request: SignedOrder; owner: string }
+
 // the order signed again by its owner at another time
-async function signedAt(ownerCode: string, request: api.SignedOrder, timestamp: number): Promise<api.SignedOrder> {
+async function signedAt(ownerCode: string, request: api.SentOrder, timestamp: number): Promise<SignedOrder> {
   const sealedHash = hex(new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(request.sealed))))
   const message = `simplex.domains order ${request.labelHash} ${request.length} ${request.duration} ${request.commitment} ${sealedHash} ${request.terms} ${timestamp}`
   return { ...request, timestamp, signature: hex(signDigest(flow.walletOf(ownerCode)!.privateKey, personalDigest(message))) }
 }
 
-const invoiceBody = (request: api.SignedOrder, method: api.Method, price: number) => ({ kind: "name", order: api.orderOf(request), method, price, reveal: request.reveal })
-const codeBody = (request: api.SignedOrder, code: unknown) => ({ order: api.orderOf(request), code, reveal: request.reveal })
+// the order as the page built and signed it before the new form, which the service still takes
+async function legacyOrder(draft: flow.Draft): Promise<LegacyBuilt> {
+  const built = await flow.orderRequest(draft)
+  return { ...built, request: await signedAt(draft.ownerCode, built.request, api.serviceSeconds()) }
+}
+
+const orderOf = (o: SignedOrder) => ({ owner: o.owner, fields: api.orderFields(o), timestamp: o.timestamp, signature: o.signature })
+const invoiceBody = (request: SignedOrder, method: api.Method, price: number) => ({ kind: "name", order: orderOf(request), method, price, reveal: request.reveal })
+const codeBody = (request: SignedOrder, code: unknown) => ({ order: orderOf(request), code, reveal: request.reveal })
 
 const viewOf = async (id: string, seenVersion?: number) =>
   (await call("GET", `/api/registration/${id}${seenVersion === undefined ? "" : `?seenVersion=${seenVersion}`}`)).json as unknown as api.RegistrationView
@@ -93,10 +107,10 @@ async function untilPhase(id: string, phases: api.Phase[]): Promise<api.Registra
   return view
 }
 
-async function codeOrder(request: APIRequestContext, label: string): Promise<{ draft: flow.Draft; built: flow.BuiltOrder; id: string; code: string }> {
+async function codeOrder(request: APIRequestContext, label: string): Promise<{ draft: flow.Draft; built: LegacyBuilt; id: string; code: string }> {
   const { code } = await control(request, "code", { minLength: 6 }) as { code: string }
   const draft = await draftOf(label)
-  const built = await flow.orderRequest(draft)
+  const built = await legacyOrder(draft)
   const res = await call("POST", "/api/name/register", codeBody(built.request, code))
   expect(res.status, JSON.stringify(res.json)).toBe(200)
   return { draft, built, id: res.json.registrationId as string, code }
@@ -163,7 +177,7 @@ async function failedOrder(request: APIRequestContext, label: string) {
 // A paid order whose name a rival registered first: an order to select a name for.
 async function takenPaid(request: APIRequestContext, label: string) {
   const draft = await draftOf(label)
-  const built = await flow.orderRequest(draft)
+  const built = await legacyOrder(draft)
   const { price } = await quote(label)
   const paid = await call("POST", "/api/invoice", invoiceBody(built.request, "btc", price))
   expect(paid.status, JSON.stringify(paid.json)).toBe(200)
@@ -178,7 +192,7 @@ async function takenPaid(request: APIRequestContext, label: string) {
 async function takenCode(request: APIRequestContext, label: string, minLength: number) {
   const { code } = await control(request, "code", { minLength }) as { code: string }
   const draft = await draftOf(label)
-  const built = await flow.orderRequest(draft)
+  const built = await legacyOrder(draft)
   await control(request, "take", { label })
   const res = await call("POST", "/api/name/register", codeBody(built.request, code))
   expect(res.status, JSON.stringify(res.json)).toBe(200)
@@ -190,7 +204,7 @@ async function takenCode(request: APIRequestContext, label: string, minLength: n
 test("an order is answered again only for an exact resend signed within the window, the same fields signed again included; anything else meeting it is order_exists", async () => {
   const label = uniqueLabel("cx")
   const draft = await draftOf(label)
-  const built = await flow.orderRequest(draft)
+  const built = await legacyOrder(draft)
   const q = await quote(label)
   const first = await call("POST", "/api/invoice", invoiceBody(built.request, "btc", q.price))
   expect(first.status, JSON.stringify(first.json)).toBe(200)
@@ -202,16 +216,16 @@ test("an order is answered again only for an exact resend signed within the wind
   const old = await signedAt(draft.ownerCode, built.request, built.request.timestamp - 2 * SIGNED_WINDOW_S)
   expect(await call("POST", "/api/invoice", invoiceBody(old, "btc", q.price))).toEqual({ status: 400, json: { type: "bad_request" } })
   // sealed again, paid another way, or with other links, it says nothing of the order it met
-  const others: [api.SignedOrder, api.Method][] = [
-    [(await flow.orderRequest(draft)).request, "btc"], [built.request, "xmr"],
-    [(await flow.orderRequest({ ...draft, links: { contact: contactLink("Cx"), channel: "" } })).request, "btc"],
+  const others: [SignedOrder, api.Method][] = [
+    [(await legacyOrder(draft)).request, "btc"], [built.request, "xmr"],
+    [(await legacyOrder({ ...draft, links: { contact: contactLink("Cx"), channel: "" } })).request, "btc"],
   ]
   for (const [request, method] of others) {
     const met = await call("POST", "/api/invoice", invoiceBody(request, method, q.price))
     expect([met.status, met.json]).toEqual([409, { type: "order_exists" }])
   }
   // another wallet may order the same name
-  const rival = await call("POST", "/api/invoice", invoiceBody((await flow.orderRequest(await draftOf(label))).request, "btc", q.price))
+  const rival = await call("POST", "/api/invoice", invoiceBody((await legacyOrder(await draftOf(label))).request, "btc", q.price))
   expect(rival.status).toBe(200)
   expect(rival.json.invoiceId).not.toBe(first.json.invoiceId)
 })
@@ -220,10 +234,10 @@ test("an order refuses a wrong signer, a stale timestamp, free days off the term
   const label = uniqueLabel("cr")
   const draft = await draftOf(label)
   const q = await quote(label)
-  const { request } = await flow.orderRequest(draft)
+  const { request } = await legacyOrder(draft)
   const stranger = flow.newOwnerCode()
-  const off = (await flow.orderRequest({ ...draft, termStart: draft.termStart + TERM_SLACK_S + 100 })).request
-  const refusals: [string, api.SignedOrder, number, Json][] = [
+  const off = (await legacyOrder({ ...draft, termStart: draft.termStart + TERM_SLACK_S + 100 })).request
+  const refusals: [string, SignedOrder, number, Json][] = [
     ["another key's signature", await signedAt(stranger, request, request.timestamp), 400, { type: "bad_request" }],
     ["a timestamp past the window", await signedAt(draft.ownerCode, request, request.timestamp - SIGNED_WINDOW_S - 100), 400, { type: "bad_request" }],
     ["free days more than an hour off", off, 400, { type: "bad_request" }],
@@ -244,10 +258,10 @@ test("an order refuses a wrong signer, a stale timestamp, free days off the term
 test("an order includes its owner's signed registration: a link of the other kind is invalid_link naming its kind, another name or nonce is bad_request, and a paid order registers with no reveal", async ({ request }) => {
   const label = uniqueLabel("cs")
   const q = await quote(label)
-  const crossed = (await flow.orderRequest(await draftOf(label, { contact: channelLink("Cs"), channel: "" }))).request
+  const crossed = (await legacyOrder(await draftOf(label, { contact: channelLink("Cs"), channel: "" }))).request
   expect(await call("POST", "/api/invoice", invoiceBody(crossed, "btc", q.price))).toEqual({ status: 400, json: { type: "invalid_link", kind: "contact" } })
   const draft = await draftOf(label)
-  const built = await flow.orderRequest(draft)
+  const built = await legacyOrder(draft)
   const { reveal } = built.request
   for (const [what, changed] of [["another name", { ...reveal, label: uniqueLabel("ct") }], ["another nonce", { ...reveal, nonce: reveal.nonce + 1 }], ["no acceptance", { ...reveal, acceptance: undefined }]] as const) {
     expect(await call("POST", "/api/invoice", invoiceBody({ ...built.request, reveal: changed as api.RevealBody }, "btc", q.price)), what).toEqual({ status: 400, json: { type: "bad_request" } })
@@ -290,19 +304,19 @@ test("a cancelled or expired order gives way to a new one of the same wallet, an
   const label = uniqueLabel("cc")
   const draft = await draftOf(label)
   const q = await quote(label)
-  const first = await flow.orderRequest(draft)
+  const first = await legacyOrder(draft)
   const opened = await call("POST", "/api/invoice", invoiceBody(first.request, "btc", q.price))
   expect((await call("POST", `/api/invoice/${opened.json.invoiceId}/cancel`)).json.status).toBe("expired")
   const resent = await call("POST", "/api/invoice", invoiceBody(first.request, "btc", q.price))
   expect([resent.json.invoiceId, resent.json.status]).toEqual([opened.json.invoiceId, "expired"])
-  const second = await call("POST", "/api/invoice", invoiceBody((await flow.orderRequest(draft)).request, "xmr", q.price))
+  const second = await call("POST", "/api/invoice", invoiceBody((await legacyOrder(draft)).request, "xmr", q.price))
   expect(second.status).toBe(200)
   await control(request, `expire/${second.json.invoiceId}`)
   // a payment reaching the closed invoice is late: the order stays closed, and the invoice closed, as BTCPay keeps it
   await control(request, `settle/${second.json.invoiceId}`)
   const late = await call("GET", `/api/invoice/${second.json.invoiceId}`)
   expect([late.json.status, late.json.paidInFull, (late.json.registration as Json).phase]).toEqual(["expired", true, { type: "closed", closedBy: "expired" }])
-  expect((await call("POST", "/api/invoice", invoiceBody((await flow.orderRequest({ ...draft, method: "card" })).request, "card", q.price))).status).toBe(200)
+  expect((await call("POST", "/api/invoice", invoiceBody((await legacyOrder({ ...draft, method: "card" })).request, "card", q.price))).status).toBe(200)
 })
 
 // an invoice's status as the mock holds it, which a read of the invoice would mark expired once due
@@ -315,7 +329,7 @@ test("an order past its invoice's expiry is closed by the next order of its wall
   const label = uniqueLabel("co")
   const draft = await draftOf(label)
   const q = await quote(label)
-  const order = async (method: api.Method) => call("POST", "/api/invoice", invoiceBody((await flow.orderRequest(draft)).request, method, q.price))
+  const order = async (method: api.Method) => call("POST", "/api/invoice", invoiceBody((await legacyOrder(draft)).request, method, q.price))
   const empty = await order("btc")
   await control(request, `overdue/${empty.json.invoiceId}`)
   expect(await heldStatus(empty.json.invoiceId as string), "not marked before an order meets it").toBe("open")
@@ -327,7 +341,7 @@ test("an order past its invoice's expiry is closed by the next order of its wall
   await control(request, `overdue/${funded.json.invoiceId}`)
   expect(await order("btc"), "a paid order meeting the funded one").toEqual({ status: 409, json: { type: "order_exists" } })
   const { code } = await control(request, "code", { minLength: 6 }) as { code: string }
-  const coded = await call("POST", "/api/name/register", codeBody((await flow.orderRequest(draft)).request, code))
+  const coded = await call("POST", "/api/name/register", codeBody((await legacyOrder(draft)).request, code))
   expect(coded, "a code order meeting the funded one").toEqual({ status: 409, json: { type: "order_exists" } })
   const read = await call("GET", `/api/invoice/${funded.json.invoiceId}`)
   expect([read.json.status, read.json.cryptoAmountPaid], "a funded invoice past its expiry reads open").toEqual(["open", (Number(funded.json.cryptoAmount) / 2).toFixed(5)])
@@ -339,10 +353,10 @@ test("an order past its invoice's expiry is closed by the next order of its wall
 test("a code order closes an overdue invoice of its wallet and name with nothing received", async ({ request }) => {
   const label = uniqueLabel("cd")
   const draft = await draftOf(label)
-  const paid = await call("POST", "/api/invoice", invoiceBody((await flow.orderRequest(draft)).request, "btc", (await quote(label)).price))
+  const paid = await call("POST", "/api/invoice", invoiceBody((await legacyOrder(draft)).request, "btc", (await quote(label)).price))
   await control(request, `overdue/${paid.json.invoiceId}`)
   const { code } = await control(request, "code", { minLength: 6 }) as { code: string }
-  const coded = await call("POST", "/api/name/register", codeBody((await flow.orderRequest(draft)).request, code))
+  const coded = await call("POST", "/api/name/register", codeBody((await legacyOrder(draft)).request, code))
   expect(coded.status, JSON.stringify(coded.json)).toBe(200)
   expect(await heldStatus(paid.json.invoiceId as string)).toBe("expired")
 })
@@ -376,7 +390,7 @@ test("a code check whose body has no text code is bad_request", async () => {
 })
 
 test("a code order without a text code is bad_request, even for a name too short", async () => {
-  const { request } = await flow.orderRequest(await draftOf(uniqueLabel("ck")))
+  const { request } = await legacyOrder(await draftOf(uniqueLabel("ck")))
   for (const code of [undefined, null, 6, ["SN7-BJTBP-29596-R3HJ8-25YM7"]]) {
     for (const length of [request.length, 5]) {
       const res = await call("POST", "/api/name/register", codeBody({ ...request, length }, code))
@@ -386,7 +400,7 @@ test("a code order without a text code is bad_request, even for a name too short
 })
 
 test("a code order whose text is no issued code is code_invalid", async () => {
-  const { request } = await flow.orderRequest(await draftOf(uniqueLabel("ci")))
+  const { request } = await legacyOrder(await draftOf(uniqueLabel("ci")))
   for (const code of ["SN7-BJTBP-29596-R3HJ8-25YM7", "SN-8M7X0-8Z533-AG8DP-RBN5T-BPQ6D-YH09G", "nonsense", ""]) {
     expect(await call("POST", "/api/name/register", codeBody(request, code)), code).toEqual({ status: 400, json: { type: "code_invalid" } })
   }
@@ -410,7 +424,7 @@ test("a client's code checks and code orders past the code limit in a minute are
 test("find lists an owner's orders newest first, each with its label hash and sealed", async ({ request }) => {
   const { draft, built, id } = await codeOrder(request, uniqueLabel("cf"))
   const next = uniqueLabel("cf2")
-  const later = (await flow.orderRequest({ ...draft, label: next })).request
+  const later = (await legacyOrder({ ...draft, label: next })).request
   const second = await call("POST", "/api/invoice", invoiceBody(later, "btc", (await quote(next)).price))
   const wallet = flow.walletOf(draft.ownerCode)!
   const timestamp = Math.floor(Date.now() / 1000)
@@ -453,7 +467,7 @@ test("a name is selected only for a paid order taken first, at its own price, ag
   await expect(selectionOf(store.orderByRegistration(failed.id)!, uniqueLabel("cmf2")), "a failed order").rejects.toMatchObject({ code: "bad_request" })
   const label = shortLabel(7)
   const draft = await draftOf(label)
-  const built = await flow.orderRequest(draft)
+  const built = await legacyOrder(draft)
   const paid = await call("POST", "/api/invoice", invoiceBody(built.request, "btc", PRICE.seven))
   const id = (paid.json.registration as Json).id as string
   store.saveOrder(flow.recordFor(draft, built, "btc", PRICE.seven, { registrationId: id, invoiceId: paid.json.invoiceId as string }))
@@ -515,8 +529,8 @@ async function nameBody(record: store.OrderRecord, view: api.RegistrationView, t
   const length = record.label.length
   const message = `simplex.domains name ${view.id} ${view.labelHash} ${length} ${view.duration} ${view.commitment} ${sealedHash} ${terms} ${timestamp}`
   const reveal = await flow.revealFor(record, view.duration, await api.signFor(view.labelHash, view.owner))
-  return { ...api.signedFields({ labelHash: view.labelHash, length, duration: view.duration, commitment: view.commitment, sealed: view.sealed, terms, timestamp,
-    signature: hex(signDigest(flow.walletOf(record.ownerCode)!.privateKey, personalDigest(message))) }), reveal } as unknown as Json
+  const fields = api.orderFields({ labelHash: view.labelHash, length, duration: view.duration, commitment: view.commitment, sealed: view.sealed, terms })
+  return { fields, timestamp, signature: hex(signDigest(flow.walletOf(record.ownerCode)!.privateKey, personalDigest(message))), reveal } as unknown as Json
 }
 
 // a name registered from a code order, without links, with what made it
@@ -646,7 +660,7 @@ type Paying = { draft: flow.Draft; record: store.OrderRecord; id: string; invoic
 // An order of a new code whose invoice closed with nothing received, then got its money: a closed order holding a balance of its price.
 async function lateBalance(request: APIRequestContext, label = uniqueLabel("lb"), method: api.Method = "btc"): Promise<Paying> {
   const draft = await draftOf(label, undefined, method)
-  const built = await flow.orderRequest(draft)
+  const built = await legacyOrder(draft)
   const { price } = await quote(label)
   const opened = await call("POST", "/api/invoice", invoiceBody(built.request, method, price))
   expect(opened.status, JSON.stringify(opened.json)).toBe(200)
@@ -691,7 +705,7 @@ test("a late payment is credited once settled, each confirmed figure once, at th
   // an order whose invoice closed with nothing received
   const closed = async (method: api.Method) => {
     const label = uniqueLabel("lp")
-    const res = await call("POST", "/api/invoice", invoiceBody((await flow.orderRequest(await draftOf(label, undefined, method))).request, method, (await quote(label)).price))
+    const res = await call("POST", "/api/invoice", invoiceBody((await legacyOrder(await draftOf(label, undefined, method))).request, method, (await quote(label)).price))
     await control(request, `expire/${res.json.invoiceId}`)
     return { invoiceId: res.json.invoiceId as string, id: (res.json.registration as Json).id as string, cryptoAmount: res.json.cryptoAmount }
   }
@@ -711,7 +725,7 @@ test("a late payment is credited once settled, each confirmed figure once, at th
   expect(await balanceOf(card.id)).toEqual(free(PRICE.long))
   // received while open, held when the invoice closed, then confirmed
   const label = uniqueLabel("lq")
-  const open = await call("POST", "/api/invoice", invoiceBody((await flow.orderRequest(await draftOf(label))).request, "xmr", (await quote(label)).price))
+  const open = await call("POST", "/api/invoice", invoiceBody((await legacyOrder(await draftOf(label))).request, "xmr", (await quote(label)).price))
   await control(request, `partial/${open.json.invoiceId}`)
   await control(request, `expire/${open.json.invoiceId}`)
   await control(request, `settle/${open.json.invoiceId}`)
@@ -735,7 +749,7 @@ test("a late payment is credited once settled, each confirmed figure once, at th
 
 test("a part payment confirmed on a closed invoice, also after a cancel, is credited at its share of the price, and the rest once it arrives", async ({ request }) => {
   const label = uniqueLabel("lpp")
-  const res = await call("POST", "/api/invoice", invoiceBody((await flow.orderRequest(await draftOf(label))).request, "btc", PRICE.long))
+  const res = await call("POST", "/api/invoice", invoiceBody((await legacyOrder(await draftOf(label))).request, "btc", PRICE.long))
   const [invoiceId, id] = [res.json.invoiceId as string, (res.json.registration as Json).id as string]
   expect(res.json.cryptoAmount).toBe("0.00156")
   await control(request, `partial/${invoiceId}`)
@@ -751,7 +765,7 @@ test("a part payment confirmed on a closed invoice, also after a cancel, is cred
   expect([whole.json.status, whole.json.paidInFull, whole.json.cryptoAmountPaid, whole.json.cryptoAmountDue]).toEqual(["expired", true, "0.00156", "0"])
   expect(await balanceOf(id)).toEqual(free(PRICE.long))
 
-  const cancelled = await call("POST", "/api/invoice", invoiceBody((await flow.orderRequest(await draftOf(uniqueLabel("lpc")))).request, "xmr", PRICE.long))
+  const cancelled = await call("POST", "/api/invoice", invoiceBody((await legacyOrder(await draftOf(uniqueLabel("lpc")))).request, "xmr", PRICE.long))
   await call("POST", `/api/invoice/${cancelled.json.invoiceId}/cancel`)
   await control(request, `settle/${cancelled.json.invoiceId}`, { paid: "0.125" })
   const after = await call("GET", `/api/invoice/${cancelled.json.invoiceId}`)
@@ -763,7 +777,7 @@ test("an overpaid invoice registers its name, leaves nothing to pay, and credits
   const overpaid = async (paid: string) => {
     const label = uniqueLabel("op")
     const draft = await draftOf(label)
-    const built = await flow.orderRequest(draft)
+    const built = await legacyOrder(draft)
     const res = await call("POST", "/api/invoice", invoiceBody(built.request, "btc", PRICE.long))
     const [invoiceId, id] = [res.json.invoiceId as string, (res.json.registration as Json).id as string]
     store.saveOrder(flow.recordFor(draft, built, "btc", PRICE.long, { registrationId: id, invoiceId }))
@@ -782,7 +796,7 @@ test("an overpaid invoice registers its name, leaves nothing to pay, and credits
   } finally {
     await control(request, "rate", { btc: null, xmr: null })
   }
-  const short = await call("POST", "/api/invoice", invoiceBody((await flow.orderRequest(await draftOf(uniqueLabel("os")))).request, "btc", PRICE.long))
+  const short = await call("POST", "/api/invoice", invoiceBody((await legacyOrder(await draftOf(uniqueLabel("os")))).request, "btc", PRICE.long))
   for (const paid of ["0.00078", "lots", "-1", 5]) {
     expect((await call("POST", `/control/settle/${short.json.invoiceId}`, { paid })).status, `${paid} on an open invoice`).toBe(400)
   }
@@ -792,7 +806,7 @@ test("find lists the 50 newest orders of a code and then every older one holding
   const draft = await draftOf(uniqueLabel("fa"))
   const { price } = await quote(draft.label)
   const order = async (label: string) => {
-    const res = await call("POST", "/api/invoice", invoiceBody((await flow.orderRequest({ ...draft, label })).request, "btc", price))
+    const res = await call("POST", "/api/invoice", invoiceBody((await legacyOrder({ ...draft, label })).request, "btc", price))
     expect(res.status, JSON.stringify(res.json)).toBe(200)
     return res.json
   }
@@ -809,7 +823,7 @@ test("find lists the 50 newest orders of a code and then every older one holding
 
 test("late money says what its credit waits on", async ({ request }) => {
   // late money: received and not confirmed, then a credit held back as the service's would wait, then credited
-  const late = await call("POST", "/api/invoice", invoiceBody((await flow.orderRequest(await draftOf(uniqueLabel("lw")))).request, "btc", PRICE.long))
+  const late = await call("POST", "/api/invoice", invoiceBody((await legacyOrder(await draftOf(uniqueLabel("lw")))).request, "btc", PRICE.long))
   const lateId = (late.json.registration as Json).id as string
   await control(request, `expire/${late.json.invoiceId}`)
   expect([(await viewOf(lateId)).latePayment, (await viewOf(lateId)).balance], "nothing received").toEqual([null, null])
@@ -825,14 +839,14 @@ test("late money says what its credit waits on", async ({ request }) => {
 test("a wallet's registered order is not live: ordering the name again meets the name on chain, not the order", async ({ request }) => {
   const label = uniqueLabel("rl")
   const draft = await draftOf(label)
-  const built = await flow.orderRequest(draft)
+  const built = await legacyOrder(draft)
   const { price } = await quote(label)
   const paid = await call("POST", "/api/invoice", invoiceBody(built.request, "btc", price))
   const id = (paid.json.registration as Json).id as string
   store.saveOrder(flow.recordFor(draft, built, "btc", price, { registrationId: id, invoiceId: paid.json.invoiceId as string }))
   await control(request, `settle/${paid.json.invoiceId}`)
   await untilPhase(id, ["registered"])
-  const again = await call("POST", "/api/invoice", invoiceBody((await flow.orderRequest(draft)).request, "btc", price))
+  const again = await call("POST", "/api/invoice", invoiceBody((await legacyOrder(draft)).request, "btc", price))
   expect([again.status, again.json.type]).toEqual([409, "name_taken"])
 })
 
@@ -879,14 +893,14 @@ test("a community name's search answer has its community entry, and the availabl
 test("an order signs the terms of its name's kind: the other kind or other terms is terms_changed with the terms and community now, a malformed one bad_request", async ({ request }) => {
   const community = await quote(COMMUNITY_LABEL)
   const plain = { ...await draftOf(COMMUNITY_LABEL), terms: PLAIN_TERMS }
-  const refused = await call("POST", "/api/invoice", invoiceBody((await flow.orderRequest(plain)).request, "btc", community.price))
+  const refused = await call("POST", "/api/invoice", invoiceBody((await legacyOrder(plain)).request, "btc", community.price))
   expect([refused.status, refused.json]).toEqual([409, termsChanged(LISTED_TERMS, community.community as Json | null)])
   const label = uniqueLabel("tb")
   const q = await quote(label)
-  const claimed = await call("POST", "/api/invoice", invoiceBody((await flow.orderRequest({ ...await draftOf(label), terms: COMMUNITY_TERMS })).request, "btc", q.price))
+  const claimed = await call("POST", "/api/invoice", invoiceBody((await legacyOrder({ ...await draftOf(label), terms: COMMUNITY_TERMS })).request, "btc", q.price))
   expect([claimed.status, claimed.json]).toEqual([409, termsChanged(TERMS, null)])
   const draft = await draftOf(label)
-  const { request: signed } = await flow.orderRequest(draft)
+  const { request: signed } = await legacyOrder(draft)
   const body = invoiceBody(signed, "btc", q.price)
   const { termsHash } = body.order.fields.terms
   for (const terms of [undefined, "", 5, { termsHash }, { communityName: "no", termsHash }, { communityName: false, termsHash: "2026 10 23" }, { communityName: false, termsHash: `0x${"t".repeat(64)}` }]) {
@@ -909,7 +923,7 @@ test("an exact resend is answered after the terms changed, and two orders differ
   const label = uniqueLabel("tc")
   const q = await quote(label)
   const draft = await draftOf(label)
-  const built = await flow.orderRequest(draft)
+  const built = await legacyOrder(draft)
   const first = await call("POST", "/api/invoice", invoiceBody(built.request, "btc", q.price))
   expect(first.status).toBe(200)
   await withTerms(request, "general-terms", `the general terms, changed for ${label}`, async (terms) => {
@@ -923,7 +937,7 @@ test("an exact resend is answered after the terms changed, and two orders differ
 test("a code order meets changed terms before the code's state", async ({ request }) => {
   const label = uniqueLabel("td")
   const { code } = await control(request, "code", { minLength: 6, state: "used" }) as { code: string }
-  const coded = await call("POST", "/api/name/register", codeBody((await flow.orderRequest({ ...await draftOf(label), terms: COMMUNITY_TERMS })).request, code))
+  const coded = await call("POST", "/api/name/register", codeBody((await legacyOrder({ ...await draftOf(label), terms: COMMUNITY_TERMS })).request, code))
   expect([coded.status, coded.json]).toEqual([409, termsChanged(TERMS, null)])
 })
 
@@ -989,9 +1003,9 @@ test("an order signed over other dispute days than its payment's is bad_request,
   const label = uniqueLabel("dd")
   const draft = await draftOf(label)
   const { price } = await quote(label)
-  expect(await call("POST", "/api/invoice", invoiceBody((await flow.orderRequest({ ...draft, method: "card" })).request, "btc", price)), "a card's days for Bitcoin").toEqual({ status: 400, json: { type: "bad_request" } })
-  expect(await call("POST", "/api/invoice", invoiceBody((await flow.orderRequest(draft)).request, "card", price)), "Bitcoin's days for a card").toEqual({ status: 400, json: { type: "bad_request" } })
-  const card = await call("POST", "/api/invoice", invoiceBody((await flow.orderRequest({ ...draft, method: "card" })).request, "card", price))
+  expect(await call("POST", "/api/invoice", invoiceBody((await legacyOrder({ ...draft, method: "card" })).request, "btc", price)), "a card's days for Bitcoin").toEqual({ status: 400, json: { type: "bad_request" } })
+  expect(await call("POST", "/api/invoice", invoiceBody((await legacyOrder(draft)).request, "card", price)), "Bitcoin's days for a card").toEqual({ status: 400, json: { type: "bad_request" } })
+  const card = await call("POST", "/api/invoice", invoiceBody((await legacyOrder({ ...draft, method: "card" })).request, "card", price))
   expect([card.status, (card.json.registration as Json).disputeDays]).toEqual([200, 120])
 })
 
@@ -1006,7 +1020,7 @@ test("a selection signed over other dispute days than its order's payment's is b
 
 test("a code order whose reveal is signed over other dispute days than a code's is bad_request, and one signed over a code's is registered, its view containing a code's days", async ({ request }) => {
   const { code } = await control(request, "code", { minLength: 6 }) as { code: string }
-  const over = await flow.orderRequest(await draftOf(uniqueLabel("tu"), undefined, "card"))
+  const over = await legacyOrder(await draftOf(uniqueLabel("tu"), undefined, "card"))
   expect(await call("POST", "/api/name/register", codeBody(over.request, code))).toEqual({ status: 400, json: { type: "bad_request" } })
   const { id } = await codeOrder(request, uniqueLabel("tu"))
   expect((await call("GET", `/api/registration/${id}`)).json.disputeDays).toBe(14)
@@ -1032,4 +1046,96 @@ test("a selection repeat is answered within its signature's window, while a sele
   expect([staleRepeat.status, staleRepeat.json]).toEqual([400, { type: "bad_request" }])
   const stale = await call("POST", `/api/registration/${id}/name`, await nameBody(record, view, COMMUNITY_TERMS, old))
   expect([stale.status, stale.json]).toEqual([400, { type: "bad_request" }])
+})
+
+type Bound = { privateKey: Uint8Array; binding: string }
+
+function boundFor(ownerCode: string, scope: string[] = [], ahead = 3600, signedBy = ownerCode): Bound {
+  const owner = flow.walletOf(ownerCode)!
+  const privateKey = newRequestKey()
+  const fields = bindingFields(owner.address, requestPublicKey(privateKey), scope, api.serviceSeconds() + ahead)
+  const signature = signDigest(flow.walletOf(signedBy)!.privateKey, personalDigestOf(bindingMessage(fields)))
+  return { privateKey, binding: base64urlPadded(new Uint8Array([...fields, ...signature])) }
+}
+
+async function sessionNow(): Promise<string> {
+  const { status, json } = await call("POST", "/api/session")
+  expect(status).toBe(200)
+  return json.session as string
+}
+
+async function namesCall(session: string | null, bound: Bound, command: Json, change: { key?: Uint8Array; signedBody?: string } = {}): Promise<[number, unknown]> {
+  const body = JSON.stringify({ binding: bound.binding, command })
+  const headers: Record<string, string> = { "content-type": "application/json" }
+  if (session !== null) {
+    const signed = requestMessage(fromBase64url(session), "/api/names", utf8ToBytes(change.signedBody ?? body))
+    Object.assign(headers, { "simplex-session": session, "simplex-signature": base64urlPadded(signRequest(change.key ?? bound.privateKey, signed)) })
+  }
+  const res = await ownFetch(`${MOCK}/api/names`, asClient({ method: "POST", headers, body }))
+  return [res.status, (await res.json() as Json).type]
+}
+
+const UNKNOWN_INVOICE = { type: "readInvoice", invoiceId: "nothing-here" }
+
+test("a request of the new form needs a session the service gave: none or an unknown one is session_expired", async () => {
+  const bound = boundFor(flow.newOwnerCode())
+  expect(await namesCall(null, bound, UNKNOWN_INVOICE)).toEqual([401, "session_expired"])
+  expect(await namesCall(base64urlPadded(crypto.getRandomValues(new Uint8Array(32))), bound, UNKNOWN_INVOICE)).toEqual([401, "session_expired"])
+  expect(await namesCall(await sessionNow(), bound, UNKNOWN_INVOICE)).toEqual([404, "not_found"])
+})
+
+test("a binding expired, over a day ahead or signed by another key, and a signature by another key or over another body, are bad_request", async () => {
+  const session = await sessionNow()
+  const [ownerCode, other] = [flow.newOwnerCode(), flow.newOwnerCode()]
+  const bound = boundFor(ownerCode)
+  const refused = [
+    await namesCall(session, boundFor(ownerCode, [], -60), UNKNOWN_INVOICE),
+    await namesCall(session, boundFor(ownerCode, [], 86400 + 600), UNKNOWN_INVOICE),
+    await namesCall(session, boundFor(ownerCode, [], 3600, other), UNKNOWN_INVOICE),
+    await namesCall(session, bound, UNKNOWN_INVOICE, { key: newRequestKey() }),
+    await namesCall(session, bound, UNKNOWN_INVOICE, { signedBody: JSON.stringify({ binding: bound.binding, command: { type: "find" } }) }),
+  ]
+  expect(refused).toEqual(Array(refused.length).fill([400, "bad_request"]))
+  expect(await namesCall(session, bound, UNKNOWN_INVOICE)).toEqual([404, "not_found"])
+})
+
+test("a request of the new form is refused for its session before its body is read, and a malformed signature, a command without its fields or an unknown wait is bad_request", async () => {
+  const bound = boundFor(flow.newOwnerCode())
+  const post = async (headers: Record<string, string>, body: string): Promise<[number, unknown]> => {
+    const res = await ownFetch(`${MOCK}/api/names`, asClient({ method: "POST", headers: { "content-type": "application/json", ...headers }, body }))
+    return [res.status, (await res.json() as Json).type]
+  }
+  expect(await post({}, "a".repeat(20000))).toEqual([401, "session_expired"])
+  const session = await sessionNow()
+  const refused = [
+    await post({ "simplex-session": session, "simplex-signature": "AAAA" }, JSON.stringify({ binding: bound.binding, command: UNKNOWN_INVOICE })),
+    await namesCall(session, bound, { type: "readInvoice" }),
+    await namesCall(session, bound, { ...UNKNOWN_INVOICE, wait: "unpaid" }),
+  ]
+  expect(refused).toEqual(Array(refused.length).fill([400, "bad_request"]))
+})
+
+test("a binding's scope allows only the commands it lists, an empty scope every command, and a scope of unknown commands none", async () => {
+  const session = await sessionNow()
+  const ownerCode = flow.newOwnerCode()
+  const cancel = { type: "cancel", invoiceId: "nothing-here" }
+  expect(await namesCall(session, boundFor(ownerCode, ["read"]), UNKNOWN_INVOICE)).toEqual([404, "not_found"])
+  expect(await namesCall(session, boundFor(ownerCode, ["read"]), cancel)).toEqual([400, "bad_request"])
+  expect(await namesCall(session, boundFor(ownerCode, ["later"]), UNKNOWN_INVOICE)).toEqual([400, "bad_request"])
+  expect(await namesCall(session, boundFor(ownerCode), cancel)).toEqual([404, "not_found"])
+})
+
+test("an order of the new form is read and cancelled by its owner, while another owner's binding finds no such order", async () => {
+  const label = uniqueLabel("nf")
+  const draft = await draftOf(label)
+  const built = await flow.orderRequest(draft)
+  const invoice = await api.createOrder(flow.signerOf(draft.ownerCode), built.request, "btc", (await quote(label)).price, readSite().chainId)
+  const session = await sessionNow()
+  const other = boundFor(flow.newOwnerCode())
+  const read = { type: "readInvoice", invoiceId: invoice.invoiceId }
+  expect(await namesCall(session, other, read)).toEqual([404, "not_found"])
+  expect(await namesCall(session, other, { type: "readRegistration", registrationId: invoice.registration.id })).toEqual([404, "not_found"])
+  expect(await namesCall(session, other, { type: "cancel", invoiceId: invoice.invoiceId })).toEqual([404, "not_found"])
+  expect((await api.readInvoice(flow.signerOf(draft.ownerCode), invoice.invoiceId)).status).toBe("open")
+  expect((await api.cancelInvoice(flow.signerOf(draft.ownerCode), invoice.invoiceId)).status).toBe("expired")
 })

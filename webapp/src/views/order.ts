@@ -3,7 +3,7 @@ import * as api from "../api.ts"
 import { namesSite, readSite } from "../config.ts"
 import { alertBox, announce, btn, codeDisplay, copyButton, el, gradName, icon, type Kid, link, nameCodeQr, nameText, refill, setAction, type Tone, waitOut } from "../dom.ts"
 import * as flow from "../flow.ts"
-import { clock, dateOf, dollars, methodName, SEP, shortAddress, timeOf } from "../format.ts"
+import { clock, dateOf, dollars, methodName, SEP, timeOf } from "../format.ts"
 import { paymentUri, qrSvg } from "../qr.ts"
 import {
   closedBalance, type ClosedCase, closedCase, coinOf, costOf, failedAlert, failedLead, finished, supportCase, type SupportCase, initialState, type Note, type OrderEvent, type OrderKind,
@@ -13,7 +13,7 @@ import { LIMITED_LEAD } from "../screens/hold.ts"
 import { termsToSign, ticked } from "../screens/terms.ts"
 import { CODES_ONLY, codesOnly } from "../mode.ts"
 import type { LinkKind } from "../names.ts"
-import { checkoutUrl, CODE_FROM_ORDER_URL, CODE_URL, editUrl } from "../screens/routes.ts"
+import { checkoutUrl, CODE_URL, codeFromOrderUrl, editUrl } from "../screens/routes.ts"
 import { hasLinks, linksAction } from "../screens/names.ts"
 import * as session from "../session.ts"
 import * as store from "../store.ts"
@@ -43,6 +43,8 @@ let opened = 0
 let pageRoute = -1
 let reads = 0
 let wakes: ReturnType<typeof setTimeout> | undefined
+let held: store.OrderRecord | undefined
+const heldSigner = () => flow.signerOf(held!.ownerCode)
 
 export function orderPage(invoiceId: string | null, registrationId: string | null): void {
   const mine = currentRoute()
@@ -59,7 +61,7 @@ export function orderPage(invoiceId: string | null, registrationId: string | nul
   const onStorage = (e: StorageEvent) => {
     const registration = state.view?.id ?? registrationId
     // a card paid in another tab, for an order this browser may have no record of, changes it too
-    const ours = (registration && e.key === store.orderKey(registration)) || (invoiceId && e.key === store.cardKey(invoiceId))
+    const ours = state.notHeld || (registration && e.key === store.orderKey(registration)) || (invoiceId && e.key === store.cardKey(invoiceId))
     if (ours && isRoute(mine)) refresh()
   }
   window.addEventListener("storage", onStorage)
@@ -111,6 +113,9 @@ const cardSubmittedAt = (invoice: api.InvoiceView | null, record: store.OrderRec
   record?.cardSubmittedAt ?? (invoice ? store.cardSubmittedAt(invoice.invoiceId) : undefined) ?? null
 
 async function follow(mine: number, invoiceId: string | null, registrationId: string | null, signal: AbortSignal): Promise<void> {
+  held = (invoiceId ? store.orderByInvoice(invoiceId) : undefined) ?? (registrationId ? store.orderByRegistration(registrationId) : undefined)
+  if (!held) return dispatch({ type: "not-held" })
+  const signer = heldSigner()
   let invoice: api.InvoiceView | null = null
   let view: api.RegistrationView | null = null
   let drawn = ""
@@ -131,10 +136,10 @@ async function follow(mine: number, invoiceId: string | null, registrationId: st
     try {
       await namesSite()
       if (invoiceId) {
-        invoice = await api.readInvoice(invoiceId, invoice ? api.seenOf(invoice) : undefined, signal)
+        invoice = await api.readInvoice(signer, invoiceId, invoice ? api.seenOf(invoice) : undefined, signal)
         view = invoice.registration
       } else {
-        view = await api.readRegistration(registrationId!, view?.version, signal)
+        view = await api.readRegistration(signer, registrationId!, view?.version, signal)
       }
     } catch (e) {
       if (!isRoute(mine)) return
@@ -178,21 +183,15 @@ async function follow(mine: number, invoiceId: string | null, registrationId: st
       continue
     }
     again = false
-    let record = store.orderByRegistration(view.id) ?? (invoiceId ? store.orderByInvoice(invoiceId) : undefined)
-    if (record) {
-      const synced = await flow.syncRecord(record, view)
-      if (!isRoute(mine)) return
-      record = synced ?? undefined
-    }
-    // A late payment to a replaced invoice keeps its page, which says that it is kept as the order's balance. Only a browser without this
-    // order's record looks for its successor among its records, so two empty invoices never lead to each other.
+    const known = store.orderByRegistration(view.id) ?? (invoiceId ? store.orderByInvoice(invoiceId) : undefined)
+    let record = known && await flow.syncRecord(known, view)
+    if (!isRoute(mine)) return
+    if (!record) return dispatch({ type: "not-held" })
+    // A late payment to a replaced invoice keeps its page, which says that it is kept as the order's balance.
     let unread: number | null = null
     try {
       const closedEmpty = invoice !== null && api.closedEmpty(invoice)
-      const successor = closedEmpty && !record ? await nextOrder(view, invoice!) : undefined
-      let replacement = successor && store.orderUrl(successor)
-      if (!replacement && !record && invoice) record = await adoptSibling(view, invoice)
-      if (!replacement && closedEmpty) replacement = record?.replacedBy
+      let replacement = closedEmpty ? record?.replacedBy : undefined
       // another browser may have made a newer invoice that this one never opened
       if (!replacement && closedEmpty && record) {
         const newer = await flow.newerOrder(record)
@@ -263,51 +262,6 @@ async function statusNow(view: api.RegistrationView, record: store.OrderRecord |
   return answer?.found.type ?? null
 }
 
-// Another order of the same buyer: one of this commitment, or of the code's wallet once another name was selected for it.
-const siblingOf = (view: api.RegistrationView) => (o: store.OrderRecord) => o.registrationId !== view.id &&
-  (o.request.commitment === view.commitment || o.owner.toLowerCase() === view.owner.toLowerCase())
-
-// The same order with a later invoice. Only an invoice that closes later can have replaced this one; expiry times are
-// whole seconds, so a tie counts.
-async function nextOrder(view: api.RegistrationView, invoice: api.InvoiceView): Promise<store.OrderRecord | undefined> {
-  const candidates = store.orders().filter((o) => o.invoiceId && !o.replacedBy && siblingOf(view)(o))
-  for (const o of candidates) {
-    // a sibling the service has forgotten replaced nothing; any other failure leaves the answer unknown
-    const other = await api.readInvoice(o.invoiceId!).catch((e) => { if (e instanceof api.ApiError && e.code === "not_found") return null; throw e })
-    if (other && Date.parse(other.expiresAt) >= Date.parse(invoice.expiresAt)) return o
-  }
-  return undefined
-}
-
-// A browser holding the code of another invoice of this order holds this one too: another browser may have made a newer
-// invoice, or money may have reached an older one late. The code reopens the name when another name was selected for the order.
-async function adoptSibling(view: api.RegistrationView, invoice: api.InvoiceView): Promise<store.OrderRecord | undefined> {
-  const sibling = store.orders().find(siblingOf(view))
-  if (!sibling) return undefined
-  const closed = invoice.status !== "open" && unpaidOrClosed(view)
-  const next = closed ? await nextOrder(view, invoice) : undefined
-  const record: store.OrderRecord = { ...sibling, registrationId: view.id, invoiceId: invoice.invoiceId,
-    method: invoice.cryptoCurrency ?? "card", paid: view.price,
-    cancelled: false, cardSubmittedAt: undefined, prepaidCode: undefined, replacedBy: next && store.orderUrl(next),
-    // a replaced invoice came just before its replacement; otherwise the code asks the service when the order was made,
-    // which a later search for a newer order compares against
-    createdAt: next ? new Date(Date.parse(next.createdAt) - 1).toISOString() : await flow.createdAtOf(sibling, view.id).catch(() => null) ?? new Date(api.serviceNow()).toISOString() }
-  const adopted = await flow.syncRecord(record, view)
-  if (adopted === record) store.saveOrder(record)
-  if (adopted && !adopted.replacedBy) await replaceOlder(view, invoice)
-  return adopted ?? undefined
-}
-
-// The older invoices of an order adopted here were replaced by it, as if this browser had asked for the new invoice.
-async function replaceOlder(view: api.RegistrationView, invoice: api.InvoiceView): Promise<void> {
-  for (const o of store.orders().filter((r) => r.invoiceId && !r.replacedBy && siblingOf(view)(r))) {
-    const old = await api.readInvoice(o.invoiceId!).catch(() => null)
-    if (old && old.status !== "open" && unpaidOrClosed(old.registration) && Date.parse(old.expiresAt) <= Date.parse(invoice.expiresAt)) {
-      store.updateOrder(o.registrationId, { replacedBy: store.orderUrl({ invoiceId: invoice.invoiceId, registrationId: view.id }) })
-    }
-  }
-}
-
 function reveal(view: api.RegistrationView, record: store.OrderRecord): void {
   const key = revealKey(view)
   const reference = state.reference
@@ -324,7 +278,7 @@ function reveal(view: api.RegistrationView, record: store.OrderRecord): void {
 function retryLapsed(view: api.RegistrationView): void {
   const gen = opened
   dispatch({ type: "retry-started" })
-  api.retry(view.id).then(() => reread(gen), (e) => {
+  api.retry(heldSigner(), view.id).then(() => reread(gen), (e) => {
     if (holdOn(e, "", gen)) return
     setTimeout(() => {
       answer(gen, { type: "retry-ended", note: null })
@@ -685,8 +639,6 @@ function cardStandIn(form: HTMLElement): void {
     f("Card number", "4242 4242 4242 4242"), el("div", { class: "cols" }, f("Expiry", "12 / 30"), f("CVC", "123"), f("Country", "Portugal")))
 }
 
-// what a browser without the order's record can do: take in the name code
-const withoutRecord = (cls: string, text = "Enter your name code") => btn(text, cls, () => go(CODE_FROM_ORDER_URL))
 // in codes-only mode a prepaid code is the only way to a name: nothing here orders or pays again
 const codeAction = () => btn("Register with code", "", () => go(CODE_URL))
 // a page opened before the service took codes only, refused a new invoice
@@ -703,7 +655,7 @@ function buildClosed(s: OrderState, signal: AbortSignal): HTMLElement {
   const [tone, text] = closedWords(closed, inv, s.view!)
   const kept = closedBalance(s)
   // only a new invoice is held for the tab's wait
-  const reorders = !codesOnly() && (kept === "offer" || ((closed === "received" || closed === "expired") && s.record !== null && !s.record.replacedBy))
+  const reorders = !codesOnly() && (kept === "offer" || ((closed === "received" || closed === "expired") && !s.record!.replacedBy))
   holdEnds(signal)(s.hold !== null)
   const replaced = kept === "replaced" ? el("p", { class: "note" }, "What reached this invoice is kept as your balance.") : null
   return outcome({ tone, icon: "alert", title: CLOSED_TITLE, text, reference: inv.invoiceId,
@@ -771,11 +723,10 @@ function closedWords(closed: Exclude<ClosedCase, "reversed">, inv: api.InvoiceVi
 
 // a new invoice is a new order of this order's name code, which only the browser holding it can make
 function closedAction(s: OrderState, closed: ClosedCase): HTMLButtonElement {
-  const { record } = s
-  if (record?.replacedBy) return btn("Open the new invoice", "quiet", () => go(record.replacedBy!))
+  const record = s.record!
+  if (record.replacedBy) return btn("Open the new invoice", "quiet", () => go(record.replacedBy!))
   if (codesOnly()) return codeAction()
   if (closed === "paid-late") return btn("Search a name", "quiet", () => go(searchLink("")))
-  if (!record) return withoutRecord("quiet")
   if (closed === "cancelled") {
     const again = setAction(btn("Order the name again", "", () => void orderAgain(record)), s.busy === "reorder", s.hold !== null)
     again.dataset.focus = "reorder"
@@ -820,8 +771,8 @@ function buildCardUnconfirmed(s: OrderState, signal: AbortSignal): HTMLElement {
   return outcome({ tone: "warn", icon: "alert", title: "Card payment not confirmed", reference: inv.invoiceId,
     text: formFailed ? "The card form did not load, so your card was not charged. Please reload the page."
       : "Please check this page later. If the payment is still not confirmed, enter the card again.",
-    extra: actionNote(s, reorders && s.record !== null ? signal : null), agreement: reorders ? agreement(s, "reorder") : null, action: cardAction(s, formFailed),
-    alt: reorders && s.record ? coinLinks(s) : null })
+    extra: actionNote(s, reorders ? signal : null), agreement: reorders ? agreement(s, "reorder") : null, action: cardAction(s, formFailed),
+    alt: reorders ? coinLinks(s) : null })
 }
 
 // a card form that did not load leaves the coins: each cancels the card invoice and orders the name again paid with it
@@ -836,27 +787,28 @@ function coinLinks(s: OrderState): HTMLElement {
 
 // Once the service has seen a card payment, entering the card again could charge twice.
 function cardAction(s: OrderState, formFailed: boolean): HTMLButtonElement | null {
-  if (formFailed) return codesOnly() ? codeAction() : s.record ? newInvoiceButton(s, "", () => void reorderAfterCancel()) : withoutRecord("")
+  if (formFailed) return codesOnly() ? codeAction() : newInvoiceButton(s, "", () => void reorderAfterCancel())
   return s.invoice!.amountPaid ? null : btn("Enter the card again", "", enterCardAgain)
 }
 
 async function reorderAfterCancel(method: api.Method = "card"): Promise<void> {
   if (state.busy || state.hold || unagreed(state)) return
   const gen = opened
+  const signer = heldSigner()
   const invoice = state.invoice!
   const record = store.orderByInvoice(invoice.invoiceId)
   dispatch({ type: "reorder-started" })
   if (record && !await agreedFirst(gen, record, invoice)) return
-  if (await cancelBeforeReorder(invoice, gen)) return newInvoice(invoice, record, gen, method)
+  if (await cancelBeforeReorder(invoice, gen, signer)) return newInvoice(invoice, record, gen, signer, method)
   if (store.orderByInvoice(invoice.invoiceId)?.cancelled) reread(gen)
 }
 
 // The old invoice is cancelled before a new one is ordered; true when ordering again cannot charge twice.
-async function cancelBeforeReorder(invoice: api.InvoiceView, gen: number): Promise<boolean> {
+async function cancelBeforeReorder(invoice: api.InvoiceView, gen: number, signer: api.Signer): Promise<boolean> {
   const say = (text: string) => answer(gen, { type: "reorder-failed", note: warning(text) })
   let after: api.InvoiceView
   try {
-    after = await api.cancelInvoice(invoice.invoiceId)
+    after = await api.cancelInvoice(signer, invoice.invoiceId)
     const record = store.orderByInvoice(invoice.invoiceId)
     if (record && after.status !== "paid") store.updateOrder(record.registrationId, { cancelled: true })
   } catch (e) {
@@ -867,7 +819,7 @@ async function cancelBeforeReorder(invoice: api.InvoiceView, gen: number): Promi
       return false
     }
     try {
-      after = await api.readInvoice(invoice.invoiceId)
+      after = await api.readInvoice(signer, invoice.invoiceId)
     } catch {
       say("The invoice could not be read now. Try again in a moment.")
       return false
@@ -888,7 +840,7 @@ async function cancelInvoice(): Promise<void> {
   const { invoice, record } = state
   dispatch({ type: "cancel-started" })
   try {
-    const after = await api.cancelInvoice(invoice!.invoiceId)
+    const after = await api.cancelInvoice(heldSigner(), invoice!.invoiceId)
     if (record && after.status !== "paid") store.updateOrder(record.registrationId, { cancelled: true })
     answer(gen, { type: "cancel-answered" })
     reread(gen)
@@ -927,7 +879,7 @@ function reorder(): void {
   const gen = opened
   const { invoice, record } = state
   dispatch({ type: "reorder-started" })
-  void newInvoice(invoice!, record ?? undefined, gen)
+  void newInvoice(invoice!, record ?? undefined, gen, heldSigner())
 }
 
 function buildPriceChanged({ record, invoice, price }: OrderState): HTMLElement {
@@ -936,12 +888,12 @@ function buildPriceChanged({ record, invoice, price }: OrderState): HTMLElement 
     action: btn("Search again", "", () => go(searchLink(label))), reference: invoice!.invoiceId })
 }
 
-async function newInvoice(invoice: api.InvoiceView, record: store.OrderRecord | undefined, gen: number, method: api.Method = invoice.cryptoCurrency ?? "card"): Promise<void> {
+async function newInvoice(invoice: api.InvoiceView, record: store.OrderRecord | undefined, gen: number, signer: api.Signer, method: api.Method = invoice.cryptoCurrency ?? "card"): Promise<void> {
   if (!isOpen(gen) || !record) return
   try {
     // the invoice as it is now: one still open, or paid into a registration, is the order; one paid after it closed
     // registered nothing, so the name is ordered again and the late payment is kept as the old order's balance
-    const now = await api.readInvoice(invoice.invoiceId)
+    const now = await api.readInvoice(signer, invoice.invoiceId)
     if (now.status === "open" || (now.status === "paid" && !unpaidOrClosed(now.registration))) {
       if (isOpen(gen)) go(store.invoiceUrl(invoice.invoiceId))
       return
@@ -956,7 +908,7 @@ async function newInvoice(invoice: api.InvoiceView, record: store.OrderRecord | 
     const terms = termsOrAsk(gen, record, signed, quote)
     if (terms === null) return
     const built = await flow.orderRequest(flow.draftAgain(record, quote, terms, method))
-    const res = await api.createOrder(built.request, method, invoice.amount, readSite().chainId)
+    const res = await api.createOrder(flow.signerOf(record.ownerCode), built.request, method, invoice.amount, readSite().chainId)
     const next = store.orderUrl({ invoiceId: res.invoiceId, registrationId: res.registration.id })
     // the old record is the stored owner code until the new one is stored too
     store.saveOrder({ ...record, request: built.request, terms, registrationId: res.registration.id, invoiceId: res.invoiceId, ...flow.paidWith(res), cancelled: false, cardSubmittedAt: undefined, replacedBy: undefined, createdAt: new Date(api.serviceNow()).toISOString() })
@@ -1019,11 +971,6 @@ function headingOf({ view, record }: OrderState): Kid {
   return label ? ["Registering ", gradName(label, readSite().tld)] : "Registering the name"
 }
 
-function leadOf(s: OrderState): Kid {
-  if (!s.record) return "The browser with its name code signed it."
-  return "Keep this page open until the name is registered."
-}
-
 const WAIT_NOTE = "It will take a few minutes and will continue automatically."
 const LAPSED_NOTE = "The name was not signed in time"
 const STALL_NOTE = "This is taking longer than usual. It will continue automatically."
@@ -1060,7 +1007,7 @@ function buildRegistering(s: OrderState, signal: AbortSignal): HTMLElement {
     else say(note, WAIT_NOTE)
   }
   onTheSecond(() => waitLeft(view), tick, signal)
-  return screen({ title: headingOf(s), lead: leadOf(s), action: refused ? btn("Try again", "", tryAgain) : null },
+  return screen({ title: headingOf(s), lead: "Keep this page open until the name is registered.", action: refused ? btn("Try again", "", tryAgain) : null },
     steps,
     // the note keeps the height of its longest words, so the page keeps still as they change
     el("div", { class: "countdown" }, clockNode, el("p", {}, note, el("span", { class: "sizer", "aria-hidden": "true" }, STALL_NOTE))),
@@ -1103,13 +1050,10 @@ export const REFUSED_LINK: Record<LinkKind, string> = {
 
 export const REPLACE_LINK = "Replace or remove it to register the name."
 
-function buildNotOnDevice({ view, invoice }: OrderState): HTMLElement {
+function buildNotOnDevice({ reference }: OrderState): HTMLElement {
   return outcome({ tone: "info", icon: "key", title: "The name code is not in this browser", text: "Please enter the name code you saved for this order.",
-    action: btn("Enter your name code", "", () => go(CODE_FROM_ORDER_URL)), reference: invoice?.invoiceId ?? view!.id })
+    action: btn("Enter your name code", "", () => go(codeFromOrderUrl(reference))), reference })
 }
-
-// a name of this browser's code needs nothing more from here; one of another browser's restores its code
-const registeredAction = (record: store.OrderRecord | null) => record ? null : withoutRecord("", "Restore with your name code")
 
 function buildRegistered(s: OrderState): HTMLElement {
   const view = s.view!
@@ -1118,7 +1062,7 @@ function buildRegistered(s: OrderState): HTMLElement {
   // the code's QR is under everything, there only while the code is shown
   const qr = el("div", { class: "code-qr" })
   const { tld } = readSite()
-  return screen({ title: [label ? gradName(label, tld) : "The name", " is\u00a0yours"], lead: registeredLead(view, s.record), action: registeredAction(s.record) },
+  return screen({ title: [label ? gradName(label, tld) : "The name", " is\u00a0yours"], lead: registeredLead(view) },
     code ? [el("div", { class: "card use" }, el("h2", {}, "Use your name in the app"),
       el("p", {}, "In SimpleX, open Your SimpleX address, tap Set SimpleX name and enter ", nameText(label ?? "", tld, "."), " For a channel, set it in the channel's profile.")),
     el("p", { class: "note center" }, NAME_CODE_NOTE),
@@ -1127,10 +1071,10 @@ function buildRegistered(s: OrderState): HTMLElement {
     el("div", { class: "yours-edit center" }, btn(linksAction(hasLinks(s.record!, null)), "quiet small", () => go(editUrl(view.id)))), qr] : null)
 }
 
-function registeredLead(view: api.RegistrationView, record: store.OrderRecord | null): string {
+function registeredLead(view: api.RegistrationView): string {
   const expiresAt = api.expiresAtOf(view)
   const until = expiresAt ? dateOf(expiresAt) : ""
-  return record ? `Registered until ${until}.` : `Registered until ${until} to ${shortAddress(view.owner)}. Its name code is not in this browser.`
+  return `Registered until ${until}.`
 }
 
 function buildEnded({ view, record, invoice }: OrderState): HTMLElement {
@@ -1156,7 +1100,6 @@ function buildTaken(s: OrderState): HTMLElement {
     ...balanceActions(s) },
     api.takenByOrder(view) ? stages(["failed", "", ""]) : stages(["done", "done", "failed"], reserved ? "Reserved" : "Taken"),
     note,
-    record ? null : alertBox("info", "key", "The name code is not in this browser", `Add it in Check your code to ${invoice ? "use the balance" : "choose another name"}.`),
     referenceLine(invoice?.invoiceId ?? view.id))
 }
 
@@ -1172,7 +1115,7 @@ function balanceActions({ view, invoice, record }: OrderState, same?: HTMLButton
   refund?.setAttribute("data-focus", REFUND)
   refund?.setAttribute("aria-haspopup", "dialog")
   if (codesOnly() && invoice) return { action: codeAction(), alt: refund }
-  if (!same) return { action: setAction(btn("Choose another name", "", another), false, record === null), alt: refund }
+  if (!same) return { action: btn("Choose another name", "", another), alt: refund }
   return { action: same, alt: refund }
 }
 
@@ -1182,7 +1125,7 @@ function buildFailed(s: OrderState, signal: AbortSignal): HTMLElement {
   const settled = supportCase(s)
   const continued = setAction(btn("Continue", "", () => void continueOrder()), s.busy === "continue", s.hold !== null)
   // with a code refused for good the order registers no name, so the page offers another search as the other endings do
-  const action = settled === "unread" ? (s.record ? continued : withoutRecord(""))
+  const action = settled === "unread" ? continued
     : s.codeRefused ? btn("Search a name", "quiet", () => go(searchLink(""))) : null
   holdEnds(signal)(s.hold !== null)
   const failedAt: StageState[] = view.commitTx === null ? ["failed", "", ""] : ["done", "done", "failed"]
@@ -1214,7 +1157,7 @@ async function continueOrder(): Promise<void> {
   const view = state.view!
   dispatch({ type: "continue-started" })
   try {
-    await api.reveal(view.id, await flow.revealFor(record, view.duration, await api.signFor(view.labelHash, view.owner)))
+    await api.reveal(flow.signerOf(record.ownerCode), view.id, await flow.revealFor(record, view.duration, await api.signFor(view.labelHash, view.owner)))
     reread(gen)
   } catch (e) {
     if (holdOn(e, LIMITED_LEAD, gen)) return
