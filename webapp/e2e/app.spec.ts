@@ -62,7 +62,7 @@ test("on a phone, Forget's two answers are an equal pair, both in view", async (
 })
 
 test("offline, the footer scrolls clear of the note, and its last link takes a click there", async ({ page, context }) => {
-  await page.goto("/")
+  await page.goto("/#/register")
   await page.getByRole("heading", { name: "Your SimpleX domain" }).waitFor()
   await context.setOffline(true)
   try {
@@ -187,7 +187,7 @@ test("the page's first frame is styled, on its ground with index.html's images a
   for (const theme of THEMES) {
     await page.emulateMedia({ colorScheme: theme })
     for (const load of ["load", "reload"]) {
-      await (load === "load" ? page.goto("/") : page.reload())
+      await (load === "load" ? page.goto("/#/register") : page.reload())
       await expect(page.locator("body > main h1")).toBeVisible()
       const frames = await recordedFrames<Painted>(page)
       const what = `${theme}, ${load}, every frame:\n${frameLog(frames)}`
@@ -205,7 +205,7 @@ test("a page whose stylesheet fails draws index.html's images at their own small
   await recordFrames(page, painted, true)
   for (const theme of THEMES) {
     await page.emulateMedia({ colorScheme: theme })
-    await page.goto("/")
+    await page.goto("/#/register")
     await page.evaluate(() => new Promise((drawn) => requestAnimationFrame(() => requestAnimationFrame(drawn))))
     const frames = await recordedFrames<Painted>(page)
     const what = `${theme}, every frame:\n${frameLog(frames)}`

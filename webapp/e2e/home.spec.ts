@@ -129,7 +129,7 @@ test("a popup and the phone's menu cover the whole window, moving nothing behind
 
 test("a phone's header is the symbol and a menu button, whose menu over the page leads everywhere the header and footer do", async ({ page }) => {
   await page.setViewportSize(PHONE)
-  await page.goto("/")
+  await page.goto("/#/register")
   const header = page.locator("body > header")
   await expect(header.getByRole("link", { name: "Check your code" })).toBeHidden()
   const button = header.getByRole("button", { name: "Menu" })
@@ -181,7 +181,7 @@ const placeholderContrast = (page: Page) => page.locator(".field input").first()
 })
 
 test("a field's placeholder reads at the contrast of body text in either theme", async ({ page }) => {
-  await page.goto("/")
+  await page.goto("/#/register")
   for (const dark of [false, true]) {
     await page.evaluate((d) => document.documentElement.classList.toggle("dark", d), dark)
     expect(await placeholderContrast(page), dark ? "dark" : "light").toBeGreaterThanOrEqual(TEXT_CONTRAST)

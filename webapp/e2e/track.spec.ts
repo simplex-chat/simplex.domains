@@ -130,7 +130,7 @@ function oneFrame(frames: Record<string, Frame[]>): void {
 
 test("every purchase step fits a laptop's and a phone's window, its heading and main button at one place on every step", async ({ page, request }) => {
   test.skip(!!process.env.BASE_URL, "the production build has no stand-in card form, and its card step needs Stripe's")
-  await page.goto("/")
+  await page.goto("/#/register")
   await fitsWindow(page, "1-home")
   // a taken name with both its links
   await search(page, "bakery")
@@ -564,7 +564,7 @@ const HEADLINE_GAPS = [32, 48]
 test("the home keeps its headline and search still as each kind of answer comes, at a laptop's and a phone's size", async ({ page, request }) => {
   for (const [i, size] of FIT_SIZES.entries()) {
     await page.setViewportSize(size)
-    await page.goto("/")
+    await page.goto("/#/register")
     await expect(page.locator(".home .search-field")).toBeVisible()
     await page.evaluate(() => document.fonts.ready.then(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)))))
     const before = await homeTops(page)
@@ -616,7 +616,7 @@ test.describe(() => {
         for (const size of FIT_SIZES) {
           await page.setViewportSize(size)
           await page.goto("/#/trademarks")
-          await page.goto("/")
+          await page.goto("/#/register")
           await expect(page.locator(".home .search-field")).toBeVisible()
           await page.evaluate(() => document.fonts.ready)
           const empty = await homeTops(page)
@@ -859,7 +859,7 @@ test("going offline and back moves neither the home's heading nor the review's, 
   }
   for (const size of FIT_SIZES) {
     await page.setViewportSize(size)
-    await page.goto("/")
+    await page.goto("/#/register")
     await page.evaluate(() => document.fonts.ready)
     await offlineAndBack(`the home at ${size.width}`)
     await toFullReview(page, uniqueLabel("offline"))
@@ -901,7 +901,7 @@ for (const length of [10, MAX_LABEL_LENGTH]) {
     await startOrder(page, label, { method: "btc" })
     for (const size of FIT_SIZES) {
       await page.setViewportSize(size)
-      await page.goto("/")
+      await page.goto("/#/register")
       await expect(page.locator(".home .search-field")).toBeVisible()
       await page.evaluate(() => document.fonts.ready.then(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)))))
       const before = await homeTops(page)

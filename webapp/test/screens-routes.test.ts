@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest"
-import { type CheckoutStep, checkoutStepOf, checkoutUrl, CODE_FROM_ORDER_URL, CODE_URL, EDIT_PATH, editUrl, fromOrder, type View, viewOf } from "../src/screens/routes.ts"
+import { type CheckoutStep, checkoutStepOf, checkoutUrl, CODE_FROM_ORDER_URL, CODE_URL, EDIT_PATH, editUrl, fromOrder, HOME_URL, panelOf, panelUrl, SEARCH_URL, type View, viewOf } from "../src/screens/routes.ts"
 
 describe("viewOf", () => {
   const cases: [string, string, View][] = [
@@ -17,7 +17,14 @@ describe("viewOf", () => {
     ["", "/code/x", "search"],
     ["", "/edit/reg-1_a", "edit"],
     ["", "/", "search"],
-    ["", "", "search"],
+    ["", "/register", "search"],
+    ["", "", "home"],
+    ["?utm_source=app_ios", "", "home"],
+    ["", "invest", "home"],
+    ["", "trademarks", "home"],
+    ["", "testing", "home"],
+    ["", "updates", "home"],
+    ["", "investor", "search"],
     ["", "/edit/", "search"],
     ["", "/unknown", "search"],
   ]
@@ -26,6 +33,23 @@ describe("viewOf", () => {
       expect(viewOf(new URLSearchParams(query), path)).toBe(view)
     })
   }
+})
+
+describe("the home's panels", () => {
+  it("are opened by the countdown's own links, which the home route reads back", () => {
+    for (const panel of ["invest", "trademarks", "testing", "updates"] as const) {
+      const path = panelUrl(panel).slice("#".length)
+      expect(panelOf(path)).toBe(panel)
+      expect(viewOf(new URLSearchParams(), path)).toBe("home")
+    }
+    expect(panelOf("")).toBeNull()
+    expect(panelOf("/trademarks")).toBeNull()
+  })
+
+  it("leave the home for the search at its own address", () => {
+    expect(viewOf(new URLSearchParams(), HOME_URL.replace(/^\//, ""))).toBe("home")
+    expect(viewOf(new URLSearchParams(), SEARCH_URL.slice("/#".length))).toBe("search")
+  })
 })
 
 describe("checkoutStepOf and checkoutUrl", () => {

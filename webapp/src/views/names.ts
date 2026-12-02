@@ -10,7 +10,7 @@ import {
   initialRestore, lapsed, lateLine, ranOut, moneyReached, nameRows, ORDER_CHIP_WORDS, paidLine, type ListEvent, type ListState, NOT_SAVED, phaseChip, reduceEdit,
   reduceList, reduceRestore, REFUSALS, registrableAgain, ROW_CHIPS, rowsDrawn, unanswered, type RestoreEvent, type RestoreState, type RowSeen, type CodeCheck, screenOfEdit, type Stored, waitsToSign,
 } from "../screens/names.ts"
-import { checkoutUrl, CODE_URL, editUrl } from "../screens/routes.ts"
+import { checkoutUrl, CODE_URL, editUrl, SEARCH_URL } from "../screens/routes.ts"
 import * as session from "../session.ts"
 import type { AppliedCode } from "../session.ts"
 import * as store from "../store.ts"
@@ -26,7 +26,6 @@ import { holdEnd, holdEnder, holdFrom, holding, holdNotice, secondsLeft, tabHold
 import { rowName } from "./terms.ts"
 
 const UNREAD_RETRY_MS = 5_000
-const HOME = "/#/"
 const NAMES_TITLE = "Your names"
 const READING = "Reading your names…"
 const CODE_CHECKING = "Checking"
@@ -235,8 +234,8 @@ function forgetQuestion(s: ListState): HTMLElement | null {
 }
 
 // nothing kept yet: the ways to a first name, as a step
-const emptyNames = (s: ListState) => asStep(screen({ title: NAMES_TITLE, lead: leadOf(s.canPersist), back: HOME,
-  action: btn("Find a name", "", () => go(HOME)), alt: el("a", { href: CODE_URL }, "Add a name code") },
+const emptyNames = (s: ListState) => asStep(screen({ title: NAMES_TITLE, lead: leadOf(s.canPersist), back: SEARCH_URL,
+  action: btn("Find a name", "", () => go(SEARCH_URL)), alt: el("a", { href: CODE_URL }, "Add a name code") },
   el("div", { class: "card none" }, el("b", {}, "No names in this browser yet"),
     el("p", { class: "note center" }, "A name you register here shows in this list. To see a name you registered in another browser, add its name code."))))
 
@@ -256,7 +255,7 @@ function buildNames(s: ListState, signal: AbortSignal): HTMLElement {
   const names = [...s.pending.map((p) => pendingRow(p, s, open, signal)), ...rows.map((o) => orderRow(o, asDrawn(o)))]
   const balances = balanceRows(s)
   if (!names.length && !orders.length && !balances.length && !s.codes.length) return emptyNames(s)
-  return screen({ title: NAMES_TITLE, lead: leadOf(s.canPersist), back: HOME },
+  return screen({ title: NAMES_TITLE, lead: leadOf(s.canPersist), back: SEARCH_URL },
     names.length || done ? el("div", { class: "card list" }, names.length ? names : el("p", { class: "note" }, "No names in this browser yet.")) : null,
     done ? null : el("p", { class: "note reading", role: "status" }, READING),
     done && balances.length ? [el("h2", { class: "label" }, "Balance"), el("div", { class: "card list" }, balances.map((b) => balanceRow(b, s)))] : null,
@@ -391,7 +390,7 @@ function codeRow(c: store.CodeRecord, s: ListState, signal: AbortSignal): HTMLEl
   copy.dataset.focus = `${c.code}-copy`
   const [text, tone] = check === undefined ? [CODE_CHECKING, ""] : check === "unchecked" ? [ROW_CHIPS.unchecked, "warn"] : CODE_CHIPS[check]
   // an unused code registers the names this tab finds from now on
-  const use = check === "unused" ? small("Use", `${c.code}-use`, () => { session.setActiveCode({ display: c.code, minLength: c.minLength, years: c.years }); go(HOME) }) : null
+  const use = check === "unused" ? small("Use", `${c.code}-use`, () => { session.setActiveCode({ display: c.code, minLength: c.minLength, years: c.years }); go(SEARCH_URL) }) : null
   const state = checkAgainAt === undefined ? chip(text, tone, check === undefined || check === "unused") : chip("", "warn")
   const node = row(c.code, el("b", { class: "mono" }, c.code), [`A free name of ${c.minLength} or more letters, for ${c.years} years${SEP}`, el("span", { class: "nowrap" }, `added ${dateOf(Date.parse(c.addedAt) / 1000)}`)],
     chipRoom(state, CODE_CHIP_WORDS), [use, copy])
@@ -441,7 +440,7 @@ function heard(v: CodeVerdict | null): void {
 function useCode(code: AppliedCode): void {
   if (!store.codes().some((c) => c.code === code.display)) store.addCode({ code: code.display, minLength: code.minLength, years: code.years, addedAt: new Date().toISOString() })
   session.setActiveCode(code)
-  go(HOME)
+  go(SEARCH_URL)
 }
 
 async function addNameCode(verdict: Extract<CodeVerdict, { kind: "owner" }>): Promise<void> {
@@ -485,7 +484,7 @@ function buildCheck(c: typeof check, signal: AbortSignal): HTMLElement {
   holdEnder(signal, () => dispatchRestore({ type: "hold-ended" }))(c.restore.hold !== null)
   const note = c.restore.hold ? holdNotice(c.restore.hold, signal) : refusal ? alertBox("danger", "alert", refusal.title, refusal.text)
     : c.verdict?.kind === "prepaid" ? el("p", { class: "note center" }, "Search for a name; it shows as Free.") : null
-  return screen({ title: "Check your code", lead: checkLead(), back: HOME, action: checkAction(c) },
+  return screen({ title: "Check your code", lead: checkLead(), back: SEARCH_URL, action: checkAction(c) },
     codeField(`${CHECK_CODE}-field`, "Code", heard), keptLive("check-note", undefined, note))
 }
 
@@ -661,7 +660,7 @@ const EDIT_BUILDERS: Record<EditKind, Builder<EditState>> = {
 }
 
 export function trademarksPage(): void {
-  draw("trademarks", () => screen({ title: "Trademark owners", lead: "Some names are reserved and cannot be bought.", back: HOME },
+  draw("trademarks", () => screen({ title: "Trademark owners", lead: "Some names are reserved and cannot be bought.", back: SEARCH_URL },
     el("p", {}, "If you own a trademark and want the matching name reserved for you, write to ", el("a", { href: `mailto:${CONTACT_EMAIL}` }, CONTACT_EMAIL),
       " with the name and proof that you own the mark. A reserved name can only be registered by the SimpleX team for its owner.")))
 }

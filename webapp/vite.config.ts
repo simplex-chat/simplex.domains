@@ -1,16 +1,48 @@
 /// <reference types="vitest/config" />
-import { defineConfig } from "vite"
+import { createHash } from "node:crypto"
+import { defineConfig, loadEnv, type Plugin } from "vite"
 import { serviceWorker } from "./sw/plugin.ts"
 
 const MOCK = process.env.MOCK_URL ?? "http://127.0.0.1:8099"
-// README.md's production policy, so the e2e tests run with BASE_URL at the preview meet it
-const CSP = "default-src 'self'; script-src 'self' 'sha256-i5ar+ITNdQiucbmin4/AN6DAY5LbAWeq3at+RiFoUoY=' 'sha256-lxURZtAGLIPkeIfIfFjl4UIJp4ElJWSbFqE1ktKB8hk=' 'sha256-djvAKNENifE9sLU9+NrLdzdGftMgCwpvCvH/MAbkElY=' https://js.stripe.com https://*.js.stripe.com; frame-src https://js.stripe.com https://*.js.stripe.com https://hooks.stripe.com; connect-src 'self' https://api.stripe.com; img-src 'self' data:; style-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'"
+const SIGNUP_ORIGIN = "https://chat.us2.list-manage.com"
 
-export default defineConfig({
-  server: { port: 5173, strictPort: true, proxy: { "/api": MOCK, "/control": MOCK } },
-  preview: { port: 4173, strictPort: true, proxy: { "/api": MOCK, "/control": MOCK }, headers: { "Content-Security-Policy": CSP } },
-  build: { target: "es2022" },
-  plugins: [serviceWorker()],
-  // e2e/ holds Playwright's tests, which need the browser and the dev backend
-  test: { include: ["test/**/*.test.ts"] },
+const INLINE_SCRIPT = /<script>([\s\S]*?)<\/script>/g
+const hashOf = (script: string) => `'sha256-${createHash("sha256").update(script).digest("base64")}'`
+
+const policyOf = (html: string, apiOrigin: string) => [
+  "default-src 'self'",
+  `script-src 'self' ${[...html.matchAll(INLINE_SCRIPT)].map((m) => hashOf(m[1])).join(" ")} https://js.stripe.com https://*.js.stripe.com`,
+  "frame-src https://js.stripe.com https://*.js.stripe.com https://hooks.stripe.com",
+  `connect-src 'self'${apiOrigin ? ` ${apiOrigin}` : ""} https://api.stripe.com`,
+  "img-src 'self' data: https://*.stripe.com",
+  "style-src 'self'",
+  "object-src 'none'",
+  "base-uri 'none'",
+  `form-action ${SIGNUP_ORIGIN}`,
+].join("; ")
+
+function sitePage(apiOrigin: string): Plugin {
+  return {
+    name: "site-page",
+    transformIndexHtml: {
+      order: "post",
+      handler(html, ctx) {
+        const page = html.replace('href="/api/config"', `href="${apiOrigin}/api/config"`)
+        if (!ctx.bundle) return page
+        return page.replace("<head>", `<head>\n<meta http-equiv="Content-Security-Policy" content="${policyOf(page, apiOrigin)}">\n<meta name="referrer" content="strict-origin-when-cross-origin">`)
+      },
+    },
+  }
+}
+
+export default defineConfig(({ mode }) => {
+  const apiOrigin = loadEnv(mode, process.cwd(), "VITE_").VITE_API_ORIGIN ?? ""
+  return {
+    server: { port: 5173, strictPort: true, proxy: { "/api": MOCK, "/control": MOCK } },
+    preview: { port: 4173, strictPort: true, proxy: { "/api": MOCK, "/control": MOCK } },
+    build: { target: "es2022" },
+    plugins: [sitePage(apiOrigin), serviceWorker(apiOrigin)],
+    // e2e/ holds Playwright's tests, which need the browser and the dev backend
+    test: { include: ["test/**/*.test.ts"] },
+  }
 })

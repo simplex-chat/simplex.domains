@@ -34,7 +34,7 @@ test("a slow answer to an earlier search never replaces the latest one", async (
     }
     await route.continue()
   })
-  await page.goto("/")
+  await page.goto("/#/register")
   const name = page.getByLabel("Name", { exact: true })
   await name.fill(slow)
   await name.press("Enter")
@@ -66,7 +66,7 @@ test("Back from the payment lands once on the search, past the checkout's steps,
   expect(await page.evaluate(() => history.length), "the checkout's entries gave way to the order").toBe(entries + 1)
   await page.goBack()
   await expect(page.getByLabel("Name", { exact: true })).toHaveValue(label)
-  expect(new URL(page.url()).hash).toBe(`#/?name=${label}`)
+  expect(new URL(page.url()).hash).toBe(`#/register?name=${label}`)
   await page.goForward()
   await expect(page.getByRole("heading", { name: "Pay with Bitcoin" })).toBeVisible()
 })
@@ -93,7 +93,7 @@ test("a card payment settled while its page was closed frees checkout", async ({
   const { invoiceId } = await startOrder(page, uniqueLabel("frees"), { method: "card" })
   await onStep(page).getByRole("button", { name: /^Pay \$/ }).click()
   await expect(page.getByText("Waiting for Stripe to confirm")).toBeVisible()
-  await page.goto("/")
+  await page.goto("/#/register")
   await control(request, `settle/${invoiceId}`)
   await search(page, uniqueLabel("next"))
   await toReview(page)
@@ -383,7 +383,7 @@ test("Your names draws a row as last read while the service's config cannot be r
 
 test("a code Your names could not check is checked again while the page stays open", async ({ page, request }) => {
   const { code } = await control(request, "code", { minLength: 6 }) as { code: string }
-  await page.goto("/")
+  await page.goto("/#/register")
   await page.evaluate((c) => localStorage.setItem(`simplex-names:code:${c}`, JSON.stringify({ code: c, minLength: 6, years: 2, addedAt: new Date().toISOString() })), code)
   let refused = true
   await page.route("**/api/code/check", (route) => refused ? route.fulfill({ status: 503, json: { type: "provider_unavailable" } }) : route.continue())
@@ -401,7 +401,7 @@ test("Forget everything asks over the records stored now, another tab's included
   await expect(page.locator(".list-row")).toHaveCount(1)
   const { code } = await control(request, "code", { minLength: 6 }) as { code: string }
   const other = await page.context().newPage()
-  await other.goto("/")
+  await other.goto("/#/register")
   await other.evaluate((c) => localStorage.setItem(`simplex-names:code:${c}`, JSON.stringify({ code: c, minLength: 6, years: 2, addedAt: new Date().toISOString() })), code)
   await other.close()
   // the list was read when opened, so the other tab's code shows only once the question is asked
@@ -438,7 +438,7 @@ test("the checkout and the payment page fit a tablet's width rather than scroll 
   await search(page, uniqueLabel("tab"))
   await toReview(page)
   expect(await width()).toBeLessThanOrEqual(700)
-  await page.goto("/")
+  await page.goto("/#/register")
   await startOrder(page, uniqueLabel("tab2"), { method: "btc" })
   await expect(page.getByRole("heading", { name: "Pay with Bitcoin" })).toBeVisible()
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(700)
@@ -494,7 +494,7 @@ test("a rate-limited cancel holds, and the hold outlives the page drawing itself
   await expect(page.getByRole("button", { name: "Get a new invoice" })).toBeDisabled()
   await expect(page.getByText("Too many attempts")).toBeVisible()
   // the other actions of the tab wait too: search is paused, and adding a name code would wait
-  await page.getByRole("link", { name: "SimpleX names" }).click()
+  await page.evaluate(() => { location.hash = "#/register" })
   await expect(page.getByText(/Too many attempts\. Please try again in \d+ seconds/).first()).toBeVisible()
   await page.locator("body > header").getByRole("link", { name: "Check your code" }).click()
   await codeField(page).fill(await page.evaluate(() => Object.values(localStorage).map((v) => { try { return JSON.parse(v).ownerCode as string } catch { return "" } }).find(Boolean)!))
@@ -616,7 +616,7 @@ test("Back returns to where a page was left, a slow page included, and a reload 
   // The home fills one screen, so a short window leaves it room to scroll. The dev server draws a reload's first frame
   // before its styles, so the place is one that unstyled frame reaches too.
   await page.setViewportSize({ width: 1280, height: 300 })
-  await page.goto("/")
+  await page.goto("/#/register")
   await expect.poll(() => page.evaluate((most) => Math.min(most, document.documentElement.scrollHeight - innerHeight), HOME_PLACE_PX)).toBe(HOME_PLACE_PX)
   const place = HOME_PLACE_PX
   await page.evaluate((y) => scrollTo(0, y), place)
@@ -794,7 +794,7 @@ test("a press on Your names shows its page at once, marked in the header or the 
       await new Promise((wait) => setTimeout(wait, ADDED_LATENCY_MS))
       await route.continue()
     })
-    await page.goto("/")
+    await page.goto("/#/register")
     await expect(page.getByRole("heading", { name: "Your SimpleX domain" })).toBeVisible()
     await page.evaluate(() => {
       const w = window as unknown as { __pressed: number; __shown: number }

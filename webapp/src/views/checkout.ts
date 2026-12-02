@@ -11,7 +11,7 @@ import {
   awaitsCode, changeOf, codeEntry, type CheckoutEvent, type CheckoutKind, type CheckoutState, initialState, METHODS, reduce, screenOf, stepFor, type WaitingOrder,
 } from "../screens/checkout.ts"
 import { CODES_ONLY, codesOnly } from "../mode.ts"
-import { type CheckoutStep, checkoutUrl, CODE_URL } from "../screens/routes.ts"
+import { type CheckoutStep, checkoutUrl, CODE_URL, SEARCH_URL } from "../screens/routes.ts"
 import { ticked } from "../screens/terms.ts"
 import * as session from "../session.ts"
 import * as store from "../store.ts"
@@ -50,7 +50,7 @@ let pageRoute = -1
 // The name code is made as its step opens and kept as pending, so Your names lists it before any order exists.
 export function checkoutPage(asked: CheckoutStep): void {
   const stored = session.checkout()
-  if (!stored) return redirect("/#/")
+  if (!stored) return redirect(SEARCH_URL)
   const step = stepFor(stored, asked)
   if (step !== asked) return redirect(checkoutUrl(step))
   session.setCheckout({ ...stored, step, ownerCode: stored.ownerCode ?? (step === "code" ? flow.newOwnerCode() : null) })

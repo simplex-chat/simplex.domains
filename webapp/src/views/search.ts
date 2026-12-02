@@ -10,7 +10,7 @@ import { codesOnly } from "../mode.ts"
 import { foldLabel, MAX_LABEL_LENGTH, MIN_LABEL_LENGTH } from "../names.ts"
 import { type Hold, LIMITED_LEAD } from "../screens/hold.ts"
 import { ranOut, registrableAgain } from "../screens/names.ts"
-import { checkoutUrl, CODE_URL } from "../screens/routes.ts"
+import { checkoutUrl, CODE_URL, SEARCH_URL } from "../screens/routes.ts"
 import {
   type Answer, codeCover, coverOf, initialSearch, type Opening, reduce, returnedTo, screenOf, searchDue, type SearchEvent,
   orderCode, type OrderRead, ownOrders, type OwnOrders, type SearchKind, searchLocked, type SearchState,
@@ -84,7 +84,7 @@ function submit(): void {
   const params = new URLSearchParams(location.hash.split("?")[1] ?? "")
   if (params.get("name") !== label) {
     params.set("name", label)
-    history.replaceState(history.state, "", `/#/?${params}`)
+    history.replaceState(history.state, "", `${SEARCH_URL}?${params}`)
   }
   // the name searched is in the URL, which a reload draws again, so the field holds nothing a reload would lose
   if (field) field.defaultValue = label

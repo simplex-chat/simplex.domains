@@ -2,6 +2,7 @@
 import { alertBox, announce, btn, copyButton, el, fitNames, icon, type Kid, liveRegion, reducedMotion, refill, type Tone, waitOut } from "../dom.ts"
 import type { IconName } from "../icons.ts"
 import { type Hold, LIMITED_LEAD } from "../screens/hold.ts"
+import { SEARCH_URL } from "../screens/routes.ts"
 import * as session from "../session.ts"
 import * as store from "../store.ts"
 import { secondsLeft } from "./hold.ts"
@@ -126,7 +127,7 @@ export function go(url: string): void {
   if (!reloadedForRoute()) rerender()
 }
 
-export const searchLink = (label: string, order?: string) => `/#/?${new URLSearchParams(order ? { name: label, order } : { name: label })}`
+export const searchLink = (label: string, order?: string) => `${SEARCH_URL}?${new URLSearchParams(order ? { name: label, order } : { name: label })}`
 
 // for a page that sends the buyer elsewhere: replacing the entry keeps Back and Forward usable
 export function redirect(url: string): void {

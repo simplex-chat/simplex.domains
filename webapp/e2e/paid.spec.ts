@@ -780,7 +780,7 @@ test("a card order waits for Stripe, blocks a second card order meanwhile, then 
   await expect(onStep(page).getByRole("button", { name: "Cancel this invoice" })).toBeVisible()
   await shot(page, "N10b-card-confirming")
 
-  await page.goto("/")
+  await page.goto("/#/register")
   await page.getByLabel("Name", { exact: true }).fill(uniqueLabel("second"))
   await page.getByLabel("Name", { exact: true }).press("Enter")
   await toReview(page)
@@ -819,7 +819,7 @@ test("the card form stays in place while another tab writes the order, the same 
   })
   const key = await page.evaluate((id) => Object.keys(localStorage).find((k) => k.startsWith("simplex-names:order:") && localStorage.getItem(k)!.includes(id))!, invoiceId)
   const other = await page.context().newPage()
-  await other.goto("/")
+  await other.goto("/#/register")
   const writes: ((k: string) => void)[] = [
     (k) => localStorage.setItem(k, `${localStorage.getItem(k)!} `),
     (k) => localStorage.setItem(k, JSON.stringify({ ...JSON.parse(localStorage.getItem(k)!), contact: "https://smp8.simplex.im/a#S1" })),

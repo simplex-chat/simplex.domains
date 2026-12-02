@@ -39,7 +39,7 @@ function seedPageRandom(seed: string): void {
 
 const countdowns = (page: Page): Locator[] =>
   [page.locator("body > main .time"), page.locator("body > main .countdown b"), page.locator('body > main .sr-only + [aria-hidden="true"] > span'),
-    page.locator("body > main .pay-status .sized > span > span"), page.locator("video")]
+    page.locator("body > main .pay-status .sized > span > span"), page.locator("video"), page.locator("body > main .cd-big")]
 
 type Size = typeof SIZES[number][0]
 
@@ -379,8 +379,28 @@ const UNFETCHED_LINKS = { contact: contactLink("Off"), channel: channelLink("Off
 const seven = (id: string) => `s${([...id].reduce((h, c) => Math.imul(h ^ c.charCodeAt(0), 16777619) >>> 0, 2166136261) % 36 ** 6).toString(36).padStart(6, "0")}`
 
 screen(124, "home-empty", async ({ page }) => {
-  await page.goto("/")
+  await page.goto("/#/register")
   await expect(nameField(page)).toBeVisible()
+})
+screen(3200, "landing", async ({ page }) => {
+  await page.goto("/")
+  await expect(page.locator("body > main > .launch")).toBeVisible()
+})
+for (const [slot, panel, title] of [[3202, "invest", "Invest to claim your name before the sale"], [3204, "trademarks", "Own a trademark?"],
+  [3206, "testing", "Register a test SimpleX name"], [3208, "updates", "Get launch updates"]] as const) {
+  screen(slot, `landing-${panel}`, async ({ page }) => {
+    await page.goto(`/#${panel}`)
+    await expect(page.getByRole("dialog", { name: title })).toBeVisible()
+  })
+}
+screen(3210, "moved-line", async ({ page }) => {
+  await page.goto("/#/register")
+  await expect(nameField(page)).toBeVisible()
+  await page.evaluate(async (chrome) => {
+    const { movedLine } = await import(chrome) as { movedLine: (site: string) => HTMLElement }
+    document.querySelector("body > header")!.after(movedLine("https://simplex.domains"))
+  }, "/src/views/chrome.ts")
+  await expect(page.locator("body > .moved")).toBeVisible()
 })
 screen(126, "home-searching", async ({ page, id }) => {
   await page.route("**/api/name/**", held)
@@ -402,7 +422,7 @@ screen(132, "home-rule-chars", async ({ page }) => {
 screen(134, "home-checking", async ({ page, request, id }) => {
   let asked = 0
   await page.route("**/api/name/**", (route) => asked++ === 0 ? route.fallback() : held())
-  await page.goto("/")
+  await page.goto("/#/register")
   await control(request, "search", { limitSeconds: 1 })
   await searchHere(page, id)
   await expect(page.locator(".answer .line", { hasText: "Checking the name" })).toBeVisible({ timeout: 30_000 })
@@ -553,12 +573,12 @@ screen(198, "home-codes-only-covered", async (r) => {
 })
 screen(200, "home-header-code-chip", async (r) => { await withCode(r, 7) })
 screen(204, "home-phone-menu", async ({ page }) => {
-  await page.goto("/")
+  await page.goto("/#/register")
   await page.getByRole("button", { name: "Menu" }).click()
   await expect(page.getByRole("button", { name: "Close menu" })).toBeVisible()
 }, { sizes: ["phone"], before: "phone" })
 screen(206, "home-offline", async ({ page }) => {
-  await page.goto("/")
+  await page.goto("/#/register")
   await expect(nameField(page)).toBeVisible()
   await page.evaluate(() => {
     Object.defineProperty(navigator, "onLine", { get: () => false })
