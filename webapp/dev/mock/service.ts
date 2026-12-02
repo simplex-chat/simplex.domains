@@ -721,6 +721,7 @@ export async function createInvoice(body: Record<string, unknown>): Promise<Reco
 }
 
 export async function invoiceOrderAs(owner: Address, command: Record<string, unknown>): Promise<Record<string, unknown>> {
+  refuseInDowntime()
   const order = orderOfCommand(owner, command.order)
   const method = command.method
   if (!isMethod(method)) throw badRequest()
@@ -871,6 +872,7 @@ export async function registerWithCode(body: Record<string, unknown>): Promise<R
 }
 
 export async function codeOrderAs(owner: Address, command: Record<string, unknown>): Promise<Record<string, unknown>> {
+  refuseInDowntime()
   if (typeof command.code !== "string") throw badRequest()
   const order = orderOfCommand(owner, command.order)
   const { hash, row } = prepaidOf(command.code)
@@ -1287,6 +1289,7 @@ export async function selectName(registrationId: string, body: Record<string, un
 }
 
 export async function selectNameAs(owner: Address, command: Record<string, unknown>): Promise<Record<string, unknown>> {
+  refuseInDowntime()
   const reg = ownRegistration(String(command.registrationId), owner)
   return selected(reg, orderOfCommand(reg.owner, command.order), objectOf(command.reveal))
 }
