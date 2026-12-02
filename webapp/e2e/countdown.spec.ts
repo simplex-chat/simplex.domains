@@ -10,7 +10,8 @@ const PANELS = [
 ] as const
 
 test("the home counts down to the sale, with the store's header and its own links in place of the invest note and the footer", async ({ page }) => {
-  await page.clock.install({ time: TWO_DAYS_BEFORE })
+  await page.clock.install({ time: TWO_DAYS_BEFORE - 60_000 })
+  await page.clock.pauseAt(TWO_DAYS_BEFORE)
   await page.goto("/")
   const home = page.locator(LAUNCH)
   await expect(home.getByRole("heading", { name: "Your SimpleX domain" })).toBeVisible()
@@ -32,14 +33,14 @@ test("the home's addresses open its panels, which close back to the home", async
     await expect(dialog).toBeVisible()
     await dialog.getByRole("button", { name: "Close" }).click()
     await expect(dialog).toHaveCount(0)
-    expect(new URL(page.url()).hash, panel).toBe("")
+    await expect.poll(() => new URL(page.url()).hash, { message: panel }).toBe("")
     await expect(page.locator(LAUNCH)).toBeVisible()
   }
   await onStep(page).getByRole("link", { name: "Invest to claim your name" }).click()
   await expect(page.getByRole("dialog", { name: PANELS[0][1] })).toBeVisible()
   await page.keyboard.press("Escape")
   await expect(page.getByRole("dialog")).toHaveCount(0)
-  expect(new URL(page.url()).hash).toBe("")
+  await expect.poll(() => new URL(page.url()).hash).toBe("")
   await page.goto("/#testing")
   await expect(page.locator(LAUNCH)).toBeVisible()
   await expect(page.getByRole("dialog")).toHaveCount(0)
@@ -63,7 +64,7 @@ test("Register with code opens Check your code at /code, and the logo leads home
   expect(new URL(page.url()).pathname).toBe("/code")
   await page.locator("body > header a.brand").click()
   await expect(page.locator(LAUNCH)).toBeVisible()
-  expect([new URL(page.url()).pathname, new URL(page.url()).hash]).toEqual(["/", ""])
+  await expect.poll(() => [new URL(page.url()).pathname, new URL(page.url()).hash]).toEqual(["/", ""])
 })
 
 test("/register, /code and /names open their screens from a cold load, and a search at /register keeps its name in the address", async ({ page }) => {

@@ -146,7 +146,7 @@ function refused(res: ServerResponse, e: HttpError): void {
 }
 
 const CORS = { "access-control-expose-headers": "Date, Retry-After", vary: "Origin" }
-const PREFLIGHT = { "access-control-allow-methods": "GET, POST", "access-control-allow-headers": "content-type, simplex-session, simplex-signature", "access-control-max-age": "86400" }
+const PREFLIGHT = { "access-control-allow-methods": "GET, POST", "access-control-allow-headers": "content-type, simplex-session, simplex-signature, x-forwarded-for", "access-control-max-age": "86400" }
 
 const server = createServer(async (req, res) => {
   const url = new URL(req.url ?? "/", "http://mock")

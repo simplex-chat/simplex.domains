@@ -494,7 +494,12 @@ test("a rate-limited cancel holds, and the hold outlives the page drawing itself
   await expect(page.getByRole("button", { name: "Get a new invoice" })).toBeDisabled()
   await expect(page.getByText("Too many attempts")).toBeVisible()
   // the other actions of the tab wait too: search is paused, and adding a name code would wait
-  await page.evaluate(() => { location.hash = "#/register" })
+  await page.evaluate(() => {
+    const search = Object.assign(document.createElement("a"), { href: "/register" })
+    document.body.append(search)
+    search.click()
+    search.remove()
+  })
   await expect(page.getByText(/Too many attempts\. Please try again in \d+ seconds/).first()).toBeVisible()
   await page.locator("body > header").getByRole("link", { name: "Check your code" }).click()
   await codeField(page).fill(await page.evaluate(() => Object.values(localStorage).map((v) => { try { return JSON.parse(v).ownerCode as string } catch { return "" } }).find(Boolean)!))
@@ -622,7 +627,7 @@ test("Back returns to where a page was left, a slow page included, and a reload 
   await page.evaluate((y) => scrollTo(0, y), place)
   // clicked from inside the page: a pointer click first scrolls the header's link into view, which WebKit does even
   // for a link always in view, moving the place it then leaves
-  await page.locator("header .top-links a[href='/#/names']").dispatchEvent("click")
+  await page.locator("header .top-links a[href='/names']").dispatchEvent("click")
   await expect(page.getByRole("heading", { name: "Your names" })).toBeVisible()
   expect(await page.evaluate(() => scrollY)).toBe(0)
   await page.evaluate(() => history.back())
@@ -639,7 +644,7 @@ test("Back returns to where a page was left, a slow page included, and a reload 
   await expect.poll(scrollRoom).toBeGreaterThan(100)
   const orderPlace = await scrollRoom()
   await page.evaluate((y) => scrollTo(0, y), orderPlace)
-  await page.locator("header .top-links a[href='/#/names']").dispatchEvent("click")
+  await page.locator("header .top-links a[href='/names']").dispatchEvent("click")
   await expect(page.getByRole("heading", { name: "Your names" })).toBeVisible()
   const slow = onCommand("readInvoice", async (route) => {
     await new Promise((resolve) => setTimeout(resolve, 900))

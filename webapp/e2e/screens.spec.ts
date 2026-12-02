@@ -382,26 +382,6 @@ screen(124, "home-empty", async ({ page }) => {
   await page.goto("/register")
   await expect(nameField(page)).toBeVisible()
 })
-screen(3200, "landing", async ({ page }) => {
-  await page.goto("/")
-  await expect(page.locator("body > main > .launch")).toBeVisible()
-})
-for (const [slot, panel, title] of [[3202, "invest", "Invest to claim your name before the sale"], [3204, "trademarks", "Own a trademark?"],
-  [3208, "updates", "Get launch updates"]] as const) {
-  screen(slot, `landing-${panel}`, async ({ page }) => {
-    await page.goto(`/#${panel}`)
-    await expect(page.getByRole("dialog", { name: title })).toBeVisible()
-  })
-}
-screen(3210, "moved-line", async ({ page }) => {
-  await page.goto("/register")
-  await expect(nameField(page)).toBeVisible()
-  await page.evaluate(async (chrome) => {
-    const { movedLine } = await import(chrome) as { movedLine: (site: string) => HTMLElement }
-    document.querySelector("body > header")!.after(movedLine("https://simplex.domains"))
-  }, "/src/views/chrome.ts")
-  await expect(page.locator("body > .moved")).toBeVisible()
-})
 screen(126, "home-searching", async ({ page, id }) => {
   await page.route("**/api/name/**", held)
   await search(page, id)
@@ -2573,5 +2553,25 @@ screen(3196, "names-row-failed-unread", async (r) => {
 screen(3198, "names-balance-ended", async (r) => {
   await faked(r, r.id, { ...failedFor("monthEnded"), balance: BALANCE }, {})
   await yourNames(r.page, [r.id])
+})
+screen(3200, "landing", async ({ page }) => {
+  await page.goto("/")
+  await expect(page.locator("body > main > .launch")).toBeVisible()
+})
+for (const [slot, panel, title] of [[3202, "invest", "Invest to claim your name before the sale"], [3204, "trademarks", "Own a trademark?"],
+  [3208, "updates", "Get launch updates"]] as const) {
+  screen(slot, `landing-${panel}`, async ({ page }) => {
+    await page.goto(`/#${panel}`)
+    await expect(page.getByRole("dialog", { name: title })).toBeVisible()
+  })
+}
+screen(3210, "moved-line", async ({ page }) => {
+  await page.goto("/register")
+  await expect(nameField(page)).toBeVisible()
+  await page.evaluate(async (chrome) => {
+    const { movedLine } = await import(chrome) as { movedLine: (site: string) => HTMLElement }
+    document.querySelector("body > header")!.after(movedLine("https://simplex.domains"))
+  }, "/src/views/chrome.ts")
+  await expect(page.locator("body > .moved")).toBeVisible()
 })
 
