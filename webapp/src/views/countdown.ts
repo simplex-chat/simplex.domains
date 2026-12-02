@@ -11,8 +11,6 @@ const SOURCE = /^[\w.-]{1,40}$/
 const PANEL_TITLE = "panel-title"
 const LEFT = "left"
 const SIGNUP = "https://chat.us2.list-manage.com/subscribe/post?u=ddd892b258ae36e5438e6d4e1&id=ad6037a2fe&f_id=0018f8e3f0"
-const TEST_NAMES = "https://testing-names.simplex.chat"
-const TEST_NAMES_GUIDE = "https://github.com/simplex-chat/simplex-chat/blob/master/docs/guide/register-simplex-name.md"
 const NEWS = "https://simplex.chat/news/"
 
 const pad = (n: number) => String(n).padStart(2, "0")
@@ -76,9 +74,7 @@ function countdown(source: string, signal: AbortSignal): HTMLElement {
       el("div", { class: "cd-links" },
         outside(wefunder(source), "", "Invest on Wefunder"),
         el("span", { class: "cd-dot" }, "·"),
-        el("a", { href: panelUrl("trademarks") }, "Trademark owners"),
-        el("span", { class: "cd-dot" }, "·"),
-        el("a", { href: panelUrl("testing") }, "Register a test name"))))
+        el("a", { href: panelUrl("trademarks") }, "Trademark owners"))))
 }
 
 const heading = (text: string) => el("h2", { id: PANEL_TITLE }, text)
@@ -100,12 +96,6 @@ function panelKids(panel: Panel, source: string): Kid[] {
       return [heading("Own a trademark?"),
         el("p", {}, "You can reserve the matching SimpleX domain before the sale starts. Email us at ", el("a", { href: `mailto:${CONTACT_EMAIL}` }, CONTACT_EMAIL),
           " or ", outside(SIMPLEX_SUPPORT, "", "connect in the SimpleX Chat app"), ".")]
-    case "testing":
-      return [heading("Register a test SimpleX name"),
-        el("p", {}, "You can register a free test name and use it with your channel or contact address in the SimpleX Chat app. Test names will stop working in the app when the SimpleX name sale starts."),
-        el("p", {}, "You will need an Ethereum wallet and to pay a transaction fee."),
-        cta(TEST_NAMES, "Register a test name"),
-        panelLink(TEST_NAMES_GUIDE, "How to register a test name")]
     case "updates":
       return [heading("Get launch updates"),
         el("p", {}, "We will email you updates about SimpleX names launch and other SimpleX Network news."),

@@ -37,13 +37,14 @@ describe("viewOf", () => {
 
 describe("the home's panels", () => {
   it("are opened by the countdown's own links, which the home route reads back", () => {
-    for (const panel of ["invest", "trademarks", "testing", "updates"] as const) {
+    for (const panel of ["invest", "trademarks", "updates"] as const) {
       const path = panelUrl(panel).slice("#".length)
       expect(panelOf(path)).toBe(panel)
       expect(viewOf(new URLSearchParams(), path)).toBe("home")
     }
     expect(panelOf("")).toBeNull()
     expect(panelOf("/trademarks")).toBeNull()
+    expect(panelOf("testing"), "the test names' panel, retired; its address opens the home").toBeNull()
   })
 
   it("leave the home for the search at its own address", () => {

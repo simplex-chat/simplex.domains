@@ -6,7 +6,6 @@ const LAUNCH = "body > main > .launch"
 const PANELS = [
   ["invest", "Invest to claim your name before the sale"],
   ["trademarks", "Own a trademark?"],
-  ["testing", "Register a test SimpleX name"],
   ["updates", "Get launch updates"],
 ] as const
 
@@ -41,6 +40,9 @@ test("the home's addresses open its panels, which close back to the home", async
   await page.keyboard.press("Escape")
   await expect(page.getByRole("dialog")).toHaveCount(0)
   expect(new URL(page.url()).hash).toBe("")
+  await page.goto("/#testing")
+  await expect(page.locator(LAUNCH)).toBeVisible()
+  await expect(page.getByRole("dialog")).toHaveCount(0)
 })
 
 test("a source in the address goes on to the Wefunder links and the updates form, past a panel's opening", async ({ page }) => {
