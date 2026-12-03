@@ -3,7 +3,7 @@ import * as api from "../api.ts"
 import { loadedSite, namesSite, readSite, saleOf } from "../config.ts"
 import { alertBox, announce, btn, codeDisplay, copyButton, el, gradName, icon, type Kid, link, nameCodeQr, nameText, refill, setAction, type Tone, waitOut } from "../dom.ts"
 import * as flow from "../flow.ts"
-import { bonusDays, bonusHint, clock, dateOf, dollars, freeDays, longClock, methodName, SEP, termEnd, timeOf } from "../format.ts"
+import { bonusDays, bonusHint, clock, dateOf, dollars, freeDays, methodName, SEP, termEnd, timeOf } from "../format.ts"
 import { methodMark } from "../icons.ts"
 import { paymentUri, qrSvg } from "../qr.ts"
 import {
@@ -20,6 +20,7 @@ import { hasLinks, linksAction } from "../screens/names.ts"
 import * as session from "../session.ts"
 import * as store from "../store.ts"
 import { type MountedCard, mountCard, publishableKey } from "../stripe.ts"
+import { saleWords } from "./chrome.ts"
 import { CODES_ONLY_LINE, CODES_ONLY_TITLE } from "./codes.ts"
 import { linkChat } from "./links.ts"
 import { NAME_CODE_NOTE, seenRegistered } from "./names.ts"
@@ -400,11 +401,9 @@ export function methodRadios(chosen: api.Method, unavailable: api.Method | undef
 
 function waitingNote(s: OrderState): [string, string, string] {
   const sale = saleOf(loadedSite())
-  const left = sale ? sale.opensAt - api.serviceSeconds() : 0
-  if (s.view!.phase.type !== "waiting") return ["", "", ""]
-  if (sale && !sale.open && left > 0) return ["The sale opens in ", longClock(left), "."]
-  if (sale && !sale.open) return ["The sale is opening…", "", ""]
-  return ["", "", ""]
+  const words = sale && !sale.open ? saleWords(sale) : null
+  if (s.view!.phase.type !== "waiting" || !words) return ["", "", ""]
+  return [words.lead, words.time, words.time ? "." : ""]
 }
 
 function buildWaiting(s: OrderState, signal: AbortSignal): HTMLElement {
@@ -1061,12 +1060,15 @@ async function orderFailed(e: unknown, gen: number, record: store.OrderRecord, m
     loadNextRouteAfresh()
     return dispatch({ type: "reorder-failed", note: CODES_ONLY_NOTE })
   }
+  const waiting = screenOf(state) === "waiting"
   if (e instanceof api.ApiError && e.code === "provider_unavailable") {
-    return dispatch({ type: "reorder-failed", note: { tone: "warn", icon: "alert", title: `${methodName(method)} is unavailable right now`,
-      text: "Please ", link: { text: "order the name again", href: searchLink(record.label), after: " to pay another way." } } })
+    return dispatch({ type: "reorder-failed", note: waiting ? warning(`${methodName(method)} is unavailable right now. Please choose another way to pay.`)
+      : { tone: "warn", icon: "alert", title: `${methodName(method)} is unavailable right now`,
+        text: "Please ", link: { text: "order the name again", href: searchLink(record.label), after: " to pay another way." } } })
   }
   if (holdOn(e, LIMITED_LEAD, gen)) return
-  dispatch({ type: "reorder-failed", note: { tone: "warn", icon: "alert", title: "The order could not be placed", text: "A new invoice was not created. Please try again in a moment." } })
+  dispatch({ type: "reorder-failed", note: waiting ? warning("The payment method was not changed. Please try again in a moment.")
+    : { tone: "warn", icon: "alert", title: "The order could not be placed", text: "A new invoice was not created. Please try again in a moment." } })
 }
 
 type StageState = "done" | "active" | "failed" | ""

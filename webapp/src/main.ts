@@ -78,7 +78,7 @@ async function readSale(): Promise<void> {
 }
 
 function followSale(): void {
-  if (loadedSite()?.sale) setInterval(() => void readSale(), SALE_READ_MS)
+  setInterval(() => { if (loadedSite()?.sale) void readSale() }, SALE_READ_MS)
 }
 
 function start(): void {

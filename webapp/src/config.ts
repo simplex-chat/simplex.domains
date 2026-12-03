@@ -71,12 +71,10 @@ export async function loadConfig(): Promise<void> {
   setPublishableKey(config.stripePublishableKey)
 }
 
-export async function refreshSale(): Promise<boolean> {
+export async function refreshSale(): Promise<void> {
   const config = await readConfig({ cache: "no-store" })
-  if (!config?.names || !site) return false
-  const changed = JSON.stringify(config.names.sale) !== JSON.stringify(site.sale)
+  if (!config?.names || !site) return
   site = { ...site, sale: config.names.sale }
-  return changed
 }
 
 export async function namesSite(): Promise<NamesSite> {
