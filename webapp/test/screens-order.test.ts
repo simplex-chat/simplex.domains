@@ -317,6 +317,9 @@ describe("reduce", () => {
     it("cancel-answered ends the cancel and leaves no note", () => {
       expect(reduce(reduce(paying, { type: "cancel-started" }), { type: "cancel-answered" })).toEqual(paying)
     })
+    it("reorder-answered ends a waiting order's change of method and leaves no note", () => {
+      expect(reduce(reduce(STATES.waiting, { type: "reorder-started" }), { type: "reorder-answered" })).toEqual(STATES.waiting)
+    })
     it("price-changed ends a new invoice's request with the new price", () => {
       const working = reduce(STATES["status:closed"], { type: "reorder-started" })
       expect(reduce(working, { type: "price-changed", price: 2500 })).toMatchObject({ busy: null, price: 2500 })

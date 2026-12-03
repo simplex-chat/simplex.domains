@@ -2597,7 +2597,7 @@ screen(3212, "presale-home", async (r) => {
 })
 screen(3214, "presale-queue", async (r) => {
   await queued(r)
-  await shown(r.page, /^Your place: 1 of \d+$/)
+  await shown(r.page, /^Your order: 1 of \d+$/)
 })
 screen(3216, "presale-queue-opening", async (r) => {
   await queued(r)
@@ -2608,7 +2608,7 @@ screen(3216, "presale-queue-opening", async (r) => {
 screen(3218, "presale-queue-closed", async (r) => {
   await queued(r)
   await control(r.request, "waiting-closed", { closedBy: "cancelled" })
-  await shown(r.page, "Another order paid for it before your turn came. Nothing was paid for this order.")
+  await shown(r.page, "This name was reserved before this invoice was ready.")
 })
 screen(3220, "names-row-queue", async (r) => {
   await queued(r)

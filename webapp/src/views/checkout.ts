@@ -2,14 +2,14 @@
 // with how it pays, and Pay.
 import * as api from "../api.ts"
 import { refreshSale } from "../config.ts"
-import { alertBox, announce, btn, codeDisplay, el, type Kid, line, link, nameText, setAction } from "../dom.ts"
+import { alertBox, announce, btn, codeDisplay, el, line, link, nameText, setAction } from "../dom.ts"
 import * as flow from "../flow.ts"
-import { bonusDays, bonusHint, dateOf, dollars, freeDays, methodName, termEnd } from "../format.ts"
-import { type Method, methodMark } from "../icons.ts"
+import { dollars, methodName } from "../format.ts"
+import type { Method } from "../icons.ts"
 import type { LinkKind } from "../names.ts"
 import { RETRY_MS } from "../screens/order.ts"
 import {
-  awaitsCode, changeOf, codeEntry, type CheckoutEvent, type CheckoutKind, type CheckoutState, initialState, METHODS, reduce, screenOf, stepFor, type WaitingOrder,
+  awaitsCode, changeOf, codeEntry, type CheckoutEvent, type CheckoutKind, type CheckoutState, initialState, reduce, screenOf, stepFor, type WaitingOrder,
 } from "../screens/checkout.ts"
 import { CODES_ONLY, codesOnly } from "../mode.ts"
 import { type CheckoutStep, checkoutUrl, CODE_URL, NAMES_URL, SEARCH_URL } from "../screens/routes.ts"
@@ -17,15 +17,15 @@ import { ticked } from "../screens/terms.ts"
 import * as session from "../session.ts"
 import * as store from "../store.ts"
 import { CODE_ERRORS, codeField, CODES_ONLY_LINE, CODES_ONLY_TITLE, type CodeVerdict } from "./codes.ts"
-import { CHECKING_LINK, linkChat, linkFieldsFor, linksSettled } from "./links.ts"
+import { CHECKING_LINK, linkFieldsFor, linksSettled } from "./links.ts"
 import {
   asStep, type Builder, currentRoute, draw, focusOn, go, goFrom, isRedraw, isRoute, kept, keptLive, limitScreen, outcome, redirect, refresh, screen, searchLink, supportVia, whenLeaving,
 } from "./shell.ts"
 import { holdEnd, holdEnder, holdFrom, holding, holdNotice, tabHold } from "./hold.ts"
-import { openedInstead, REFUSED_LINK, REPLACE_LINK } from "./order.ts"
+import { methodRadios, openedInstead, orderCardOf, REFUSED_LINK, REPLACE_LINK } from "./order.ts"
 import { readOrder } from "./search.ts"
 import { loadNextRouteAfresh } from "./served-mode.ts"
-import { CANT_SHOW, commitLink, communityCheck, NO_ORDERS, rowName, termsBox, termsChangedLine, termsText } from "./terms.ts"
+import { CANT_SHOW, commitLink, communityCheck, NO_ORDERS, termsBox, termsChangedLine, termsText } from "./terms.ts"
 
 const CHECKOUT_NOTE = "checkout-note"
 const SAVED_LABEL = "I have saved my name code"
@@ -156,40 +156,13 @@ async function showOpenOrder(signal: AbortSignal): Promise<void> {
   void follow(flow.signerOf(recent[at].ownerCode), open.invoiceId, signal, show, open)
 }
 
-const row = (what: string, value: Kid, cls?: string) => el("div", { class: `trow${cls ? ` ${cls}` : ""}` }, el("span", {}, what), el("span", {}, value))
-
-const BONUS_HINT = "bonus-hint"
-const HUSHED = "hushed"
-
-// The free days before the paid years start, with a hint saying why, which shows over the page on hover, focus or tap
-// and Escape hides.
-function term(years: number, termStart: number, now: number): Kid {
-  const free = freeDays(termStart, now)
-  if (free === 0) return `${years} years`
-  const days = el("button", { class: "days", type: "button", "aria-describedby": BONUS_HINT, "data-focus": "bonus" }, bonusDays(free))
-  const bonus = el("span", { class: "bonus" }, days, el("span", { class: "tip", id: BONUS_HINT, role: "tooltip" }, bonusHint(years, termStart)))
-  days.addEventListener("keydown", (e) => { if (e.key === "Escape") bonus.classList.add(HUSHED) })
-  days.addEventListener("blur", () => bonus.classList.remove(HUSHED))
-  bonus.addEventListener("mouseleave", () => bonus.classList.remove(HUSHED))
-  return [`${years} years `, bonus]
-}
-
 // The order as the search answered it, with the chats its links open, over its term, with the free days before it
 // starts, its end, and what it costs; a name registered with a code costs nothing. In codes-only mode every order is registered with a code.
 function orderCard(c: session.Checkout, codesOnly: boolean): HTMLElement {
   const y = years(c)
-  const now = api.serviceNow() / 1000
-  const name = `${c.label}.${c.chain.tld}`
-  const chats = api.LINK_KINDS.filter((kind) => c[kind]).map((kind) => linkChat(c[kind], kind, name, `chat-${kind}`))
-  const side = chats.length ? el("span", { class: "chats" }, chats) : null
-  return el("section", { class: "card order" },
-    el("div", { class: "row" }, rowName(c.label, c.chain.tld, c.community, "community"), side),
-    el("div", { class: "table" },
-      row("Term", term(y, c.termStart, now)),
-      row("Registered until", dateOf(termEnd(y, c.termStart, now))),
-      c.code || codesOnly || c.order?.method === "code" ? el("div", { class: "trow total" }, el("span", {}, "Free SimpleX name"))
-        : row("Total", c.order?.paid === c.price ? "Paid" : dollars(c.price), "total"),
-      c.code && y < c.code.years ? el("p", { class: "hint" }, `A community name is registered for ${y} years, not your code's ${c.code.years}.`) : null))
+  return orderCardOf({ label: c.label, tld: c.chain.tld, community: c.community, links: c, years: y, termStart: c.termStart,
+    total: c.code || codesOnly || c.order?.method === "code" ? null : c.order?.paid === c.price ? "Paid" : dollars(c.price),
+    hint: c.code && y < c.code.years ? `A community name is registered for ${y} years, not your code's ${c.code.years}.` : null })
 }
 
 // an order on its way is sent as it is: its method and code stay as they are until it is answered
@@ -204,26 +177,11 @@ function chooseMethod(m: Method): void {
 }
 
 function methodsBlock({ checkout: c, openOrder: order, sending }: CheckoutState): HTMLElement {
-  // one Tab stop for the group, as a radio group has; arrows move between the methods open to choose
-  const keyed = (e: KeyboardEvent, m: Method) => {
-    const open = METHODS.filter((other) => other !== state.checkout.unavailable)
-    const by = e.key === "ArrowRight" || e.key === "ArrowDown" ? 1 : e.key === "ArrowLeft" || e.key === "ArrowUp" ? -1 : 0
-    if (e.key === "Enter" || e.key === " ") chooseMethod(m)
-    else if (by) chooseMethod(open[(open.indexOf(m) + by + open.length) % open.length])
-    else return
-    e.preventDefault()
-  }
-  const radios = METHODS.map((m) => {
-    const [on, off] = [m === c.method, m === c.unavailable]
-    return el("div", { class: "method", role: "radio", "data-method": m, "data-focus": `method-${m}`, "aria-checked": String(on), "aria-disabled": off || sending ? "true" : undefined,
-      tabindex: on ? "0" : "-1", onclick: () => chooseMethod(m), onkeydown: (e: Event) => keyed(e as KeyboardEvent, m) },
-    methodMark(m), el("b", {}, methodName(m)))
-  })
   return el("section", { class: "pay-with" },
     order ? el("p", { class: "note other-order" }, "Another order is open. ",
       el("a", { class: "nowrap", href: store.invoiceUrl(order.invoiceId) }, "Open that order")) : null,
     c.unavailable ? line("warn", "alert", `${methodName(c.unavailable)} is unavailable right now. Please choose another way to pay.`) : null,
-    el("div", { class: "methods", role: "radiogroup", "aria-label": "Pay with" }, ...radios))
+    methodRadios(c.method, c.unavailable, sending, chooseMethod))
 }
 
 const HAVE_CODE = "have-code"

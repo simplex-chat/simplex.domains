@@ -168,7 +168,7 @@ export const waitsToSign = (view: RegistrationView, now: number) =>
   view.phase.type === "committed" && view.label === null && now / 1000 >= view.phase.revealAfter
 
 const PHASE_CHIPS: Record<Exclude<Phase, "closed">, [string, string]> = {
-  waiting: ["In the queue", "warn"],
+  waiting: ["Waiting", "warn"],
   unpaid: ["Waiting for payment", "warn"],
   queued: ["Registering", "brand"], committing: ["Registering", "brand"], committed: ["Registering", "brand"], registering: ["Registering", "brand"],
   registered: ["Registered", "ok"], ended: ["Cancelled", "bad"], taken: ["Taken first", "warn"], failed: ["Not registered", "bad"],
@@ -176,7 +176,7 @@ const PHASE_CHIPS: Record<Exclude<Phase, "closed">, [string, string]> = {
 
 const CHIPS = {
   sign: "Open to finish", cancelled: "Invoice cancelled", expired: "Invoice expired", closed: "Invoice closed", late: "Paid late", confirming: "Confirming payment", rest: "Waiting for the rest",
-  gone: "No longer available",
+  gone: "Not available",
 } as const
 export const ROW_CHIPS = { unchecked: "Not checked", lapsed: "Expired" } as const
 export const ORDER_CHIP_WORDS = [...new Set([...Object.values(ROW_CHIPS), ...Object.values(PHASE_CHIPS).map(([words]) => words), ...Object.values(CHIPS)])]

@@ -198,7 +198,7 @@ html.framed body > main:empty { min-height: calc(var(--step-h) + var(--screen-to
 .moved { grid-area: moved; padding: 12px clamp(16px, 3.4vw, 44px); background: var(--surface); border-bottom: 1px solid var(--surface-line); font-size: var(--fs-small); text-align: center; }
 .own-tab { padding: 24px 16px; text-align: center; }
 .sale-line { grid-area: sale; margin: 0; padding: 10px clamp(16px, 3.4vw, 44px); background: var(--surface); border-bottom: 1px solid var(--surface-line); font-size: var(--fs-small); font-variant-numeric: tabular-nums; text-align: center; }
-.queue-order { text-align: center; }
+.screen:has(> .screen-body .queue) .screen-head h1 { grid-column: 1 / -1; }
 .queue { display: grid; gap: 6px; justify-items: center; text-align: center; font-variant-numeric: tabular-nums; }
 .queue p { margin: 0; }
 .queue-place { font-size: var(--fs-h2); font-weight: 700; }

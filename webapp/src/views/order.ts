@@ -3,7 +3,8 @@ import * as api from "../api.ts"
 import { loadedSite, namesSite, readSite, saleOf } from "../config.ts"
 import { alertBox, announce, btn, codeDisplay, copyButton, el, gradName, icon, type Kid, link, nameCodeQr, nameText, refill, setAction, type Tone, waitOut } from "../dom.ts"
 import * as flow from "../flow.ts"
-import { clock, dateOf, dollars, longClock, methodName, SEP, timeOf } from "../format.ts"
+import { bonusDays, bonusHint, clock, dateOf, dollars, freeDays, longClock, methodName, SEP, termEnd, timeOf } from "../format.ts"
+import { methodMark } from "../icons.ts"
 import { paymentUri, qrSvg } from "../qr.ts"
 import {
   closedBalance, type ClosedCase, closedCase, coinOf, costOf, failedAlert, failedLead, finished, supportCase, type SupportCase, initialState, type Note, type OrderEvent, type OrderKind,
@@ -20,10 +21,11 @@ import * as session from "../session.ts"
 import * as store from "../store.ts"
 import { type MountedCard, mountCard, publishableKey } from "../stripe.ts"
 import { CODES_ONLY_LINE, CODES_ONLY_TITLE } from "./codes.ts"
+import { linkChat } from "./links.ts"
 import { NAME_CODE_NOTE, seenRegistered } from "./names.ts"
 import { holdEnd, holdEnder, holdFrom, holdNotice, tabHold } from "./hold.ts"
 import { loadNextRouteAfresh, UNKEPT_TICKS } from "./served-mode.ts"
-import { NO_ORDERS, termsBox } from "./terms.ts"
+import { NO_ORDERS, rowName, termsBox } from "./terms.ts"
 import {
   asStep, type Builder, contactSupport, currentRoute, draw, drawLoading, focusOn, go, historyPlace, isRedraw, isRoute, kept, keptLive, outcome, pageTheme, redirect, referenceLine, refresh, screen,
   searchLink, showRefund, whenDropped, whenLeaving,
@@ -343,13 +345,66 @@ function buildUnknownLink(): HTMLElement {
     action: btn("Search a name", "", () => go(SEARCH_URL)) })
 }
 
+const row = (what: string, value: Kid, cls?: string) => el("div", { class: `trow${cls ? ` ${cls}` : ""}` }, el("span", {}, what), el("span", {}, value))
+
+const BONUS_HINT = "bonus-hint"
+const HUSHED = "hushed"
+
+// The free days before the paid years start, with a hint saying why, which shows over the page on hover, focus or tap
+// and Escape hides.
+function term(years: number, termStart: number, now: number): Kid {
+  const free = freeDays(termStart, now)
+  if (free === 0) return `${years} years`
+  const days = el("button", { class: "days", type: "button", "aria-describedby": BONUS_HINT, "data-focus": "bonus" }, bonusDays(free))
+  const bonus = el("span", { class: "bonus" }, days, el("span", { class: "tip", id: BONUS_HINT, role: "tooltip" }, bonusHint(years, termStart)))
+  days.addEventListener("keydown", (e) => { if (e.key === "Escape") bonus.classList.add(HUSHED) })
+  days.addEventListener("blur", () => bonus.classList.remove(HUSHED))
+  bonus.addEventListener("mouseleave", () => bonus.classList.remove(HUSHED))
+  return [`${years} years `, bonus]
+}
+
+interface CardOrder { label: string; tld: string; community: api.Community | null; links: api.Links; years: number; termStart: number; total: string | null; hint: string | null }
+
+export function orderCardOf(o: CardOrder): HTMLElement {
+  const now = api.serviceNow() / 1000
+  const name = `${o.label}.${o.tld}`
+  const chats = api.LINK_KINDS.filter((kind) => o.links[kind]).map((kind) => linkChat(o.links[kind], kind, name, `chat-${kind}`))
+  const side = chats.length ? el("span", { class: "chats" }, chats) : null
+  return el("section", { class: "card order" },
+    el("div", { class: "row" }, rowName(o.label, o.tld, o.community, "community"), side),
+    el("div", { class: "table" },
+      row("Term", term(o.years, o.termStart, now)),
+      row("Registered until", dateOf(termEnd(o.years, o.termStart, now))),
+      o.total === null ? el("div", { class: "trow total" }, el("span", {}, "Free SimpleX name")) : row("Total", o.total, "total"),
+      o.hint === null ? null : el("p", { class: "hint" }, o.hint)))
+}
+
+export function methodRadios(chosen: api.Method, unavailable: api.Method | undefined, disabled: boolean, choose: (m: api.Method) => void): HTMLElement {
+  // one Tab stop for the group, as a radio group has; arrows move between the methods open to choose
+  const keyed = (e: KeyboardEvent, m: api.Method) => {
+    const open = METHODS.filter((other) => other !== unavailable)
+    const by = e.key === "ArrowRight" || e.key === "ArrowDown" ? 1 : e.key === "ArrowLeft" || e.key === "ArrowUp" ? -1 : 0
+    if (e.key === "Enter" || e.key === " ") choose(m)
+    else if (by) choose(open[(open.indexOf(m) + by + open.length) % open.length])
+    else return
+    e.preventDefault()
+  }
+  const radios = METHODS.map((m) => {
+    const [on, off] = [m === chosen, m === unavailable]
+    return el("div", { class: "method", role: "radio", "data-method": m, "data-focus": `method-${m}`, "aria-checked": String(on), "aria-disabled": off || disabled ? "true" : undefined,
+      tabindex: on ? "0" : "-1", onclick: () => choose(m), onkeydown: (e: Event) => keyed(e as KeyboardEvent, m) },
+    methodMark(m), el("b", {}, methodName(m)))
+  })
+  return el("div", { class: "methods", role: "radiogroup", "aria-label": "Pay with" }, ...radios)
+}
+
 function waitingNote(s: OrderState): [string, string, string] {
   const sale = saleOf(loadedSite())
   const left = sale ? sale.opensAt - api.serviceSeconds() : 0
-  if (s.view!.phase.type !== "waiting") return ["Opening your invoice…", "", ""]
+  if (s.view!.phase.type !== "waiting") return ["", "", ""]
   if (sale && !sale.open && left > 0) return ["The sale opens in ", longClock(left), "."]
   if (sale && !sale.open) return ["The sale is opening…", "", ""]
-  return ["Invoices are made in the order people pressed Pay.", "", ""]
+  return ["", "", ""]
 }
 
 function buildWaiting(s: OrderState, signal: AbortSignal): HTMLElement {
@@ -359,28 +414,27 @@ function buildWaiting(s: OrderState, signal: AbortSignal): HTMLElement {
   tick()
   const timer = setInterval(tick, 1000)
   signal.addEventListener("abort", () => clearInterval(timer), { once: true })
-  const label = labelOf(s.view!, s.record)
+  const record = s.record!
   const method = s.view!.payment.type === "invoice" ? s.view!.payment.method : null
-  return screen({ title: "Your order is in the queue", lead: "Keep this page open. Your invoice shows here when your turn comes.",
-    alt: phase.type === "waiting" && method ? otherMethods(s, method) : null },
-    el("p", { class: "queue-order" }, label ? nameText(label, readSite().tld) : UNKNOWN_NAME, SEP,
-      el("span", { class: "nowrap" }, `${dollars(s.view!.price)} / ${api.termYears(s.view!.community, s.view!.years)} years`), ...(method ? [SEP, methodName(method)] : [])),
-    el("div", { class: "queue" }, el("p", { class: "queue-place" }, phase.type === "waiting" ? `Your place: ${phase.place} of ${phase.waiting}` : "Your turn came"), el("p", {}, ...parts)),
+  const disabled = phase.type !== "waiting" || s.busy !== null || s.hold !== null
+  const choose = (m: api.Method) => {
+    if (disabled || m === method) return
+    changeMethod(m)
+    focusOn(`method-${m}`)
+  }
+  return screen({ title: "Your order is in the queue" },
+    el("div", { class: "review" },
+      orderCardOf({ label: record.label, tld: readSite().tld, community: s.view!.community, links: record, years: api.termYears(s.view!.community, s.view!.years), termStart: readSite().termStart,
+        total: dollars(s.view!.price), hint: null }),
+      method && el("section", { class: "pay-with" }, methodRadios(method, undefined, disabled, choose)),
+      el("div", { class: "queue" }, el("p", { class: "queue-place" }, phase.type === "waiting" ? `Your order: ${phase.place} of ${phase.waiting}` : "The invoice is being prepared"), el("p", {}, ...parts),
+        el("p", { class: "lead" }, "Please keep this page open, the invoice will be shown here."))),
     actionNote(s, signal),
     referenceLine(s.view!.id))
 }
 
-function otherMethods(s: OrderState, method: api.Method): HTMLElement {
-  const pay = (other: api.Method) => {
-    const option = link(`Pay with ${methodName(other)}`, () => changeMethod(other))
-    if (s.busy !== null || s.hold !== null) option.setAttribute("aria-disabled", "true")
-    return option
-  }
-  return el("span", {}, ...METHODS.filter((m) => m !== method).flatMap((m, i) => i === 0 ? [pay(m)] : [SEP, pay(m)]))
-}
-
 function buildWaitingClosed({ view }: OrderState): HTMLElement {
-  return outcome({ tone: "info", icon: "link", title: "This name is no longer available", text: "Another order paid for it before your turn came. Nothing was paid for this order.",
+  return outcome({ tone: "info", icon: "link", title: "This name is no longer available", text: "This name was reserved before this invoice was ready.",
     action: btn("Search a name", "", () => go(searchLink(""))), reference: view!.id })
 }
 
@@ -983,6 +1037,10 @@ async function placeAgain(gen: number, record: store.OrderRecord, signed: Return
   store.saveOrder({ ...record, request: built.request, terms, ...ids, ...(res.type === "invoice" ? flow.paidWith(res.invoice) : { method, paid: price }), cancelled: false, cardSubmittedAt: undefined, replacedBy: undefined, createdAt: new Date(api.serviceNow()).toISOString() })
   // Your names lists the old order only while money it received needs its reference; its page leads to the new one
   if (ids.registrationId !== record.registrationId) store.updateOrder(record.registrationId, { replacedBy: next })
+  if (next === store.orderUrl(record)) {
+    answer(gen, { type: "reorder-answered" })
+    return reread(gen)
+  }
   if (isOpen(gen)) go(next)
 }
 

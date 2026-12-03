@@ -28,7 +28,7 @@ async function payIntoQueue(page: Page): Promise<void> {
   await payButton(page).click()
   await page.waitForURL(/\?registration=/)
   await expect(onStep(page).getByRole("heading", { name: QUEUE_HEADING })).toBeVisible()
-  await expect(onStep(page).getByText(/^Your place: \d+ of \d+$/)).toBeVisible()
+  await expect(onStep(page).getByText(/^Your order: \d+ of \d+$/)).toBeVisible()
 }
 
 test("a waiting order is paid another way in its place in the queue", async ({ page, request }) => {
@@ -36,13 +36,16 @@ test("a waiting order is paid another way in its place in the queue", async ({ p
   await search(page, uniqueLabel("pm"))
   await payIntoQueue(page)
   const queuePage = page.url()
-  await expect(onStep(page).locator(".queue-order")).toHaveText(/· Bitcoin$/)
-  await onStep(page).getByText("Pay with Card", { exact: true }).click()
-  await expect(onStep(page).locator(".queue-order")).toHaveText(/· Card$/)
+  await expect(onStep(page).getByRole("radio", { name: "Bitcoin" })).toBeChecked()
+  await onStep(page).getByRole("radio", { name: "Card" }).click()
+  await expect(onStep(page).getByRole("radio", { name: "Card" })).toBeChecked()
+  await expect(onStep(page).getByRole("radio", { name: "Card" })).toBeFocused()
   expect(page.url()).toBe(queuePage)
-  await expect(onStep(page).getByText(/^Your place: 1 of \d+$/)).toBeVisible()
+  await expect(onStep(page).getByText(/^Your order: 1 of \d+$/)).toBeVisible()
   await setSale(request, -1)
   await page.waitForURL(/\?order=/, { timeout: INVOICE_MS })
+  await page.goBack()
+  await expect(page).not.toHaveURL(/\?(registration|order)=/)
 })
 
 test("a presale order waits in the queue with its place, and its payment opens on its page when the sale opens", async ({ page, request }) => {

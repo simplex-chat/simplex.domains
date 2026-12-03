@@ -76,6 +76,7 @@ export type OrderEvent =
   | { type: "cancel-failed"; note: Note }
   | { type: "reorder-started" }
   | { type: "reorder-failed"; note: Note }
+  | { type: "reorder-answered" }
   | { type: "price-changed"; price: number }
   | { type: "continue-started" }
   | { type: "continue-failed"; note: Note | null }
@@ -127,6 +128,7 @@ function apply(s: OrderState, e: OrderEvent): OrderState {
     case "cancel-failed": return end(s, "cancel", { note: e.note })
     case "reorder-started": return start(s, "reorder")
     case "reorder-failed": return end(s, "reorder", { note: e.note })
+    case "reorder-answered": return end(s, "reorder", {})
     case "price-changed": return end(s, "reorder", { price: e.price })
     case "continue-started": return start(s, "continue")
     case "continue-failed": return end(s, "continue", { note: e.note })
