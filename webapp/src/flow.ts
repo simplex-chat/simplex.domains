@@ -179,9 +179,6 @@ type Found = api.FoundOrder
 // The code's orders, newest first.
 const findOrders = async (code: string): Promise<Found[]> => (await api.findRegistrations(signerOf(code))).registrations
 
-export const invoiceIdOf = async (record: store.OrderRecord): Promise<string | null> =>
-  (await findOrders(record.ownerCode)).find((r) => r.registrationId === record.registrationId)?.invoiceId ?? null
-
 export interface CodeOrder { code: string; name: string; order: Found; orders: Found[] }
 
 // The order a name code restores, as chooseOrder picks it among the orders find lists whose sealed name opens with the

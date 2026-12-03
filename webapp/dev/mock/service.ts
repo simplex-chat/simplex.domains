@@ -116,7 +116,7 @@ interface Registration {
   disputeDays: number
   disputeUntil: number | null
   tester: { name: string; opensAt: number } | null
-  waitClosed: "cancelled" | null
+  waitClosed: "cancelled" | "unavailable" | null
 }
 
 interface Invoice {
@@ -500,7 +500,7 @@ async function phaseView(reg: Registration): Promise<Record<string, unknown>> {
 
 function paymentOf(reg: Registration): Record<string, unknown> {
   if (reg.method === "code") return { type: "code" }
-  return { type: "invoice", method: reg.method }
+  return { type: "invoice", method: reg.method, ...(reg.invoiceId ? { invoiceId: reg.invoiceId } : {}) }
 }
 
 async function registrationView(reg: Registration): Promise<Record<string, unknown>> {
@@ -748,6 +748,8 @@ function saleGate(tester: Registration["tester"]): "invoiceable" | "waits" | "re
 
 async function invoiceOrder(order: OrderBody, method: Method, body: Record<string, unknown>): Promise<Record<string, unknown>> {
   const orderHash = orderHashOf("invoice", order, [method, body.price])
+  const waitingOwn = [...registrations.values()].find((r) => r.phase === "waiting" && r.owner === order.owner && r.labelHash === order.labelHash && r.orderHash !== orderHash)
+  if (waitingOwn) return rechooseWaiting(waitingOwn, order, method, body, orderHash)
   const resent = existingOrder(order, orderHash)
   if (resent) return resent.invoiceId ? invoiceView(invoices.get(resent.invoiceId)!) : { registrationId: resent.id }
   const name = testerOf(body.testingToken)
@@ -766,6 +768,17 @@ async function invoiceOrder(order: OrderBody, method: Method, body: Record<strin
   }
   const reg = newRegistration(order, { years: YEARS, paid: price, method, prepaidCode: null, phase: "unpaid", orderHash }, rv)
   return invoiceView(openInvoice(reg, method, price))
+}
+
+async function rechooseWaiting(reg: Registration, order: OrderBody, method: Method, body: Record<string, unknown>, orderHash: string): Promise<Record<string, unknown>> {
+  checkDuration(order.duration, YEARS)
+  await checkTerms(order)
+  const price = await chainPrice(order.length, YEARS)
+  if (body.price !== price) throw new HttpError(409, "catalog_changed", { price })
+  const rv = await orderReveal({ ...order, disputeDays: DISPUTE_DAYS[method] }, body.reveal)
+  Object.assign(reg, order, rv, { method, paid: price, orderHash, disputeDays: DISPUTE_DAYS[method] })
+  changed(reg)
+  return { registrationId: reg.id }
 }
 
 const QUEUE_AT_ONCE = 4
@@ -790,11 +803,6 @@ setInterval(queuePass, QUEUE_PASS_MS).unref()
 export function controlSale(body: Record<string, unknown>): Record<string, unknown> {
   if (body.sale === null) {
     control.sale = null
-    for (const reg of waitingOrders()) {
-      reg.phase = "unpaid"
-      reg.waitClosed = "cancelled"
-      changed(reg)
-    }
     return { sale: null }
   }
   const { start, presaleHours, saleOn, tokens } = body
@@ -802,6 +810,17 @@ export function controlSale(body: Record<string, unknown>): Record<string, unkno
   if (typeof tokens !== "object" || tokens === null || !Object.values(tokens).every((name) => typeof name === "string")) throw badRequest()
   control.sale = { start: start as number, presaleHours: presaleHours as number, saleOn, tokens: { ...tokens } as Record<string, string> }
   return { sale: control.sale }
+}
+
+export function controlWaitingClosed(body: Record<string, unknown>): Record<string, unknown> {
+  const { closedBy } = body
+  if (closedBy !== "cancelled" && closedBy !== "unavailable") throw badRequest()
+  for (const reg of waitingOrders()) {
+    reg.phase = "unpaid"
+    reg.waitClosed = closedBy
+    changed(reg)
+  }
+  return { closedBy }
 }
 
 const saleView = (sale: SaleControl) =>

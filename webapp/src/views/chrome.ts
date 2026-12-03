@@ -91,7 +91,7 @@ export function saleWords(sale: Sale | undefined): SaleWords | null {
 
 const say = (node: HTMLElement, text: string) => { if (node.textContent !== text) node.textContent = text }
 
-export function saleLine(): HTMLElement {
+export function saleLine(read: Promise<void>): HTMLElement {
   const lead = el("span", {})
   const time = el("span", { class: "time" })
   const rest = el("span", {})
@@ -105,6 +105,7 @@ export function saleLine(): HTMLElement {
     say(rest, words.rest)
   }
   tick()
+  void read.then(tick)
   setInterval(tick, 1000)
   return line
 }

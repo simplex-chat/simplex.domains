@@ -85,6 +85,7 @@ test.afterEach(async ({ page, request }) => {
   await Promise.all(launched.splice(0).map((browser) => browser.close()))
   await control(request, "search", { chainDown: false, limitSeconds: 0, findLimitSeconds: 0, invoiceError: null, unsentSeconds: 0, unreadSeconds: 0, fetchDelays: {} })
   await control(request, "mode", { mode: "open" })
+  await control(request, "waiting-closed", { closedBy: "cancelled" })
   await control(request, "sale", { sale: null })
   await control(request, "general-terms", { text: null })
   await control(request, "seed", { seed: null })
@@ -2605,11 +2606,21 @@ screen(3216, "presale-queue-opening", async (r) => {
 })
 screen(3218, "presale-queue-closed", async (r) => {
   await queued(r)
-  await control(r.request, "sale", { sale: null })
-  await heading(r.page, "This name is no longer available")
+  await control(r.request, "waiting-closed", { closedBy: "cancelled" })
+  await shown(r.page, "Another order paid for it before your turn came. Nothing was paid for this order.")
 })
 screen(3220, "names-row-queue", async (r) => {
   await queued(r)
+  await yourNames(r.page, [r.id])
+})
+screen(3222, "presale-queue-unavailable", async (r) => {
+  await queued(r)
+  await control(r.request, "waiting-closed", { closedBy: "unavailable" })
+  await shown(r.page, /is no longer available\.$/)
+})
+screen(3224, "names-row-queue-closed", async (r) => {
+  await queued(r)
+  await control(r.request, "waiting-closed", { closedBy: "cancelled" })
   await yourNames(r.page, [r.id])
 })
 

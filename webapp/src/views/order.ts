@@ -9,6 +9,7 @@ import {
   closedBalance, type ClosedCase, closedCase, coinOf, costOf, failedAlert, failedLead, finished, supportCase, type SupportCase, initialState, type Note, type OrderEvent, type OrderKind,
   type OrderState, readToSign, reduce, refusalsOf, RETRY_MS, retryDue, REVEAL_ATTEMPTS, revealDue, revealKey, screenOf, stalledAt, unpaidOrClosed, unreadDelay, wakeAt, askAgainDue, termsAskedAgain, termsToAgree,
 } from "../screens/order.ts"
+import { METHODS } from "../screens/checkout.ts"
 import { LIMITED_LEAD } from "../screens/hold.ts"
 import { termsToSign, ticked } from "../screens/terms.ts"
 import { CODES_ONLY, codesOnly } from "../mode.ts"
@@ -187,19 +188,10 @@ async function follow(mine: number, invoiceId: string | null, registrationId: st
     let record = known && await flow.syncRecord(known, view)
     if (!isRoute(mine)) return
     if (!record) return dispatch({ type: "not-held" })
-    if (!invoiceId && !record.invoiceId && view.phase.type === "unpaid" && view.payment.type === "invoice") {
-      let made: string | null = null
-      try {
-        made = await flow.invoiceIdOf(record)
-      } catch {
-        made = null
-      }
-      if (!isRoute(mine)) return
-      if (made) {
-        store.updateOrder(record.registrationId, { invoiceId: made })
-        return redirect(store.invoiceUrl(made))
-      }
-      again = true
+    const made = view.payment.type === "invoice" ? view.payment.invoiceId : undefined
+    if (!invoiceId && !record.invoiceId && made) {
+      store.updateOrder(record.registrationId, { invoiceId: made })
+      return redirect(store.invoiceUrl(made))
     }
     // A late payment to a replaced invoice keeps its page, which says that it is kept as the order's balance.
     let unread: number | null = null
@@ -368,16 +360,35 @@ function buildWaiting(s: OrderState, signal: AbortSignal): HTMLElement {
   const timer = setInterval(tick, 1000)
   signal.addEventListener("abort", () => clearInterval(timer), { once: true })
   const label = labelOf(s.view!, s.record)
-  return screen({ title: "Your order is in the queue", lead: "Keep this page open. Your invoice shows here when your turn comes." },
+  const method = s.view!.payment.type === "invoice" ? s.view!.payment.method : null
+  return screen({ title: "Your order is in the queue", lead: "Keep this page open. Your invoice shows here when your turn comes.",
+    alt: phase.type === "waiting" && method ? otherMethods(s, method) : null },
     el("p", { class: "queue-order" }, label ? nameText(label, readSite().tld) : UNKNOWN_NAME, SEP,
-      el("span", { class: "nowrap" }, `${dollars(s.view!.price)} / ${api.termYears(s.view!.community, s.view!.years)} years`)),
+      el("span", { class: "nowrap" }, `${dollars(s.view!.price)} / ${api.termYears(s.view!.community, s.view!.years)} years`), ...(method ? [SEP, methodName(method)] : [])),
     el("div", { class: "queue" }, el("p", { class: "queue-place" }, phase.type === "waiting" ? `Your place: ${phase.place} of ${phase.waiting}` : "Your turn came"), el("p", {}, ...parts)),
+    actionNote(s, signal),
     referenceLine(s.view!.id))
+}
+
+function otherMethods(s: OrderState, method: api.Method): HTMLElement {
+  const pay = (other: api.Method) => {
+    const option = link(`Pay with ${methodName(other)}`, () => changeMethod(other))
+    if (s.busy !== null || s.hold !== null) option.setAttribute("aria-disabled", "true")
+    return option
+  }
+  return el("span", {}, ...METHODS.filter((m) => m !== method).flatMap((m, i) => i === 0 ? [pay(m)] : [SEP, pay(m)]))
 }
 
 function buildWaitingClosed({ view }: OrderState): HTMLElement {
   return outcome({ tone: "info", icon: "link", title: "This name is no longer available", text: "Another order paid for it before your turn came. Nothing was paid for this order.",
     action: btn("Search a name", "", () => go(searchLink(""))), reference: view!.id })
+}
+
+function buildWaitingUnavailable({ view, record }: OrderState): HTMLElement {
+  const label = labelOf(view!, record)
+  return outcome({ tone: "info", icon: "info", title: "This name is no longer available",
+    text: label ? [nameText(label, readSite().tld), " is no longer available."] : "The name is no longer available.",
+    action: btn("Search another name", "", () => go(searchLink(""))), reference: view!.id })
 }
 
 function buildPaidByInvoice({ view, record }: OrderState): HTMLElement {
@@ -942,47 +953,62 @@ async function newInvoice(invoice: api.InvoiceView, record: store.OrderRecord | 
       return
     }
     // a new invoice is a new order of the same name code, at the price this one was made for
-    const quote = await flow.quoteOf(record.label)
-    if (!quote) {
-      if (isOpen(gen)) go(searchLink(record.label))
-      return
-    }
-    const signed = api.signedTermsOf(now.registration.terms)
-    const terms = termsOrAsk(gen, record, signed, quote)
-    if (terms === null) return
-    const built = await flow.orderRequest(flow.draftAgain(record, quote, terms, method))
-    const res = await api.createOrder(flow.signerOf(record.ownerCode), built.request, method, invoice.amount, readSite().chainId, session.testing())
-    const ids = res.type === "invoice" ? { invoiceId: res.invoice.invoiceId, registrationId: res.invoice.registration.id } : { invoiceId: null, registrationId: res.registrationId }
-    const next = store.orderUrl(ids)
-    // the old record is the stored owner code until the new one is stored too
-    store.saveOrder({ ...record, request: built.request, terms, ...ids, ...(res.type === "invoice" ? flow.paidWith(res.invoice) : { method, paid: invoice.amount }), cancelled: false, cardSubmittedAt: undefined, replacedBy: undefined, createdAt: new Date(api.serviceNow()).toISOString() })
-    // Your names lists the old order only while money it received needs its reference; its page leads to the new one
-    if (ids.registrationId !== record.registrationId) store.updateOrder(record.registrationId, { replacedBy: next })
-    if (isOpen(gen)) go(next)
+    await orderAgain(gen, record, api.signedTermsOf(now.registration.terms), method, invoice.amount)
   } catch (e) {
-    if (!isOpen(gen)) {
-      holdFrom(e)
-      return
-    }
-    if (e instanceof api.ApiError && e.code === "name_taken") return go(searchLink(record.label))
-    if (e instanceof api.ApiError && e.code === "order_exists") {
-      const own = await flow.ownOrderFor(record.ownerCode, record.request.labelHash).catch(() => null)
-      if (own && isOpen(gen)) return go(store.orderUrl(own))
-    }
-    if (e instanceof api.ApiError && e.code === "catalog_changed" && typeof e.body.price === "number") return dispatch({ type: "price-changed", price: e.body.price })
-    if (e instanceof api.TermsChanged) return askTerms(gen, record.label, e, true)
-    if (termsUnavailable(e)) return dispatch({ type: "reorder-failed", note: NO_ORDERS_NOTE })
-    if (e instanceof api.ApiError && e.code === CODES_ONLY) {
-      loadNextRouteAfresh()
-      return dispatch({ type: "reorder-failed", note: CODES_ONLY_NOTE })
-    }
-    if (e instanceof api.ApiError && e.code === "provider_unavailable") {
-      return dispatch({ type: "reorder-failed", note: { tone: "warn", icon: "alert", title: `${methodName(method)} is unavailable right now`,
-        text: "Please ", link: { text: "order the name again", href: searchLink(record.label), after: " to pay another way." } } })
-    }
-    if (holdOn(e, LIMITED_LEAD, gen)) return
-    dispatch({ type: "reorder-failed", note: { tone: "warn", icon: "alert", title: "The order could not be placed", text: "A new invoice was not created. Please try again in a moment." } })
+    await orderFailed(e, gen, record, method)
   }
+}
+
+function changeMethod(method: api.Method): void {
+  const { view, record } = state
+  if (state.busy || state.hold || !view || !record) return
+  const gen = opened
+  dispatch({ type: "reorder-started" })
+  void orderAgain(gen, record, api.signedTermsOf(view.terms), method, view.price).catch((e: unknown) => orderFailed(e, gen, record, method))
+}
+
+async function orderAgain(gen: number, record: store.OrderRecord, signed: ReturnType<typeof api.signedTermsOf>, method: api.Method, price: number): Promise<void> {
+  const quote = await flow.quoteOf(record.label)
+  if (!quote) {
+    if (isOpen(gen)) go(searchLink(record.label))
+    return
+  }
+  const terms = termsOrAsk(gen, record, signed, quote)
+  if (terms === null) return
+  const built = await flow.orderRequest(flow.draftAgain(record, quote, terms, method))
+  const res = await api.createOrder(flow.signerOf(record.ownerCode), built.request, method, price, readSite().chainId, session.testing())
+  const ids = res.type === "invoice" ? { invoiceId: res.invoice.invoiceId, registrationId: res.invoice.registration.id } : { invoiceId: null, registrationId: res.registrationId }
+  const next = store.orderUrl(ids)
+  // the old record is the stored owner code until the new one is stored too
+  store.saveOrder({ ...record, request: built.request, terms, ...ids, ...(res.type === "invoice" ? flow.paidWith(res.invoice) : { method, paid: price }), cancelled: false, cardSubmittedAt: undefined, replacedBy: undefined, createdAt: new Date(api.serviceNow()).toISOString() })
+  // Your names lists the old order only while money it received needs its reference; its page leads to the new one
+  if (ids.registrationId !== record.registrationId) store.updateOrder(record.registrationId, { replacedBy: next })
+  if (isOpen(gen)) go(next)
+}
+
+async function orderFailed(e: unknown, gen: number, record: store.OrderRecord, method: api.Method): Promise<void> {
+  if (!isOpen(gen)) {
+    holdFrom(e)
+    return
+  }
+  if (e instanceof api.ApiError && e.code === "name_taken") return go(searchLink(record.label))
+  if (e instanceof api.ApiError && e.code === "order_exists") {
+    const own = await flow.ownOrderFor(record.ownerCode, record.request.labelHash).catch(() => null)
+    if (own && isOpen(gen)) return go(store.orderUrl(own))
+  }
+  if (e instanceof api.ApiError && e.code === "catalog_changed" && typeof e.body.price === "number") return dispatch({ type: "price-changed", price: e.body.price })
+  if (e instanceof api.TermsChanged) return askTerms(gen, record.label, e, true)
+  if (termsUnavailable(e)) return dispatch({ type: "reorder-failed", note: NO_ORDERS_NOTE })
+  if (e instanceof api.ApiError && e.code === CODES_ONLY) {
+    loadNextRouteAfresh()
+    return dispatch({ type: "reorder-failed", note: CODES_ONLY_NOTE })
+  }
+  if (e instanceof api.ApiError && e.code === "provider_unavailable") {
+    return dispatch({ type: "reorder-failed", note: { tone: "warn", icon: "alert", title: `${methodName(method)} is unavailable right now`,
+      text: "Please ", link: { text: "order the name again", href: searchLink(record.label), after: " to pay another way." } } })
+  }
+  if (holdOn(e, LIMITED_LEAD, gen)) return
+  dispatch({ type: "reorder-failed", note: { tone: "warn", icon: "alert", title: "The order could not be placed", text: "A new invoice was not created. Please try again in a moment." } })
 }
 
 type StageState = "done" | "active" | "failed" | ""
@@ -1227,6 +1253,7 @@ async function codeSpent(code: string): Promise<boolean | null | { checkAgainIn:
 const BUILDERS: Record<OrderKind, Builder<OrderState>> = {
   waiting: buildWaiting,
   "status:waiting-closed": buildWaitingClosed,
+  "status:waiting-unavailable": buildWaitingUnavailable,
   "pay-crypto": buildPayCrypto,
   "pay-card": buildPayCard,
   confirming: buildConfirming,

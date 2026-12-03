@@ -1,5 +1,4 @@
 // The router: one page per route, redrawn on navigation.
-import { serviceSeconds } from "./api.ts"
 import { loadConfig, loadedSite, modeOf, presaleStarted, refreshSale, saleOf } from "./config.ts"
 import { el } from "./dom.ts"
 import { pageMode, setPageMode } from "./mode.ts"
@@ -58,9 +57,9 @@ const TESTING_LINK = /^#token=([A-Za-z0-9_-]{22,})(?:&opens=(\d{4}-\d\d-\d\dT\d\
 
 function keepTesting(): boolean {
   const link = TESTING_LINK.exec(location.hash)
-  const opensAt = link?.[2] ? Math.floor(Date.parse(link[2]) / 1000) : serviceSeconds()
-  if (!link || !Number.isFinite(opensAt)) return false
-  setTesting({ token: link[1], opensAt })
+  const opensAt = link?.[2] ? Math.floor(Date.parse(link[2]) / 1000) : undefined
+  if (!link || (opensAt !== undefined && !Number.isFinite(opensAt))) return false
+  setTesting(opensAt === undefined ? { token: link[1] } : { token: link[1], opensAt })
   history.replaceState(history.state, "", `${location.pathname}${location.search}`)
   return true
 }
@@ -94,7 +93,7 @@ function start(): void {
     })
   }
   if (MOVED_TO) document.querySelector("body > header")!.after(movedLine(MOVED_TO))
-  document.querySelector("body > main")!.before(saleLine())
+  document.querySelector("body > main")!.before(saleLine(config))
   setUpChrome()
   window.addEventListener("popstate", (e) => {
     if (historyMoved(e) && !reloadedForRoute()) render()

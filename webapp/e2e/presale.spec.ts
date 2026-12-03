@@ -18,6 +18,7 @@ const setSale = async (request: APIRequestContext, opensIn: number) =>
 const isoSeconds = (seconds: number) => new Date(seconds * 1000).toISOString().replace(/\.\d{3}Z$/, "Z")
 
 test.afterEach(async ({ request }) => {
+  await control(request, "waiting-closed", { closedBy: "cancelled" })
   await control(request, "sale", { sale: null })
 })
 
@@ -29,6 +30,20 @@ async function payIntoQueue(page: Page): Promise<void> {
   await expect(onStep(page).getByRole("heading", { name: QUEUE_HEADING })).toBeVisible()
   await expect(onStep(page).getByText(/^Your place: \d+ of \d+$/)).toBeVisible()
 }
+
+test("a waiting order is paid another way in its place in the queue", async ({ page, request }) => {
+  await setSale(request, HOUR)
+  await search(page, uniqueLabel("pm"))
+  await payIntoQueue(page)
+  const queuePage = page.url()
+  await expect(onStep(page).locator(".queue-order")).toHaveText(/· Bitcoin$/)
+  await onStep(page).getByText("Pay with Card", { exact: true }).click()
+  await expect(onStep(page).locator(".queue-order")).toHaveText(/· Card$/)
+  expect(page.url()).toBe(queuePage)
+  await expect(onStep(page).getByText(/^Your place: 1 of \d+$/)).toBeVisible()
+  await setSale(request, -1)
+  await page.waitForURL(/\?order=/, { timeout: INVOICE_MS })
+})
 
 test("a presale order waits in the queue with its place, and its payment opens on its page when the sale opens", async ({ page, request }) => {
   await setSale(request, HOUR)

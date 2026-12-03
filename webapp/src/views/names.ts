@@ -152,7 +152,14 @@ async function readOrder(id: string, route: number): Promise<void> {
     if (o.invoiceId) {
       invoice = await api.readInvoice(flow.signerOf(o.ownerCode), o.invoiceId)
       view = invoice.registration
-    } else view = await api.readRegistration(flow.signerOf(o.ownerCode), o.registrationId)
+    } else {
+      view = await api.readRegistration(flow.signerOf(o.ownerCode), o.registrationId)
+      const made = view.payment.type === "invoice" ? view.payment.invoiceId : undefined
+      if (made) {
+        invoice = await api.readInvoice(flow.signerOf(o.ownerCode), made)
+        store.updateOrder(o.registrationId, { invoiceId: made })
+      }
+    }
   } catch (e) {
     // the service forgets an unpaid order some time after it closes
     if (e instanceof api.ApiError && e.code === "not_found" && await replaceWithNewer(o, route)) return

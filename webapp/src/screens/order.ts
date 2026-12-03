@@ -18,7 +18,7 @@ const UNREAD_PACING_MS = [5_000, 15_000, 30_000]
 export const unreadDelay = (reads: number) => UNREAD_PACING_MS[Math.min(reads, UNREAD_PACING_MS.length - 1)]
 
 export type OrderKind = "waiting" | "pay-crypto" | "pay-card" | "confirming" | "registering" | "registered" | "ended" | "taken" | "failed" | "not-on-device"
-  | "status:closed" | "status:waiting-closed" | "status:card-unconfirmed" | "status:paid-by-invoice" | "status:unreadable" | "status:unknown-link" | "status:price-changed"
+  | "status:closed" | "status:waiting-closed" | "status:waiting-unavailable" | "status:card-unconfirmed" | "status:paid-by-invoice" | "status:unreadable" | "status:unknown-link" | "status:price-changed"
 
 export type ClosedCase = "paid-late" | "cancelled" | "received" | "expired" | "reversed"
 
@@ -205,9 +205,9 @@ export function screenOf(s: OrderState): OrderKind {
   if (s.price !== null) return "status:price-changed"
   const { invoice, view } = s
   if (!view) return "status:unreadable"
-  if (!invoice && !s.record?.invoiceId && view.payment.type === "invoice") {
+  if (!invoice && !s.record?.invoiceId && view.payment.type === "invoice" && !view.payment.invoiceId) {
     if (view.phase.type === "waiting" || view.phase.type === "unpaid") return "waiting"
-    if (view.phase.type === "closed") return "status:waiting-closed"
+    if (view.phase.type === "closed") return view.phase.closedBy === "unavailable" ? "status:waiting-unavailable" : "status:waiting-closed"
   }
   if (closedCase(s)) return "status:closed"
   if (invoice && unpaidOrClosed(view)) return paymentKind(s, invoice)

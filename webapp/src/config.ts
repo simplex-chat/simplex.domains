@@ -56,7 +56,8 @@ export function saleOf(names: NamesSite | null): Sale | undefined {
   const t = testing()
   if (!sale || !t || sale.open) return sale
   const now = serviceSeconds()
-  return { ...sale, presaleAt: Math.min(sale.presaleAt, now), opensAt: t.opensAt, open: now >= t.opensAt }
+  const opensAt = t.opensAt ?? now
+  return { ...sale, presaleAt: Math.min(sale.presaleAt, now), opensAt, open: now >= opensAt }
 }
 
 export const modeOf = (names: NamesSite | null): Mode => names?.codesOnly || !presaleStarted(saleOf(names)) ? "codes" : "open"
