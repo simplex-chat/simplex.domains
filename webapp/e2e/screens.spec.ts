@@ -2587,6 +2587,7 @@ const queued = async (r: Reach) => {
   await payButton(r.page).click()
   await r.page.waitForURL(/\?registration=/)
   await heading(r.page, QUEUE_HEADING)
+  await expect(r.page.locator("body > .sale-line")).toContainText("1 order waiting")
 }
 screen(3212, "presale-home", async (r) => {
   await presale(r)
