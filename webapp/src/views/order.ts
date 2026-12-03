@@ -953,7 +953,7 @@ async function newInvoice(invoice: api.InvoiceView, record: store.OrderRecord | 
       return
     }
     // a new invoice is a new order of the same name code, at the price this one was made for
-    await orderAgain(gen, record, api.signedTermsOf(now.registration.terms), method, invoice.amount)
+    await placeAgain(gen, record, api.signedTermsOf(now.registration.terms), method, invoice.amount)
   } catch (e) {
     await orderFailed(e, gen, record, method)
   }
@@ -964,10 +964,10 @@ function changeMethod(method: api.Method): void {
   if (state.busy || state.hold || !view || !record) return
   const gen = opened
   dispatch({ type: "reorder-started" })
-  void orderAgain(gen, record, api.signedTermsOf(view.terms), method, view.price).catch((e: unknown) => orderFailed(e, gen, record, method))
+  void placeAgain(gen, record, api.signedTermsOf(view.terms), method, view.price).catch((e: unknown) => orderFailed(e, gen, record, method))
 }
 
-async function orderAgain(gen: number, record: store.OrderRecord, signed: ReturnType<typeof api.signedTermsOf>, method: api.Method, price: number): Promise<void> {
+async function placeAgain(gen: number, record: store.OrderRecord, signed: ReturnType<typeof api.signedTermsOf>, method: api.Method, price: number): Promise<void> {
   const quote = await flow.quoteOf(record.label)
   if (!quote) {
     if (isOpen(gen)) go(searchLink(record.label))
