@@ -120,7 +120,7 @@ html.dark {
 html { background: var(--page-color); }
 /* the window holds the header, the page and the invest note; the footer is below the fold, as the badges store's */
 body { --footer-h: 78px; position: relative; isolation: isolate; min-height: calc(100dvh + var(--footer-h)); display: grid;
-  grid-template: "header" auto "moved" auto "main" 1fr "invest" auto "footer" var(--footer-h);
+  grid-template: "header" auto "moved" auto "sale" auto "main" 1fr "invest" auto "footer" var(--footer-h);
   font: 500 var(--fs-body)/1.5 var(--body); color: var(--ink);
   -webkit-font-smoothing: antialiased; text-rendering: optimizeLegibility; text-wrap: pretty; }
 /* the two themes' grounds, one over the other, so a switch of theme fades between them */
@@ -197,6 +197,11 @@ html.framed body > main:empty { min-height: calc(var(--step-h) + var(--screen-to
 
 .moved { grid-area: moved; padding: 12px clamp(16px, 3.4vw, 44px); background: var(--surface); border-bottom: 1px solid var(--surface-line); font-size: var(--fs-small); text-align: center; }
 .own-tab { padding: 24px 16px; text-align: center; }
+.sale-line { grid-area: sale; margin: 0; padding: 10px clamp(16px, 3.4vw, 44px); background: var(--surface); border-bottom: 1px solid var(--surface-line); font-size: var(--fs-small); font-variant-numeric: tabular-nums; text-align: center; }
+.screen:has(> .screen-body .queue) .screen-head h1 { grid-column: 1 / -1; }
+.queue { display: grid; gap: 6px; justify-items: center; text-align: center; font-variant-numeric: tabular-nums; }
+.queue p { margin: 0; }
+.queue-place { font-size: var(--fs-h2); font-weight: 700; }
 
 body:has(> main > .launch), html.landing body:has(> main:empty) { --footer-h: 0px; }
 body:has(> main > .launch) > :is(.invest, .footer), html.landing body:has(> main:empty) > :is(.invest, .footer) { display: none; }

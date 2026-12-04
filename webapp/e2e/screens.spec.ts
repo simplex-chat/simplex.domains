@@ -39,7 +39,7 @@ function seedPageRandom(seed: string): void {
 
 const countdowns = (page: Page): Locator[] =>
   [page.locator("body > main .time"), page.locator("body > main .countdown b"), page.locator('body > main .sr-only + [aria-hidden="true"] > span'),
-    page.locator("body > main .pay-status .sized > span > span"), page.locator("video"), page.locator("body > main .cd-big")]
+    page.locator("body > main .pay-status .sized > span > span"), page.locator("video"), page.locator("body > main .cd-big"), page.locator("body > .sale-line .time")]
 
 type Size = typeof SIZES[number][0]
 
@@ -85,6 +85,8 @@ test.afterEach(async ({ page, request }) => {
   await Promise.all(launched.splice(0).map((browser) => browser.close()))
   await control(request, "search", { chainDown: false, limitSeconds: 0, findLimitSeconds: 0, invoiceError: null, unsentSeconds: 0, unreadSeconds: 0, fetchDelays: {} })
   await control(request, "mode", { mode: "open" })
+  await control(request, "waiting-closed", { closedBy: "cancelled" })
+  await control(request, "sale", { sale: null })
   await control(request, "general-terms", { text: null })
   await control(request, "seed", { seed: null })
 })
@@ -2573,5 +2575,53 @@ screen(3210, "moved-line", async ({ page }) => {
     document.querySelector("body > header")!.after(movedLine("https://simplex.domains"))
   }, "/src/views/chrome.ts")
   await expect(page.locator("body > .moved")).toBeVisible()
+})
+const QUEUE_HEADING = "Your order is in the queue"
+const presale = (r: Reach, opensIn = 3600, saleOn = true) =>
+  control(r.request, "sale", { start: r.now + opensIn, presaleHours: 24, saleOn, tokens: {} })
+const queued = async (r: Reach) => {
+  await presale(r)
+  await search(r.page, r.id)
+  await toReview(r.page)
+  await chooseMethod(r.page, "Bitcoin")
+  await payButton(r.page).click()
+  await r.page.waitForURL(/\?registration=/)
+  await heading(r.page, QUEUE_HEADING)
+  await expect(r.page.locator("body > .sale-line")).toContainText("1 order waiting")
+}
+screen(3212, "presale-home", async (r) => {
+  await presale(r)
+  await r.page.goto("/")
+  await expect(nameField(r.page)).toBeVisible()
+  await expect(r.page.locator("body > .sale-line")).toBeVisible()
+})
+screen(3214, "presale-queue", async (r) => {
+  await queued(r)
+  await shown(r.page, /^Your order: 1 of \d+$/)
+})
+screen(3216, "presale-queue-opening", async (r) => {
+  await queued(r)
+  await presale(r, -60, false)
+  await r.page.reload()
+  await shown(r.page, "The sale is opening…")
+})
+screen(3218, "presale-queue-closed", async (r) => {
+  await queued(r)
+  await control(r.request, "waiting-closed", { closedBy: "cancelled" })
+  await shown(r.page, "This name was reserved before this invoice was ready.")
+})
+screen(3220, "names-row-queue", async (r) => {
+  await queued(r)
+  await yourNames(r.page, [r.id])
+})
+screen(3222, "presale-queue-unavailable", async (r) => {
+  await queued(r)
+  await control(r.request, "waiting-closed", { closedBy: "unavailable" })
+  await shown(r.page, /is no longer available\.$/)
+})
+screen(3224, "names-row-queue-closed", async (r) => {
+  await queued(r)
+  await control(r.request, "waiting-closed", { closedBy: "cancelled" })
+  await yourNames(r.page, [r.id])
 })
 

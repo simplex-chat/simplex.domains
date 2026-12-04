@@ -168,6 +168,7 @@ export const waitsToSign = (view: RegistrationView, now: number) =>
   view.phase.type === "committed" && view.label === null && now / 1000 >= view.phase.revealAfter
 
 const PHASE_CHIPS: Record<Exclude<Phase, "closed">, [string, string]> = {
+  waiting: ["Waiting", "warn"],
   unpaid: ["Waiting for payment", "warn"],
   queued: ["Registering", "brand"], committing: ["Registering", "brand"], committed: ["Registering", "brand"], registering: ["Registering", "brand"],
   registered: ["Registered", "ok"], ended: ["Cancelled", "bad"], taken: ["Taken first", "warn"], failed: ["Not registered", "bad"],
@@ -175,6 +176,7 @@ const PHASE_CHIPS: Record<Exclude<Phase, "closed">, [string, string]> = {
 
 const CHIPS = {
   sign: "Open to finish", cancelled: "Invoice cancelled", expired: "Invoice expired", closed: "Invoice closed", late: "Paid late", confirming: "Confirming payment", rest: "Waiting for the rest",
+  gone: "Not available",
 } as const
 export const ROW_CHIPS = { unchecked: "Not checked", lapsed: "Expired" } as const
 export const ORDER_CHIP_WORDS = [...new Set([...Object.values(ROW_CHIPS), ...Object.values(PHASE_CHIPS).map(([words]) => words), ...Object.values(CHIPS)])]
@@ -183,6 +185,7 @@ export function phaseChip(view: RegistrationView, invoice: InvoiceView | null, o
   if (waitsToSign(view, now)) return [CHIPS.sign, "warn"]
   if (view.phase.type !== "unpaid" && view.phase.type !== "closed") return PHASE_CHIPS[view.phase.type]
   if (reversedOrder(view)) return [CHIPS.closed, "bad"]
+  if (view.phase.type === "closed" && !invoice && view.payment.type === "invoice" && !view.payment.invoiceId) return [CHIPS.gone, "bad"]
   if (invoice && paidLate(invoice)) return [CHIPS.late, "warn"]
   if (invoice?.status === "expired") return o.cancelled && !holdsPayment(invoice) ? [CHIPS.cancelled, "bad"] : [CHIPS.expired, holdsPayment(invoice) ? "warn" : "bad"]
   if (invoice?.paidInFull || o.cardSubmittedAt) return [CHIPS.confirming, "warn"]

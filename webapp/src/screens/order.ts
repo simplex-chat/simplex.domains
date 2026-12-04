@@ -17,8 +17,8 @@ export const TX_STALL_MS = 180_000
 const UNREAD_PACING_MS = [5_000, 15_000, 30_000]
 export const unreadDelay = (reads: number) => UNREAD_PACING_MS[Math.min(reads, UNREAD_PACING_MS.length - 1)]
 
-export type OrderKind = "pay-crypto" | "pay-card" | "confirming" | "registering" | "registered" | "ended" | "taken" | "failed" | "not-on-device"
-  | "status:closed" | "status:card-unconfirmed" | "status:paid-by-invoice" | "status:unreadable" | "status:unknown-link" | "status:price-changed"
+export type OrderKind = "waiting" | "pay-crypto" | "pay-card" | "confirming" | "registering" | "registered" | "ended" | "taken" | "failed" | "not-on-device"
+  | "status:closed" | "status:waiting-closed" | "status:waiting-unavailable" | "status:card-unconfirmed" | "status:paid-by-invoice" | "status:unreadable" | "status:unknown-link" | "status:price-changed"
 
 export type ClosedCase = "paid-late" | "cancelled" | "received" | "expired" | "reversed"
 
@@ -76,6 +76,7 @@ export type OrderEvent =
   | { type: "cancel-failed"; note: Note }
   | { type: "reorder-started" }
   | { type: "reorder-failed"; note: Note }
+  | { type: "reorder-answered" }
   | { type: "price-changed"; price: number }
   | { type: "continue-started" }
   | { type: "continue-failed"; note: Note | null }
@@ -127,6 +128,7 @@ function apply(s: OrderState, e: OrderEvent): OrderState {
     case "cancel-failed": return end(s, "cancel", { note: e.note })
     case "reorder-started": return start(s, "reorder")
     case "reorder-failed": return end(s, "reorder", { note: e.note })
+    case "reorder-answered": return end(s, "reorder", {})
     case "price-changed": return end(s, "reorder", { price: e.price })
     case "continue-started": return start(s, "continue")
     case "continue-failed": return end(s, "continue", { note: e.note })
@@ -205,6 +207,10 @@ export function screenOf(s: OrderState): OrderKind {
   if (s.price !== null) return "status:price-changed"
   const { invoice, view } = s
   if (!view) return "status:unreadable"
+  if (!invoice && !s.record?.invoiceId && view.payment.type === "invoice" && !view.payment.invoiceId) {
+    if (view.phase.type === "waiting" || view.phase.type === "unpaid") return "waiting"
+    if (view.phase.type === "closed") return view.phase.closedBy === "unavailable" ? "status:waiting-unavailable" : "status:waiting-closed"
+  }
   if (closedCase(s)) return "status:closed"
   if (invoice && unpaidOrClosed(view)) return paymentKind(s, invoice)
   if (unpaidOrClosed(view)) return "status:paid-by-invoice"

@@ -1,5 +1,5 @@
 // This tab's checkout in progress, which ends with the tab.
-import type { ChainInfo, Community, Method, SentOrder, Terms } from "./api.ts"
+import type { ChainInfo, Community, Method, SentOrder, Terms, Testing } from "./api.ts"
 import type { CheckoutStep } from "./screens/routes.ts"
 
 export interface AppliedCode {
@@ -46,6 +46,7 @@ export interface Checkout {
 const CHECKOUT = "simplex-names-checkout"
 const ACTIVE_CODE = "simplex-names-code"
 const SCROLLED = "simplex-names-scrolled"
+const TESTING = "simplex-names-testing"
 const memory = new Map<string, string>()
 // keys whose last write did not reach sessionStorage, which then holds an older value
 const unsaved = new Set<string>()
@@ -96,6 +97,9 @@ export const activeCode = () => read<AppliedCode>(ACTIVE_CODE)
 export function setActiveCode(code: AppliedCode | null): void {
   write(ACTIVE_CODE, code)
 }
+export const testing = () => read<Testing>(TESTING)
+export const setTesting = (t: Testing) => write(TESTING, t)
+
 // a code an order took, or the service refused, stops paying only if it is still the one the tab pays with
 export function dropActiveCode(display: string): void {
   if (activeCode()?.display === display) setActiveCode(null)

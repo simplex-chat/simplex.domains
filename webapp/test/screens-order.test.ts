@@ -62,6 +62,9 @@ const SLOW = read(card(), undefined, { record: record({ method: "card" }), cardS
 const LAPSED = read(null, registration({ ...committed, revealBefore: NOW / 1000 - 1, lapsed: true }))
 
 const STATES: Record<OrderKind, OrderState> = {
+  waiting: read(null, registration({ phase: "waiting" }), { record: record({ invoiceId: null }), reference: "reg-1" }),
+  "status:waiting-closed": read(null, registration({ phase: "closed", closedBy: "cancelled" }), { record: record({ invoiceId: null }), reference: "reg-1" }),
+  "status:waiting-unavailable": read(null, registration({ phase: "closed", closedBy: "unavailable" }), { record: record({ invoiceId: null }), reference: "reg-1" }),
   "pay-crypto": read(crypto()),
   "pay-card": read(card(), undefined, { record: record({ method: "card" }) }),
   confirming: read(crypto({ paidInFull: true, cryptoAmountPaid: "0.00025" })),
@@ -98,6 +101,11 @@ describe("screenOf", () => {
     ["a cancelled invoice that money reached", read(crypto({ status: "expired", cryptoAmountPaid: "0.0001" }), undefined, { record: record({ cancelled: true }) }), "status:closed"],
     ["an expired invoice with nothing received", STATES["status:closed"], "status:closed"],
     ["a registration link of an unpaid order", STATES["status:paid-by-invoice"], "status:paid-by-invoice"],
+    ["an order waiting for its invoice", STATES.waiting, "waiting"],
+    ["a waiting order whose invoice this browser has not found yet", read(null, registration(), { record: record({ invoiceId: null }), reference: "reg-1" }), "waiting"],
+    ["a waiting order closed at its turn", STATES["status:waiting-closed"], "status:waiting-closed"],
+    ["a waiting order closed as its name was made unavailable", STATES["status:waiting-unavailable"], "status:waiting-unavailable"],
+    ["an order whose expired invoice this browser has not stored, by the invoice in its view", read(null, registration({ phase: "closed", closedBy: "expired", payment: { type: "invoice", method: "btc", invoiceId: "inv-1" } }), { record: record({ invoiceId: null }), reference: "reg-1" }), "status:paid-by-invoice"],
     ["a registered order", STATES.registered, "registered"],
     ["a registration ended in its dispute period", STATES.ended, "ended"],
     ["a registration ended, seen without the name code", read(null, registration({ phase: "ended", label: "alice" }), { record: null }), "ended"],
@@ -308,6 +316,9 @@ describe("reduce", () => {
     })
     it("cancel-answered ends the cancel and leaves no note", () => {
       expect(reduce(reduce(paying, { type: "cancel-started" }), { type: "cancel-answered" })).toEqual(paying)
+    })
+    it("reorder-answered ends a waiting order's change of method and leaves no note", () => {
+      expect(reduce(reduce(STATES.waiting, { type: "reorder-started" }), { type: "reorder-answered" })).toEqual(STATES.waiting)
     })
     it("price-changed ends a new invoice's request with the new price", () => {
       const working = reduce(STATES["status:closed"], { type: "reorder-started" })

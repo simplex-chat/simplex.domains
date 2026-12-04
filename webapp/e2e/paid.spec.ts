@@ -1030,7 +1030,7 @@ test("a part payment on a closed invoice, once credited, says so and gets an inv
   const invoice = async (id: string) => (await request.get(`${MOCK}/api/invoice/${id}`)).json()
   const [closed, whole] = [await invoice(invoiceId), await invoice(second)]
   expect([whole.amount, whole.registration.price, whole.registration.payment, whole.registration.labelHash], "the whole price, for the same name")
-    .toEqual([10000, 10000, { type: "invoice", method: "btc" }, closed.registration.labelHash])
+    .toEqual([10000, 10000, { type: "invoice", method: "btc", invoiceId: second }, closed.registration.labelHash])
   await control(request, `settle/${second}`)
   await waitRegistered(page, label)
 })

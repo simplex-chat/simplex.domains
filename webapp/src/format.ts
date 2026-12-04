@@ -47,6 +47,14 @@ export function clock(seconds: number): string {
   return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`
 }
 
+export function longClock(seconds: number): string {
+  const s = Math.max(0, Math.ceil(seconds))
+  const days = Math.floor(s / 86400)
+  const two = (n: number) => String(n).padStart(2, "0")
+  const time = `${two(Math.floor((s % 86400) / 3600))}:${two(Math.floor((s % 3600) / 60))}:${two(s % 60)}`
+  return days > 0 ? `${days}d ${time}` : time
+}
+
 // a time of day on the reader's clock, as "09:05"
 export const timeOf = (ms: number) => new Date(ms).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" })
 
