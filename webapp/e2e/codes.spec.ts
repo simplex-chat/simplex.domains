@@ -574,7 +574,7 @@ test("a code the service refuses as the order is sent says why on the review, wh
   // the refusal offers another code in its own words, on Check your code
   await expect(onStep(page).getByRole("button", { name: "I have a code" })).toHaveCount(0)
   await onStep(page).getByRole("link", { name: "check another code" }).click()
-  await expect(onStep(page).getByRole("heading", { name: CODE_HEADING })).toBeVisible()
+  await expect(onStep(page).getByRole("heading", { name: "Check your code" })).toBeVisible()
   await page.unrouteAll({ behavior: "wait" })
 })
 

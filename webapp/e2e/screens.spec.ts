@@ -1083,7 +1083,6 @@ for (const [slot, state] of [[1174, "used"], [1176, "reserved"], [1180, "revoked
   })
 }
 screen(1184, "checkout-review-code-verdict-reserved-own", async (r) => {
-  await control(r.request, "mode", { mode: "codes" })
   const code = await withCode(r, 6)
   await control(r.request, "search", { unsentSeconds: 60 })
   await searchHere(r.page, `${r.id}-first`)
