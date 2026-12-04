@@ -812,9 +812,9 @@ export function controlSale(body: Record<string, unknown>): Record<string, unkno
   return { sale: control.sale }
 }
 
-export function cancelWaiting(registrationId: string, owner: Address | null = null): Record<string, unknown> {
+export async function cancelWaiting(registrationId: string, owner: Address | null = null): Promise<Record<string, unknown>> {
   const reg = ownRegistration(registrationId, owner)
-  if (reg.phase !== "waiting") throw new HttpError(409, "not_open")
+  if (reg.phase !== "waiting") throw new HttpError(409, "registration_changed", { registration: await registrationView(reg) })
   reg.phase = "unpaid"
   reg.waitClosed = "cancelled"
   changed(reg)

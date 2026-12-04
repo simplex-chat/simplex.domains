@@ -954,7 +954,7 @@ async function cancelWaiting(): Promise<void> {
     answer(gen, { type: "cancel-answered" })
     reread(gen)
   } catch (e) {
-    if (e instanceof api.ApiError && e.code === "not_open") {
+    if (e instanceof api.ApiError && e.code === "registration_changed") {
       answer(gen, { type: "cancel-answered" })
       return reread(gen)
     }
