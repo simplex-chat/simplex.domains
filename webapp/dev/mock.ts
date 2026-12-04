@@ -53,7 +53,7 @@ const commands: Record<string, [Command, string, Fields, Limit?]> = {
   reveal: [(o, c) => reveal(String(c.registrationId), recordOf(c.reveal), o), "reveal", has("registrationId", "reveal")],
   retry: [(o, c) => retry(String(c.registrationId), o), "retry", has("registrationId")],
   cancel: [(o, c) => cancelInvoice(String(c.invoiceId), o), "cancel", has("invoiceId")],
-  cancelWaiting: [(o, c) => cancelWaiting(String(c.registrationId), o), "cancel", has("registrationId")],
+  cancelWaiting: [(o, c) => oneOrderAtATime(() => cancelWaiting(String(c.registrationId), o)), "cancel", has("registrationId")],
 }
 
 const headerOf = (req: IncomingMessage, name: string) => textOf(req.headers[name]) ?? undefined

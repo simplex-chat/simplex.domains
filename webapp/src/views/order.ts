@@ -1,6 +1,6 @@
 // An order's page (?order=<invoice>) or a code registration's (?registration=<id>): payment, registration, and every ending.
 import * as api from "../api.ts"
-import { loadedSite, namesSite, readSite, saleOf } from "../config.ts"
+import { loadedSite, namesSite, readSite, refreshSale, saleOf } from "../config.ts"
 import { alertBox, announce, btn, codeDisplay, copyButton, el, gradName, icon, type Kid, link, nameCodeQr, nameText, refill, setAction, type Tone, waitOut } from "../dom.ts"
 import * as flow from "../flow.ts"
 import { bonusDays, bonusHint, clock, dateOf, dollars, freeDays, methodName, SEP, termEnd, timeOf } from "../format.ts"
@@ -413,6 +413,7 @@ function buildWaiting(s: OrderState, signal: AbortSignal): HTMLElement {
   tick()
   const timer = setInterval(tick, 1000)
   signal.addEventListener("abort", () => clearInterval(timer), { once: true })
+  holdEnds(signal)(s.hold !== null)
   const record = s.record!
   const method = s.view!.payment.type === "invoice" ? s.view!.payment.method : null
   const disabled = phase.type !== "waiting" || s.busy !== null || s.hold !== null
@@ -948,12 +949,14 @@ async function cancelWaiting(): Promise<void> {
   const gen = opened
   const record = state.record!
   dispatch({ type: "cancel-started" })
+  store.updateOrder(record.registrationId, { cancelled: true })
   try {
     await api.cancelWaiting(heldSigner(), record.registrationId)
-    store.updateOrder(record.registrationId, { cancelled: true })
     answer(gen, { type: "cancel-answered" })
+    void refreshSale()
     reread(gen)
   } catch (e) {
+    if (e instanceof api.ApiError) store.updateOrder(record.registrationId, { cancelled: false })
     if (e instanceof api.ApiError && e.code === "registration_changed") {
       answer(gen, { type: "cancel-answered" })
       return reread(gen)
