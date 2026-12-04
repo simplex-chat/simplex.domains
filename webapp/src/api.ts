@@ -552,7 +552,7 @@ const signingTerms = (sent: Promise<unknown>, chainId: number) => sent.catch((e:
 
 export type Ordered = { type: "invoice"; invoice: InvoiceView } | { type: "waiting"; registrationId: string }
 
-// a tester's token, and the time from which the tester's orders get invoices, at once without one
+// the testing token, and the time from which test orders get invoices, at once without one
 export interface Testing { token: string; opensAt?: number }
 
 export const createOrder = (signer: Signer, order: SentOrder, method: Method, price: number, chainId: number, testing: Testing | null = null) =>
