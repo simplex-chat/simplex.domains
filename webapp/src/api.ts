@@ -321,6 +321,7 @@ type NameCommand =
   | { type: "reveal"; registrationId: string; reveal: RevealBody }
   | { type: "retry"; registrationId: string }
   | { type: "cancel"; invoiceId: string }
+  | { type: "cancelWaiting"; registrationId: string }
 
 // A request is given up after this long, so a hung one never blocks the page for good. Long polls hold as long as
 // the service decides; a link edit answers once it is mined, which a fee bump can stretch to minutes.
@@ -567,6 +568,8 @@ export type ToSignRead = Extract<ToSign, { type: "read" }>
 export const signFor = (labelHash: string, owner: string) =>
   checked<ToSignRead>(call("GET", `/api/name/${labelHash}/sign?owner=${owner}`), (a) => a.type === "read" && isToSign(a))
 export const cancelInvoice = (signer: Signer, invoiceId: string) => checkedInvoice(names(signer, { type: "cancel", invoiceId }))
+export const cancelWaiting = (signer: Signer, registrationId: string) =>
+  checked<Record<string, unknown>>(names(signer, { type: "cancelWaiting", registrationId }), (a) => isText(a.registrationId) && Object.keys(a).length === 1)
 
 // what a long poll on an invoice has seen: its status, its registration's version, and the payment marks, the paid amount
 // and paidInFull, as Monero can report a full payment with no amount yet

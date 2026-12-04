@@ -2610,6 +2610,11 @@ screen(3218, "presale-queue-closed", async (r) => {
   await control(r.request, "waiting-closed", { closedBy: "cancelled" })
   await shown(r.page, "This name was reserved before this invoice was ready.")
 })
+screen(3219, "presale-queue-cancelled", async (r) => {
+  await queued(r)
+  await press(r.page, "Cancel this order")
+  await shown(r.page, "Nothing was paid for it.")
+})
 screen(3220, "names-row-queue", async (r) => {
   await queued(r)
   await yourNames(r.page, [r.id])

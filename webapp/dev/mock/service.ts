@@ -812,6 +812,15 @@ export function controlSale(body: Record<string, unknown>): Record<string, unkno
   return { sale: control.sale }
 }
 
+export function cancelWaiting(registrationId: string, owner: Address | null = null): Record<string, unknown> {
+  const reg = ownRegistration(registrationId, owner)
+  if (reg.phase !== "waiting") throw new HttpError(409, "not_open")
+  reg.phase = "unpaid"
+  reg.waitClosed = "cancelled"
+  changed(reg)
+  return { registrationId: reg.id }
+}
+
 export function controlWaitingClosed(body: Record<string, unknown>): Record<string, unknown> {
   const { closedBy } = body
   if (closedBy !== "cancelled" && closedBy !== "unavailable") throw badRequest()
