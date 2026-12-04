@@ -115,7 +115,7 @@ interface Registration {
   takenAt: number | null
   disputeDays: number
   disputeUntil: number | null
-  tester: { name: string; opensAt: number } | null
+  tester: { opensAt: number } | null
   waitClosed: "cancelled" | "unavailable" | null
 }
 
@@ -173,7 +173,7 @@ const taking = new Map<string, Promise<void>>()
 // a fetch of a link in fetchDelays takes that many milliseconds;
 // a late payment is credited at the lower of its invoice's rate and the coin's current rate in cents, when one is set;
 // in codes mode, as the service's [names] codes_only, names are registered only with prepaid codes
-interface SaleControl { start: number; presaleHours: number; saleOn: boolean; tokens: Record<string, string> }
+interface SaleControl { start: number; presaleHours: number; saleOn: boolean; token: string | null }
 
 const control: { mode: Mode; chainDown: boolean; limitedUntil: number; invoiceError: string | null; findLimitedUntil: number; unsentUntil: number; unreadUntil: number; writeDelayMs: number; fetchDelays: Record<string, number>; rates: Record<Coin, bigint | null>; sale: SaleControl | null } =
   { mode: "open", chainDown: false, limitedUntil: 0, invoiceError: null, findLimitedUntil: 0, unsentUntil: 0, unreadUntil: 0, writeDelayMs: 0, fetchDelays: {}, rates: { btc: null, xmr: null }, sale: null }
@@ -737,7 +737,7 @@ const orderOfCommand = (owner: Address, v: unknown) => {
 }
 
 const saleOpenNow = (sale: SaleControl) => sale.saleOn && nowSeconds() >= sale.start
-const testerOf = (token: unknown) => control.sale && typeof token === "string" && Object.hasOwn(control.sale.tokens, token) ? control.sale.tokens[token] : null
+const isTestingToken = (token: unknown) => typeof token === "string" && token === control.sale?.token
 
 function saleGate(tester: Registration["tester"]): "invoiceable" | "waits" | "refused" {
   const sale = control.sale
@@ -752,8 +752,7 @@ async function invoiceOrder(order: OrderBody, method: Method, body: Record<strin
   if (waitingOwn) return rechooseWaiting(waitingOwn, order, method, body, orderHash)
   const resent = existingOrder(order, orderHash)
   if (resent) return resent.invoiceId ? invoiceView(invoices.get(resent.invoiceId)!) : { registrationId: resent.id }
-  const name = testerOf(body.testingToken)
-  const tester = name === null ? null : { name, opensAt: Number.isInteger(body.testingOpensAt) ? body.testingOpensAt as number : nowSeconds() }
+  const tester = isTestingToken(body.testingToken) ? { opensAt: Number.isInteger(body.testingOpensAt) ? body.testingOpensAt as number : nowSeconds() } : null
   const gate = saleGate(tester)
   if (gate === "refused") throw new HttpError(403, CODES_ONLY)
   checkDuration(order.duration, YEARS)
@@ -788,8 +787,7 @@ function queuePass(): void {
   const sale = control.sale
   if (!sale) return
   const open = saleOpenNow(sale)
-  const testers = Object.values(sale.tokens)
-  const turn = waitingOrders().filter((r) => open || (r.tester !== null && testers.includes(r.tester.name) && nowSeconds() >= r.tester.opensAt)).slice(0, QUEUE_AT_ONCE)
+  const turn = waitingOrders().filter((r) => open || (sale.token !== null && r.tester !== null && nowSeconds() >= r.tester.opensAt)).slice(0, QUEUE_AT_ONCE)
   for (const reg of turn) {
     reg.phase = "unpaid"
     if (held(reg.labelHash, reg)) reg.waitClosed = "cancelled"
@@ -805,10 +803,10 @@ export function controlSale(body: Record<string, unknown>): Record<string, unkno
     control.sale = null
     return { sale: null }
   }
-  const { start, presaleHours, saleOn, tokens } = body
+  const { start, presaleHours, saleOn, token } = body
   if (!Number.isInteger(start) || !Number.isInteger(presaleHours) || typeof saleOn !== "boolean") throw badRequest()
-  if (typeof tokens !== "object" || tokens === null || !Object.values(tokens).every((name) => typeof name === "string")) throw badRequest()
-  control.sale = { start: start as number, presaleHours: presaleHours as number, saleOn, tokens: { ...tokens } as Record<string, string> }
+  if (token !== null && typeof token !== "string") throw badRequest()
+  control.sale = { start: start as number, presaleHours: presaleHours as number, saleOn, token }
   return { sale: control.sale }
 }
 

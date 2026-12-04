@@ -13,7 +13,7 @@ async function mockNow(request: APIRequestContext): Promise<number> {
 }
 
 const setSale = async (request: APIRequestContext, opensIn: number) =>
-  control(request, "sale", { start: await mockNow(request) + opensIn, presaleHours: 24, saleOn: true, tokens: { [TOKEN]: "tester" } })
+  control(request, "sale", { start: await mockNow(request) + opensIn, presaleHours: 24, saleOn: true, token: TOKEN })
 
 const isoSeconds = (seconds: number) => new Date(seconds * 1000).toISOString().replace(/\.\d{3}Z$/, "Z")
 
