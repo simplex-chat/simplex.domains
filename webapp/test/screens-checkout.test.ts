@@ -230,61 +230,33 @@ describe("reduce", () => {
   })
 })
 
-describe("a code entered on the review", () => {
+describe("a code on the review outside codes-only mode", () => {
   const OTHER = { display: "SN6-DDDDD-EEEEE-FFFFF", minLength: 6, years: 5 }
-  const opened = reduce(open(), { type: "code-opened" })
 
-  it("is offered as a link where the order is paid, never where the tab's code pays it", () => {
-    expect(codeEntry(checkout(), false)).toBe("link")
-    expect(codeEntry(checkout({ codeError: "This code was already used." }), false), "after the service refused a code").toBe("link")
+  it("has no field: the order is paid, or free with the tab's code", () => {
+    expect(codeEntry(checkout(), false)).toBeNull()
+    expect(codeEntry(checkout({ codeError: "This code was already used." }), false), "after the service refused a code").toBeNull()
     expect(codeEntry(checkout({ code: CODE }), false)).toBeNull()
+    expect(codeEntry(checkout({ codeHere: true }), false), "a field an earlier page opened").toBeNull()
+    expect(awaitsCode(checkout(), false)).toBe(false)
   })
   it("is never offered for a name selected for a taken order, which its own payment or code registers, in either mode", () => {
     for (const method of ["btc", "code"] as const) {
       const selecting = checkout({ order: { registrationId: "reg-1", method, paid: method === "code" ? 0 : 1500 } })
       expect([codeEntry(selecting, false), codeEntry(selecting, true), awaitsCode(selecting, true)], method).toEqual([null, null, false])
-      expect(changeOf(open({ checkout: selecting }), { type: "code-opened" }), method).toBeNull()
     }
   })
-  it("opens its field in place of the link, which stays open in the stored checkout and waits for a code", () => {
-    expect(changeOf(open(), { type: "code-opened" })).toEqual({ codeHere: true })
-    expect(codeEntry(opened.checkout, false)).toBe("field")
-    expect(awaitsCode(opened.checkout, false)).toBe(true)
-    expect(awaitsCode(checkout(), false), "a paid order").toBe(false)
-    expect(awaitsCode(checkout({ code: CODE }), false), "the tab's code").toBe(false)
-    expect(changeOf(open({ checkout: checkout({ code: CODE }) }), { type: "code-opened" }), "no field over the tab's code").toBeNull()
-  })
-  it("a code that covers the name makes the order a code order, and anything else typed after it makes it paid again", () => {
-    const coded = reduce(opened, { type: "code-heard", code: OTHER })
-    expect(coded.checkout).toMatchObject({ code: OTHER, codeHere: true })
-    expect(codeEntry(coded.checkout, false), "the field stays to remove the code").toBe("field")
-    expect(awaitsCode(coded.checkout, false)).toBe(false)
-    expect(reduce(coded, { type: "code-heard", code: OTHER }), "the same code again changes nothing").toBe(coded)
-    expect(reduce(coded, { type: "code-heard", code: null }).checkout).toMatchObject({ code: null, codeHere: true })
-  })
-  it("a code heard ends the service's refusal of the last one", () => {
-    const refused = reduce(open({ checkout: checkout({ codeError: "This code was already used.", codeHere: true }) }), { type: "code-heard", code: OTHER })
-    expect(refused.checkout.codeError).toBeUndefined()
-  })
-  it("a field never opened changes nothing, so the tab's code stays", () => {
+  it("takes no code heard, so the tab's code stays", () => {
     const tabs = open({ checkout: checkout({ code: CODE }) })
     expect(changeOf(tabs, { type: "code-heard", code: null })).toBeNull()
     expect(changeOf(tabs, { type: "code-heard", code: OTHER })).toBeNull()
+    expect(changeOf(open(), { type: "code-heard", code: OTHER })).toBeNull()
   })
-  it("removed, it takes the code off and closes the field, back to the paid choices", () => {
-    const removed = reduce(reduce(opened, { type: "code-heard", code: OTHER }), { type: "code-removed" })
-    expect(removed.checkout.code).toBeNull()
-    expect(removed.checkout.codeHere).toBeUndefined()
-    expect(codeEntry(removed.checkout, false)).toBe("link")
-    expect(awaitsCode(removed.checkout, false)).toBe(false)
-    expect(changeOf(open({ checkout: checkout({ code: CODE }) }), { type: "code-removed" }), "the tab's code is taken off in the header").toBeNull()
-  })
-  it("refused by the service as the order is sent, the code is taken off and the field closed", () => {
-    const sent = reduce(reduce(opened, { type: "code-heard", code: OTHER }), { type: "send-started" })
+  it("refused by the service as the order is sent, the tab's code is taken off and the order is paid", () => {
+    const sent = reduce(open({ checkout: checkout({ code: CODE }) }), { type: "send-started" })
     const refused = reduce(sent, { type: "order-refused", reason: "code", error: "This code was already used." })
     expect(refused.checkout).toMatchObject({ code: null, codeError: "This code was already used." })
-    expect(codeEntry(refused.checkout, false)).toBe("link")
-    expect(reduce(refused, { type: "code-opened" }).checkout, "another code opened ends the refusal's line").toMatchObject({ codeHere: true, codeError: undefined })
+    expect(codeEntry(refused.checkout, false)).toBeNull()
   })
 })
 

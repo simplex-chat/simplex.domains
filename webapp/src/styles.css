@@ -509,9 +509,8 @@ html.dark .cd-big { color: oklch(0.97 0.014 260); }
 .review:has(.order .name:not(.whole)) .trow { padding-block: 4px; }
 .screen-body:has(> .review .line) { --body-gap: 8px; }
 .screen-body:has(> .review .line) > [role="status"]:empty { margin-top: -8px; }
-/* the link to a code just under the payment choices, and the field it opens in their place */
+/* the code field in codes-only mode, in the payment choices' place */
 .have-code { display: grid; justify-items: center; font-size: var(--fs-small); }
-.have-code:has(> a) { margin-block: -8px; line-height: 1.2; }
 .have-code > .code-entry { justify-self: stretch; }
 .have-code > .code-entry > .verdict:not(:empty) { display: block; padding: 10px 14px; font-size: var(--fs-small); }
 .notes { display: grid; gap: 4px; font-size: var(--fs-small); color: var(--ink-soft); text-align: center; text-wrap: balance; }
@@ -753,7 +752,7 @@ a[aria-disabled="true"] { opacity: .6; cursor: default; }
 @media (pointer: coarse) {
   .field-copy { position: relative; }
   .field-copy::before { content: ""; position: absolute; inset: -6px; }
-  .row > a, .alt a, .acts a, .end-links a, .have-code > a { padding-block: 12px; margin-block: -12px; }
+  .row > a, .alt a, .acts a, .end-links a { padding-block: 12px; margin-block: -12px; }
 }
 
 /* a phone: its heading smaller, Back above it on a line kept on every screen, and the main button across the column with
