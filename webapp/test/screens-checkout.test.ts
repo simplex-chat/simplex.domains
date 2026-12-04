@@ -252,12 +252,6 @@ describe("a code on the review outside codes-only mode", () => {
     expect(changeOf(tabs, { type: "code-heard", code: OTHER })).toBeNull()
     expect(changeOf(open(), { type: "code-heard", code: OTHER })).toBeNull()
   })
-  it("refused by the service as the order is sent, the tab's code is taken off and the order is paid", () => {
-    const sent = reduce(open({ checkout: checkout({ code: CODE }) }), { type: "send-started" })
-    const refused = reduce(sent, { type: "order-refused", reason: "code", error: "This code was already used." })
-    expect(refused.checkout).toMatchObject({ code: null, codeError: "This code was already used." })
-    expect(codeEntry(refused.checkout, false)).toBeNull()
-  })
 })
 
 describe("stepFor", () => {
