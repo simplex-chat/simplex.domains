@@ -2614,6 +2614,7 @@ screen(3219, "presale-queue-cancelled", async (r) => {
   await queued(r)
   await press(r.page, "Cancel this order")
   await shown(r.page, "Nothing was paid for it.")
+  await expect(r.page.locator("body > .sale-line")).not.toContainText("order waiting")
 })
 screen(3220, "names-row-queue", async (r) => {
   await queued(r)
@@ -2633,6 +2634,7 @@ screen(3225, "names-row-queue-cancelled", async (r) => {
   await queued(r)
   await press(r.page, "Cancel this order")
   await shown(r.page, "Nothing was paid for it.")
+  await expect(r.page.locator("body > .sale-line")).not.toContainText("order waiting")
   await yourNames(r.page, [r.id])
 })
 
