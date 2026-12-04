@@ -2629,4 +2629,10 @@ screen(3224, "names-row-queue-closed", async (r) => {
   await control(r.request, "waiting-closed", { closedBy: "cancelled" })
   await yourNames(r.page, [r.id])
 })
+screen(3225, "names-row-queue-cancelled", async (r) => {
+  await queued(r)
+  await press(r.page, "Cancel this order")
+  await shown(r.page, "Nothing was paid for it.")
+  await yourNames(r.page, [r.id])
+})
 
