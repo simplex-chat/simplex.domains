@@ -773,7 +773,7 @@ const codeRefused = async (r: Reach, refuse: (code: string) => Promise<unknown>)
   await toReview(r.page)
   await refuse(code)
   await press(r.page, "Register with your code")
-  await expect(onStep(r.page).getByRole("button", { name: "check another code" })).toBeVisible()
+  await expect(onStep(r.page).getByRole("link", { name: "check another code" })).toBeVisible()
 }
 for (const [slot, state] of [[1040, "used"], [1042, "revoked"], [1044, "reserved"], [1046, "expired"], [1048, "unpaid"]] as const) {
   const id = { used: "checkout-review-code-refused-used", revoked: "checkout-review-code-refused-invalid", reserved: "checkout-review-code-refused-reserved",
@@ -1040,19 +1040,23 @@ screen(1158, "checkout-review-community-code-hint", async (r) => {
   await searchHere(r.page, r.id)
   await toReview(r.page)
 })
-const codeFieldOn = async (r: Reach, name: string = r.id) => {
-  await search(r.page, name)
-  await toReview(r.page)
-  await press(r.page, "I have a code")
-  await expect(codeField(r.page)).toBeVisible()
+const codeFieldOn = async (r: Reach, name: string = r.id, page: Page = r.page) => {
+  await control(r.request, "mode", { mode: "codes" })
+  await useCode(page, await issued(r))
+  await searchHere(page, name)
+  await toReview(page)
+  await page.locator(".code-chip").getByRole("button", { name: "Remove code" }).click()
+  await expect(codeField(page)).toBeVisible()
 }
-const codeTyped = async (r: Reach, code: string, name: string = r.id) => {
-  await codeFieldOn(r, name)
+const typed = async (r: Reach, code: string) => {
   await codeField(r.page).fill(code)
   await r.page.waitForTimeout(800)
 }
+const codeTyped = async (r: Reach, code: string, name: string = r.id) => {
+  await codeFieldOn(r, name)
+  await typed(r, code)
+}
 const issued = async (r: Reach, more: Record<string, unknown> = {}, minLength = 6) => (await control(r.request, "code", { minLength, ...more })).code as string
-screen(1160, "checkout-review-code-field-empty", (r) => codeFieldOn(r))
 screen(1162, "checkout-review-code-field-covering", async (r) => codeTyped(r, await issued(r, { years: 5 })))
 screen(1164, "checkout-review-code-verdict-mistyped", (r) => codeTyped(r, "SN7-U"))
 screen(1166, "checkout-review-code-verdict-unfinished", async (r) => {
@@ -1066,8 +1070,9 @@ screen(1168, "checkout-review-code-verdict-name-code", async (r) => {
   await r.page.waitForTimeout(800)
 })
 screen(1170, "checkout-review-code-verdict-not-issued", async (r) => {
+  await codeFieldOn(r)
   await r.page.route("**/api/code/check", (route) => answer(route, 400, "code_invalid"))
-  await codeTyped(r, await issued(r))
+  await typed(r, await issued(r))
 })
 screen(1172, "checkout-review-code-verdict-not-covering", async (r) => codeTyped(r, await issued(r, {}, 8), seven(r.id)))
 for (const [slot, state] of [[1174, "used"], [1176, "reserved"], [1180, "revoked"], [1182, "expired"]] as const) {
@@ -1091,27 +1096,25 @@ screen(1184, "checkout-review-code-verdict-reserved-own", async (r) => {
 })
 screen(1186, "checkout-review-code-verdict-unpaid", async (r) => codeTyped(r, await issued(r, { state: "unpaid" })))
 screen(1188, "checkout-review-code-verdict-rate-limited", async (r) => {
+  await codeFieldOn(r)
   await r.page.route("**/api/code/check", (route) => answer(route, 429, "rate_limited", 30))
-  await codeTyped(r, await issued(r))
+  await typed(r, await issued(r))
 })
 screen(1190, "checkout-review-code-verdict-not-checked", async (r) => {
+  await codeFieldOn(r)
   await r.page.route("**/api/code/check", (route) => route.fulfill({ status: 503, json: {} }))
-  await codeTyped(r, await issued(r))
+  await typed(r, await issued(r))
 })
 screen(1192, "checkout-review-code-verdict-no-camera", async (r) => {
   const phone = await cameraPage(r, false)
-  await search(phone, r.id)
-  await toReview(phone)
-  await press(phone, "I have a code")
+  await codeFieldOn(r, r.id, phone)
   await press(phone, "Scan QR code")
   await phone.waitForTimeout(800)
   return phone
 }, { sizes: ["phone"] })
 screen(1194, "checkout-review-code-scan-dialog", async (r) => {
   const phone = await cameraPage(r, true)
-  await search(phone, r.id)
-  await toReview(phone)
-  await press(phone, "I have a code")
+  await codeFieldOn(r, r.id, phone)
   await press(phone, "Scan QR code")
   await expect.poll(() => phone.locator("video").evaluate((v: HTMLVideoElement) => v.videoWidth)).toBeGreaterThan(0)
   return phone

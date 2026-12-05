@@ -185,7 +185,6 @@ function methodsBlock({ checkout: c, openOrder: order, sending }: CheckoutState)
 }
 
 const HAVE_CODE = "have-code"
-const codeInput = () => document.querySelector<HTMLInputElement>(`body > main .${HAVE_CODE} input`)
 
 // the field's code pays for the order once it covers the name; anything else typed there pays for nothing
 function heardCode(v: CodeVerdict | null): void {
@@ -193,43 +192,10 @@ function heardCode(v: CodeVerdict | null): void {
   if (isRoute(pageRoute) && !state.sending && changeOf(state, event)) act(event)
 }
 
-function openCode(): void {
-  if (state.sending || !act({ type: "code-opened" })) return
-  codeInput()?.focus()
-}
-
-// the field emptied, so what it heard last pays for nothing, and closed
-function removeCode(): void {
-  if (state.sending) return
-  const input = codeInput()
-  if (input) {
-    input.value = ""
-    input.dispatchEvent(new Event("input"))
-  }
-  if (act({ type: "code-removed" })) focusOn(HAVE_CODE)
-}
-
 function codeBlock(s: CheckoutState): HTMLElement | null {
   const c = s.checkout
-  const entry = codeEntry(c, s.codesOnly)
-  if (entry === null) return null
-  if (entry === "field") return el("div", { class: HAVE_CODE }, locked(codeField(`checkout-code-${c.label}`, "Code", heardCode, { name: c.label, code: c.code?.display }), s.sending))
-  // the line saying why the service refused a code offers another in its own words
-  return c.codeError ? null : el("div", { class: HAVE_CODE }, codeLink("I have a code"))
-}
-
-function codeLink(text: string): HTMLAnchorElement {
-  const open = link(text, openCode)
-  open.dataset.focus = HAVE_CODE
-  return open
-}
-
-// the step's other action while the code field is open, under the main button; in codes-only mode nothing else pays
-function removeLink(s: CheckoutState): HTMLAnchorElement | null {
-  if (s.codesOnly || codeEntry(s.checkout, s.codesOnly) !== "field") return null
-  const remove = link("Remove code", removeCode)
-  if (s.sending) remove.setAttribute("aria-disabled", "true")
-  return remove
+  if (codeEntry(c, s.codesOnly) === null) return null
+  return el("div", { class: HAVE_CODE }, locked(codeField(`checkout-code-${c.label}`, "Code", heardCode, { name: c.label, code: c.code?.display }), s.sending))
 }
 
 const waitingNotice = (blocked: WaitingOrder) => el("section", { class: "pay-with" },
@@ -326,10 +292,10 @@ function buildReview(s: CheckoutState, signal: AbortSignal): HTMLElement {
   const paid = !(c.code || c.order || codeEntry(c, s.codesOnly) === "field")
   // the other way to pay ends the note under the methods
   const eth = el("a", { class: "nowrap", href: DAPP_URL, target: "_blank", rel: "noopener" }, "Pay with ETH")
-  return screen({ title: "Check your order", back: checkoutUrl(c.community ? "community" : "code"), action: payButton(s, blocked !== null), alt: removeLink(s) },
+  return screen({ title: "Check your order", back: checkoutUrl(c.community ? "community" : "code"), action: payButton(s, blocked !== null) },
     el("div", { class: "review" }, orderCard(c, s.codesOnly),
       !c.codeError ? null : c.order ? line("bad", "alert", c.codeError) : s.codesOnly ? line("bad", "alert", `${c.codeError} Enter another code.`)
-        : line("bad", "alert", `${c.codeError} Pay for the name here, or `, codeLink("check another code"), "."),
+        : line("bad", "alert", `${c.codeError} Pay for the name here, or `, el("a", { href: CODE_URL }, "check another code"), "."),
       !paid ? null : blocked ? waitingNotice(blocked) : methodsBlock(s),
       codeBlock(s),
       !paid || blocked ? null : el("div", { class: "notes" }, el("p", {}, "After paying, keep this page open until the name is registered. ", eth))),

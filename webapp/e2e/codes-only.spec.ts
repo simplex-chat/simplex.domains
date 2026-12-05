@@ -229,6 +229,8 @@ test("a code taken off on Check your order leaves the code field in place of pay
   await field.fill(code)
   await expect(onStep(page).getByRole("button", { name: "Register with your code" })).toBeEnabled()
   await expect(field, "the field stays as it took the code").toBeVisible()
+  await page.reload()
+  await expect(field, "reloaded, the field still holds the code").toHaveValue(code)
   await onStep(page).getByRole("button", { name: "Register with your code" }).click()
   await page.waitForURL(/\?registration=/)
 })
