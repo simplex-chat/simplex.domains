@@ -4,7 +4,7 @@ import { isIP } from "node:net"
 import { takeCodeToken } from "./mock/limits.ts"
 import type { Address } from "viem"
 import {
-  cancelInvoice, checkCode, checkNamesRequest, codeOrderAs, controlClock, controlCommunity, controlCommunityTerms, controlCredit, controlEdits, controlGeneralTerms, controlInvoice, controlLate, controlMode, controlRate, controlSale, controlRefund, controlRegistration, controlSearch, controlSeed, controlTake, controlUnregister, controlWaitingClosed, createInvoice, currentTerms, dump, editRecords, find, findAs, findLimited,
+  cancelInvoice, cancelWaiting, checkCode, checkNamesRequest, codeOrderAs, controlClock, controlCommunity, controlCommunityTerms, controlCredit, controlEdits, controlGeneralTerms, controlInvoice, controlLate, controlMode, controlRate, controlSale, controlRefund, controlRegistration, controlSearch, controlSeed, controlTake, controlUnregister, controlWaitingClosed, createInvoice, currentTerms, dump, editRecords, find, findAs, findLimited,
   HttpError, invoiceOrderAs, issueCode, modeNow, newSession, oneOrderAtATime, setCodeState, previewLink, readInvoice, readRegistration, registerWithCode, retry, reveal, search, selectName, selectNameAs, signFor, siteConfig,
 } from "./mock/service.ts"
 
@@ -53,6 +53,7 @@ const commands: Record<string, [Command, string, Fields, Limit?]> = {
   reveal: [(o, c) => reveal(String(c.registrationId), recordOf(c.reveal), o), "reveal", has("registrationId", "reveal")],
   retry: [(o, c) => retry(String(c.registrationId), o), "retry", has("registrationId")],
   cancel: [(o, c) => cancelInvoice(String(c.invoiceId), o), "cancel", has("invoiceId")],
+  cancelWaiting: [(o, c) => oneOrderAtATime(() => cancelWaiting(String(c.registrationId), o)), "cancel", has("registrationId")],
 }
 
 const headerOf = (req: IncomingMessage, name: string) => textOf(req.headers[name]) ?? undefined

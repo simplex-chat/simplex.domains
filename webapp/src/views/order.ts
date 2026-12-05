@@ -1,6 +1,6 @@
 // An order's page (?order=<invoice>) or a code registration's (?registration=<id>): payment, registration, and every ending.
 import * as api from "../api.ts"
-import { loadedSite, namesSite, readSite, saleOf } from "../config.ts"
+import { loadedSite, namesSite, readSite, refreshSale, saleOf } from "../config.ts"
 import { alertBox, announce, btn, codeDisplay, copyButton, el, gradName, icon, type Kid, link, nameCodeQr, nameText, refill, setAction, type Tone, waitOut } from "../dom.ts"
 import * as flow from "../flow.ts"
 import { bonusDays, bonusHint, clock, dateOf, dollars, freeDays, methodName, SEP, termEnd, timeOf } from "../format.ts"
@@ -413,6 +413,7 @@ function buildWaiting(s: OrderState, signal: AbortSignal): HTMLElement {
   tick()
   const timer = setInterval(tick, 1000)
   signal.addEventListener("abort", () => clearInterval(timer), { once: true })
+  holdEnds(signal)(s.hold !== null)
   const record = s.record!
   const method = s.view!.payment.type === "invoice" ? s.view!.payment.method : null
   const disabled = phase.type !== "waiting" || s.busy !== null || s.hold !== null
@@ -421,7 +422,7 @@ function buildWaiting(s: OrderState, signal: AbortSignal): HTMLElement {
     changeMethod(m)
     focusOn(`method-${m}`)
   }
-  return screen({ title: "Your order is in the queue" },
+  return screen({ title: "Your order is in the queue", alt: phase.type === "waiting" ? cancelLink(s, "Cancel this order", cancelWaiting) : null },
     el("div", { class: "review" },
       orderCardOf({ label: record.label, tld: readSite().tld, community: s.view!.community, links: record, years: api.termYears(s.view!.community, s.view!.years), termStart: readSite().termStart,
         total: dollars(s.view!.price), hint: null }),
@@ -432,7 +433,9 @@ function buildWaiting(s: OrderState, signal: AbortSignal): HTMLElement {
     referenceLine(s.view!.id))
 }
 
-function buildWaitingClosed({ view }: OrderState): HTMLElement {
+function buildWaitingClosed({ view, record }: OrderState): HTMLElement {
+  if (record?.cancelled) return outcome({ tone: "info", icon: "info", title: "This order is cancelled", text: "Nothing was paid for it.",
+    action: btn("Search a name", "", () => go(searchLink(""))), reference: view!.id })
   return outcome({ tone: "info", icon: "link", title: "This name is no longer available", text: "This name was reserved before this invoice was ready.",
     action: btn("Search a name", "", () => go(searchLink(""))), reference: view!.id })
 }
@@ -626,9 +629,9 @@ function partLines(invoice: api.InvoiceView, coin: "btc" | "xmr", payMore: (HTML
   return { notice: [PART_SEEN, " ", rest], rate: el("span", { class: "sized" }, held, expired), ended: false }
 }
 
-function cancelLink(s: OrderState): HTMLAnchorElement {
+function cancelLink(s: OrderState, text = "Cancel this invoice", act = cancelInvoice): HTMLAnchorElement {
   const working = s.busy === "cancel"
-  const cancel = link(working ? "Cancelling…" : "Cancel this invoice", () => void cancelInvoice())
+  const cancel = link(working ? "Cancelling…" : text, () => void act())
   cancel.classList.add("danger-link")
   cancel.dataset.focus = "cancel"
   if (working) cancel.setAttribute("aria-disabled", "true")
@@ -939,6 +942,28 @@ async function cancelBeforeReorder(invoice: api.InvoiceView, gen: number, signer
   if (after.status === "paid" || !api.holdsPayment(after)) return true
   say("A payment was received, so the invoice cannot be cancelled. Quote the reference below.")
   return false
+}
+
+async function cancelWaiting(): Promise<void> {
+  if (state.busy || state.hold) return
+  const gen = opened
+  const record = state.record!
+  dispatch({ type: "cancel-started" })
+  store.updateOrder(record.registrationId, { cancelled: true })
+  try {
+    await api.cancelWaiting(heldSigner(), record.registrationId)
+    answer(gen, { type: "cancel-answered" })
+    void refreshSale()
+    reread(gen)
+  } catch (e) {
+    if (e instanceof api.ApiError) store.updateOrder(record.registrationId, { cancelled: false })
+    if (e instanceof api.ApiError && e.code === "registration_changed") {
+      answer(gen, { type: "cancel-answered" })
+      return reread(gen)
+    }
+    if (holdOn(e, LIMITED_LEAD, gen)) return
+    answer(gen, { type: "cancel-failed", note: warning("The order was not cancelled. Please try again in a moment.") })
+  }
 }
 
 async function cancelInvoice(): Promise<void> {
