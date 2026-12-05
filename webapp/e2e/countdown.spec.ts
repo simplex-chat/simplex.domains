@@ -20,7 +20,7 @@ test("the home counts down to the sale, with the store's header and its own link
   await expect(home.locator(".cd-big")).toHaveText(["1", "23", "59", "59"])
   await expect(home.locator(".cd-lbl").first()).toHaveText("day")
   await expect(home.getByRole("link", { name: "Register with code" })).toHaveAttribute("href", "/code")
-  for (const name of ["Monero", "Bitcoin", "In-app"]) await expect(home.getByRole("button", { name })).toBeDisabled()
+  for (const name of ["Monero", "Bitcoin", "Card"]) await expect(home.getByRole("button", { name })).toBeDisabled()
   await expect(page.locator("body > .invest")).toBeHidden()
   await expect(page.locator("body > .footer")).toBeHidden()
   await expect(page.locator("body > header").getByRole("link", { name: "Check your code" })).toBeVisible()
