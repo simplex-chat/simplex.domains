@@ -18,6 +18,7 @@ export interface NamesSite extends ChainInfo {
   codesOnly: boolean
   termStart: number
   sale?: Sale
+  stripePublishableKey?: string
 }
 
 export interface SiteConfig { stripePublishableKey: string; names: NamesSite | null }
@@ -32,9 +33,10 @@ const isNamesSite = (v: unknown): v is NamesSite => typeof v === "object" && v !
 
 export function configOf(body: unknown): SiteConfig | null {
   if (typeof body !== "object" || body === null || !("stripePublishableKey" in body) || !("names" in body)) return null
-  const { stripePublishableKey, names } = body as Record<string, unknown>
+  const { names } = body as Record<string, unknown>
   if (names !== null && !isNamesSite(names)) return null
-  return { stripePublishableKey: typeof stripePublishableKey === "string" ? stripePublishableKey.trim() : "", names }
+  const key = names?.stripePublishableKey
+  return { stripePublishableKey: typeof key === "string" ? key.trim() : "", names }
 }
 
 export async function readConfig(init?: RequestInit): Promise<SiteConfig | null> {

@@ -22,10 +22,12 @@ afterEach(() => {
 })
 
 describe("configOf", () => {
-  it("reads the service's answer with and without a key and a names deployment", () => {
-    expect(configOf({ stripePublishableKey: "pk_test_x", names: { ...NAMES, codesOnly: true } })).toEqual({ stripePublishableKey: "pk_test_x", names: { ...NAMES, codesOnly: true } })
+  it("reads the names deployment's key, not the badges site's, with and without a names deployment", () => {
+    const keyed = { ...NAMES, codesOnly: true, stripePublishableKey: " pk_test_names\n" }
+    expect(configOf({ stripePublishableKey: "pk_test_badges", names: keyed })).toEqual({ stripePublishableKey: "pk_test_names", names: keyed })
+    expect(configOf({ stripePublishableKey: "pk_test_badges", names: NAMES })).toEqual({ stripePublishableKey: "", names: NAMES })
     expect(configOf({ stripePublishableKey: null, names: NAMES })).toEqual({ stripePublishableKey: "", names: NAMES })
-    expect(configOf({ stripePublishableKey: " pk_test_y\n", names: null })).toEqual({ stripePublishableKey: "pk_test_y", names: null })
+    expect(configOf({ stripePublishableKey: "pk_test_badges", names: null })).toEqual({ stripePublishableKey: "", names: null })
   })
   it("refuses an answer that is not the service's, as a portal's, or a deployment it cannot use", () => {
     expect(configOf(null)).toBeNull()
@@ -54,7 +56,7 @@ describe("readConfig", () => {
 
 describe("loadConfig", () => {
   it("sets the page's mode and Stripe key from the service", async () => {
-    serviceAnswering(200, { stripePublishableKey: "pk_test_load", names: { ...NAMES, codesOnly: true } })
+    serviceAnswering(200, { stripePublishableKey: null, names: { ...NAMES, codesOnly: true, stripePublishableKey: "pk_test_load" } })
     await loadConfig()
     expect([pageMode(), codesOnly(), publishableKey()]).toEqual(["codes", true, "pk_test_load"])
   })
@@ -77,8 +79,8 @@ describe("namesSite", () => {
     expect(() => config.readSite()).toThrow()
     await expect(config.namesSite()).rejects.toMatchObject({ code: "network" })
     expect([mode.pageMode(), stripe.publishableKey()]).toEqual(["open", ""])
-    const codes = { ...NAMES, codesOnly: true }
-    const fetch = serviceAnswering(200, { stripePublishableKey: "pk_test_again", names: codes })
+    const codes = { ...NAMES, codesOnly: true, stripePublishableKey: "pk_test_again" }
+    const fetch = serviceAnswering(200, { stripePublishableKey: null, names: codes })
     expect(await config.namesSite()).toEqual(codes)
     expect(await config.namesSite()).toEqual(codes)
     expect(fetch).toHaveBeenCalledTimes(1)

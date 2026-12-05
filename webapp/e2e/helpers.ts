@@ -286,7 +286,8 @@ export const TAKEN_BRIEF = /^Taken at \d\d:\d\d\. Please don't pay: cancel this 
 // a configured key makes the order's page load Stripe.js, wherever the page is first opened
 export const withStripeKey = (page: Page) => page.route((url) => url.pathname === "/api/config", async (route) => {
   const res = await route.fetch()
-  await route.fulfill({ response: res, json: { ...(await res.json()), stripePublishableKey: "pk_test_e2e" } })
+  const body = await res.json()
+  await route.fulfill({ response: res, json: { ...body, names: { ...body.names, stripePublishableKey: "pk_test_e2e" } } })
 })
 
 // Check your code's field, which takes a prepaid code or a name code
