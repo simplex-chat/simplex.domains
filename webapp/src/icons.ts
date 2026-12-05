@@ -72,18 +72,6 @@ export function methodMark(method: Method): SVGElement {
   }
 }
 
-const SYMBOL_BACK = "M3.02972 8.59396L8.62219 14.186L14.3703 8.43848L17.1668 11.2346L11.4182 16.982L17.0112 22.5742L14.1371 25.448L8.5441 19.8557L2.79651 25.6035L0 22.8074L5.74813 17.0597L0.155656 11.4678L3.02972 8.59396Z"
-const SYMBOL_FRONT = "M14.0922 25.5L16.9434 22.6486L16.9423 22.6478L22.6464 16.9456L17.0112 11.3519L17.0518 11.3514L14.2542 8.55418L8.65961 2.95973L11.5114 0.108337L17.106 5.70288L22.8095 0L25.607 2.79722L19.903 8.5L25.4981 14.0943L31.2022 8.39169L33.9997 11.1889L28.2957 16.8914L33.8914 22.4861L31.0396 25.3375L25.4439 19.7428L19.7404 25.4454L25.3361 31.0403L22.4843 33.8917L16.8887 28.2968L11.1862 34L8.38867 31.2028L14.0922 25.5Z"
-const SYMBOL_GRADIENT = "mark-symbol-gradient"
-
-export function simplexMark(): SVGElement {
-  return svgNode("svg", { class: "mark sym", viewBox: "0 0 34 34", "aria-hidden": "true", focusable: "false" },
-    svgNode("path", { class: "sym-back", "fill-rule": "evenodd", "clip-rule": "evenodd", d: SYMBOL_BACK }),
-    svgNode("path", { fill: `url(#${SYMBOL_GRADIENT})`, "fill-rule": "evenodd", "clip-rule": "evenodd", d: SYMBOL_FRONT }),
-    svgNode("defs", {}, svgNode("linearGradient", { id: SYMBOL_GRADIENT, x1: "12.8379", y1: "-0.693875", x2: "9.54344", y2: "31.4337", gradientUnits: "userSpaceOnUse" },
-      svgNode("stop", { "stop-color": "#01F1FF" }), svgNode("stop", { offset: "1", "stop-color": "#0197FF" }))))
-}
-
 export function externalMark(): SVGElement {
   return svgNode("svg", { class: "ext", viewBox: "0 0 100 100", "aria-hidden": "true", focusable: "false" },
     svgNode("path", { d: "M18.8,85.1h56l0,0c2.2,0,4-1.8,4-4v-32h-8v28h-48v-48h28v-8h-32l0,0c-2.2,0-4,1.8-4,4v56C14.8,83.3,16.6,85.1,18.8,85.1z" }),

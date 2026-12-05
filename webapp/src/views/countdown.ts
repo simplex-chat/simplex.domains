@@ -1,5 +1,5 @@
 import { el, icon, type Kid } from "../dom.ts"
-import { externalMark, methodMark, simplexMark } from "../icons.ts"
+import { externalMark, methodMark } from "../icons.ts"
 import { CODE_URL, HOME_URL, type Panel, panelUrl } from "../screens/routes.ts"
 import { CONTACT_EMAIL, draw, isShown, POPUP_TITLE, redirect, showDialog, SIMPLEX_SUPPORT } from "./shell.ts"
 
@@ -68,7 +68,7 @@ function countdown(source: string, still: boolean, signal: AbortSignal): HTMLEle
     el("div", { class: "cd-foot" },
       el("div", { class: "cd-pay" },
         el("span", { class: "cd-pay-note" }, "Pay at launch with"),
-        el("div", { class: "cd-pay-row" }, payButton(methodMark("xmr"), "Monero"), payButton(methodMark("btc"), "Bitcoin"), payButton(simplexMark(), "In-app"))),
+        el("div", { class: "cd-pay-row" }, payButton(methodMark("xmr"), "Monero"), payButton(methodMark("btc"), "Bitcoin"), payButton(methodMark("card"), "Card"))),
       el("div", { class: "cd-links" },
         outside(wefunder(source), "", "Invest on Wefunder"),
         el("span", { class: "cd-dot" }, "·"),
