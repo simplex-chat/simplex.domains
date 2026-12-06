@@ -2599,8 +2599,21 @@ screen(3212, "presale-home", async (r) => {
 })
 screen(3213, "presale-home-waiting", async (r) => {
   await queued(r)
-  await r.page.goto("/")
+  await r.page.locator("body > header a.brand").click()
   await expect(r.page.locator(".home .cd-waiting")).toHaveText("1 order waiting")
+  await expect(r.page.locator(".home .cd-waiting")).toBeVisible()
+})
+screen(3215, "presale-home-answer", async (r) => {
+  await presale(r)
+  await search(r.page, r.id)
+  await expect(r.page.getByRole("button", { name: "Register" })).toBeVisible()
+  await expect(r.page.locator(".home .cd-clock")).toBeVisible()
+})
+screen(3217, "presale-home-opening", async (r) => {
+  await presale(r, -60, false)
+  await r.page.goto("/")
+  await expect(nameField(r.page)).toBeVisible()
+  await expect(r.page.locator(".home .cd-clock")).toBeHidden()
 })
 screen(3214, "presale-queue", async (r) => {
   await queued(r)

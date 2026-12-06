@@ -5,7 +5,7 @@ import { labelHash } from "../crypto/registration.ts"
 import { hex } from "../crypto/wallet.ts"
 import { btn, el, icon, type Kid, line, link, NO_AUTOFILL, setAction, waitOut } from "../dom.ts"
 import * as flow from "../flow.ts"
-import { dateOf, dollars, letters } from "../format.ts"
+import { dateOf, dollars, letters, longClock } from "../format.ts"
 import { codesOnly } from "../mode.ts"
 import { foldLabel, MAX_LABEL_LENGTH, MIN_LABEL_LENGTH } from "../names.ts"
 import { type Hold, LIMITED_LEAD } from "../screens/hold.ts"
@@ -269,17 +269,20 @@ function buildSearch(s: SearchState, signal: AbortSignal): HTMLElement {
 function presaleClock(signal: AbortSignal): HTMLElement | null {
   const sale = saleOf(loadedSite())
   if (!sale || sale.open || !presaleStarted(sale)) return null
-  const left = () => Math.max(0, (saleOf(loadedSite())?.opensAt ?? 0) - api.serviceSeconds())
+  const opensAt = () => saleOf(loadedSite())?.opensAt ?? sale.opensAt
+  const left = () => Math.max(0, opensAt() - api.serviceSeconds())
+  const time = el("b", {})
   const count = el("b", {})
   const words = el("span", {})
   const waiting = el("p", { class: "cd-waiting" }, count, words)
-  const block = clock(left, sale.opensAt * 1000, signal)
-  block.append(waiting)
+  const block = clock(left, () => opensAt() * 1000, signal)
+  block.append(el("p", { class: "cd-line" }, "The sale opens in ", time), waiting)
   const tick = () => {
     const now = saleOf(loadedSite())
     const n = now?.waiting ?? 0
-    block.hidden = !now || now.open
-    waiting.hidden = n === 0
+    block.hidden = !now || now.open || left() === 0
+    time.textContent = longClock(left())
+    waiting.classList.toggle("zero", n === 0)
     count.textContent = n.toLocaleString("en-US")
     words.textContent = n === 1 ? " order waiting" : " orders waiting"
   }

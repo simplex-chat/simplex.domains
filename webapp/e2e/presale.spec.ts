@@ -59,6 +59,43 @@ test("a presale order waits in the queue with its place, and its payment opens o
   await expect(onStep(page).getByRole("heading", { name: QUEUE_HEADING })).toHaveCount(0)
 })
 
+test("the home's count of waiting orders follows an order into the queue and out of it, without a reload", async ({ page, request }) => {
+  await setSale(request, HOUR)
+  await search(page, uniqueLabel("wc"))
+  await payIntoQueue(page)
+  await page.locator("body > header a.brand").click()
+  await expect(page.locator(".home .cd-waiting")).toHaveText("1 order waiting")
+  await expect(page.locator(".home .cd-waiting")).toBeVisible()
+  await page.goBack()
+  await onStep(page).getByRole("button", { name: "Cancel this order" }).click()
+  await onStep(page).getByRole("button", { name: "Search a name" }).click()
+  await expect(page.locator(".home .cd-clock")).toBeVisible()
+  await expect(page.locator(".home .cd-waiting")).toBeHidden()
+})
+
+test("in the presale the window holds the home down to its invest note, with the countdown on one line in a short window", async ({ page, request }) => {
+  await setSale(request, HOUR)
+  for (const { width, height, full } of [{ width: 1280, height: 900, full: true }, { width: 1280, height: 740, full: false }, { width: 390, height: 844, full: true }, { width: 390, height: 700, full: false }]) {
+    await page.setViewportSize({ width, height })
+    await page.goto("/")
+    await page.evaluate(() => document.fonts.ready)
+    await expect.poll(() => page.evaluate(() => Math.round(document.querySelector("body > .invest")!.getBoundingClientRect().bottom)), `${width}x${height}: the invest note's foot`).toBe(height)
+    await expect(page.locator(".home .cd-count"), `${width}x${height}: the full countdown`).toBeVisible({ visible: full })
+    await expect(page.locator(".home .cd-line"), `${width}x${height}: the countdown on one line`).toBeVisible({ visible: !full })
+  }
+})
+
+test("when the sale opens, the countdown leaves the home, and the headline and the search stay in place", async ({ page, request }) => {
+  await setSale(request, HOUR)
+  const opens = await mockNow(request) + 5
+  await page.goto(`/#token=${TOKEN}&opens=${isoSeconds(opens)}`)
+  await expect(page.locator(".home .cd-clock")).toBeVisible()
+  const boxes = () => Promise.all([".home h1", ".search-field"].map((s) => page.locator(s).boundingBox()))
+  const before = await boxes()
+  await expect(page.locator(".home .cd-clock")).toBeHidden({ timeout: 15_000 })
+  expect(await boxes()).toEqual(before)
+})
+
 test("before the presale a search is by code only, and a testing link opens the sale for its tester at its time", async ({ page, request }) => {
   await setSale(request, 48 * HOUR)
   await page.goto("/register")
