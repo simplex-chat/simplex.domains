@@ -5,7 +5,7 @@ import { pageMode, setPageMode } from "./mode.ts"
 import { setTesting } from "./session.ts"
 import { checkoutStepOf, EDIT_PATH, fromOrder, IN_PAGE_LINK, orderReference, panelOf, routePath, viewOf } from "./screens/routes.ts"
 import { checkoutPage } from "./views/checkout.ts"
-import { movedLine, setUpChrome } from "./views/chrome.ts"
+import { movedLine, saleLine, setUpChrome } from "./views/chrome.ts"
 import { countdownPage } from "./views/countdown.ts"
 import { checkCodePage, editPage, historyPage, trademarksPage } from "./views/names.ts"
 import { orderPage } from "./views/order.ts"
@@ -93,6 +93,7 @@ function start(): void {
     })
   }
   if (MOVED_TO) document.querySelector("body > header")!.after(movedLine(MOVED_TO))
+  document.querySelector("body > main")!.before(saleLine(config))
   setUpChrome()
   window.addEventListener("popstate", (e) => {
     if (historyMoved(e) && !reloadedForRoute()) render()

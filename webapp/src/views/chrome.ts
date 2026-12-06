@@ -1,6 +1,6 @@
 // The header's parts that change: the phone's menu, which its button opens over the page, and the tab's active code.
 import { serviceSeconds } from "../api.ts"
-import { presaleStarted, type Sale } from "../config.ts"
+import { loadedSite, presaleStarted, type Sale, saleOf } from "../config.ts"
 import { el } from "../dom.ts"
 import { dollars, longClock } from "../format.ts"
 import { CODE_URL, NAMES_URL, PATH_PAGES, routePath, viewOf } from "../screens/routes.ts"
@@ -12,7 +12,7 @@ import { onDrawn, onPageLeft, refresh } from "./shell.ts"
 const menuButton = () => document.querySelector<HTMLButtonElement>(".menu-button")!
 const menu = () => document.querySelector<HTMLElement>("#menu")!
 const PHONE = "(max-width: 520px)"
-const COVERED = "body > .moved, body > main, body > .invest, body > footer"
+const COVERED = "body > .moved, body > .sale-line, body > main, body > .invest, body > footer"
 
 function setMenu(open: boolean): void {
   menu().hidden = !open
@@ -77,12 +77,37 @@ function markCurrent(): void {
   }
 }
 
-export interface SaleWords { lead: string; time: string }
+const waitingText = (n: number) => n === 1 ? "1 order waiting" : `${n.toLocaleString("en-US")} orders waiting`
+
+export interface SaleWords { lead: string; time: string; rest: string }
 
 export function saleWords(sale: Sale | undefined): SaleWords | null {
-  if (!sale || !presaleStarted(sale) || sale.open) return null
+  if (!sale || !presaleStarted(sale) || (sale.open && sale.waiting === 0)) return null
   const left = sale.opensAt - serviceSeconds()
-  return left > 0 ? { lead: "The sale opens in ", time: longClock(left) } : { lead: "The sale is opening…", time: "" }
+  const rest = sale.waiting > 0 ? ` · ${waitingText(sale.waiting)}` : ""
+  if (sale.open) return { lead: "The sale is open", time: "", rest }
+  return left > 0 ? { lead: "The sale opens in ", time: longClock(left), rest } : { lead: "The sale is opening…", time: "", rest }
+}
+
+const say = (node: HTMLElement, text: string) => { if (node.textContent !== text) node.textContent = text }
+
+export function saleLine(read: Promise<void>): HTMLElement {
+  const lead = el("span", {})
+  const time = el("span", { class: "time" })
+  const rest = el("span", {})
+  const line = el("p", { class: "sale-line" }, lead, time, rest)
+  const tick = () => {
+    const words = saleWords(saleOf(loadedSite()))
+    line.hidden = words === null
+    if (!words) return
+    say(lead, words.lead)
+    say(time, words.time)
+    say(rest, words.rest)
+  }
+  tick()
+  void read.then(tick)
+  setInterval(tick, 1000)
+  return line
 }
 
 export function movedLine(site: string): HTMLElement {

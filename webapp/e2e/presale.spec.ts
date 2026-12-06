@@ -52,7 +52,7 @@ test("a presale order waits in the queue with its place, and its payment opens o
   await setSale(request, HOUR)
   await search(page, uniqueLabel("pq"))
   await payIntoQueue(page)
-  await expect(onStep(page).getByText(/^The sale opens in \d\d:\d\d:\d\d\.$/)).toBeVisible()
+  await expect(page.locator(".sale-line")).toHaveText(/^The sale opens in \d\d:\d\d:\d\d/)
   await shot(page, "presale-queue")
   await setSale(request, -1)
   await page.waitForURL(/\?order=/, { timeout: INVOICE_MS })
