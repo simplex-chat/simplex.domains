@@ -1,11 +1,11 @@
 // The home: the landing's headline, the search box and every answer it can show.
 import * as api from "../api.ts"
-import { loadedSite, namesSite, readSite } from "../config.ts"
+import { loadedSite, namesSite, presaleStarted, readSite, saleOf } from "../config.ts"
 import { labelHash } from "../crypto/registration.ts"
 import { hex } from "../crypto/wallet.ts"
 import { btn, el, icon, type Kid, line, link, NO_AUTOFILL, setAction, waitOut } from "../dom.ts"
 import * as flow from "../flow.ts"
-import { dateOf, dollars, letters } from "../format.ts"
+import { dateOf, dollars, letters, longClock } from "../format.ts"
 import { codesOnly } from "../mode.ts"
 import { foldLabel, MAX_LABEL_LENGTH, MIN_LABEL_LENGTH } from "../names.ts"
 import { type Hold, LIMITED_LEAD } from "../screens/hold.ts"
@@ -20,6 +20,7 @@ import * as store from "../store.ts"
 import { type Builder, CONTACT_EMAIL, currentRoute, draw, go, historyPlace, isRedraw, isRoute, kept, keptLive, SIMPLEX_SUPPORT, throughHistory } from "./shell.ts"
 import { chatButton } from "./chats.ts"
 import { CODES_ONLY_LINE, useCodeFor } from "./codes.ts"
+import { clock } from "./countdown.ts"
 import { holdEnd, holdEnder, holdFrom, holdNotice, secondsLeft, tabHold } from "./hold.ts"
 import { NO_ORDERS, rowName } from "./terms.ts"
 
@@ -260,8 +261,35 @@ function buildSearch(s: SearchState, signal: AbortSignal): HTMLElement {
   holdEnder(signal, holdEnded)(s.hold !== null)
   // the answer's room is kept from the start, so the headline and the field never move as an answer comes
   return el("section", { class: "home" },
-    el("h1", {}, HEADLINE), el("p", { class: "sub" }, SUB),
-    el("div", { class: "search" }, box, keptLive("search-answer", "answer", locked ? codesOnlyAnswer() : answerOf(s, retry, signal))))
+    el("div", { class: "cd-headline" }, el("h1", {}, HEADLINE), el("p", { class: "cd-sub" }, SUB)),
+    el("div", { class: "search" }, box, keptLive("search-answer", "answer", locked ? codesOnlyAnswer() : answerOf(s, retry, signal))),
+    presaleClock(signal))
+}
+
+function presaleClock(signal: AbortSignal): HTMLElement | null {
+  const sale = saleOf(loadedSite())
+  if (!sale || sale.open || !presaleStarted(sale)) return null
+  const opensAt = () => saleOf(loadedSite())?.opensAt ?? sale.opensAt
+  const left = () => Math.max(0, opensAt() - api.serviceSeconds())
+  const time = el("b", {})
+  const count = el("b", {})
+  const words = el("span", {})
+  const waiting = el("p", { class: "cd-waiting" }, count, words)
+  const block = clock(left, () => opensAt() * 1000, signal)
+  block.append(el("p", { class: "cd-line" }, "The sale opens in ", time), waiting)
+  const tick = () => {
+    const now = saleOf(loadedSite())
+    const n = now?.waiting ?? 0
+    block.hidden = !now || now.open || left() === 0
+    time.textContent = longClock(left())
+    waiting.classList.toggle("zero", n === 0)
+    count.textContent = n.toLocaleString("en-US")
+    words.textContent = n === 1 ? " order waiting" : " orders waiting"
+  }
+  tick()
+  const timer = setInterval(tick, 1000)
+  signal.addEventListener("abort", () => clearInterval(timer), { once: true })
+  return block
 }
 
 function answerOf(s: SearchState, retry: () => void, signal: AbortSignal): Kid {

@@ -21,7 +21,7 @@ function sourceOf(query: URLSearchParams, hashQuery: URLSearchParams): string {
 const wefunder = (source: string) => `${WEFUNDER}?utm_source=${source}`
 const outside = (href: string, cls: string, ...kids: Kid[]) => el("a", { class: cls, href, target: "_blank", rel: "noopener" }, ...kids)
 
-function clock(signal: AbortSignal): HTMLElement {
+export function clock(secondsLeft: () => number, startsAt: () => number, signal: AbortSignal): HTMLElement {
   const days = el("span", { class: "cd-big" }, "--")
   const daysLabel = el("span", { class: "cd-lbl" }, "days")
   const hours = el("span", { class: "cd-big" }, "--")
@@ -29,8 +29,15 @@ function clock(signal: AbortSignal): HTMLElement {
   const secs = el("span", { class: "cd-big" }, "--")
   const sep = () => el("span", { class: "cd-sep", "aria-hidden": "true" }, el("i"), el("i"))
   const group = (big: HTMLElement, label: HTMLElement) => el("div", { class: "cd-grp" }, big, label)
+  const when = el("span", {})
+  let shownStart = NaN
   const tick = () => {
-    const left = Math.floor(Math.max(0, SALE_START - Date.now()) / 1000)
+    const start = startsAt()
+    if (start !== shownStart) {
+      shownStart = start
+      when.textContent = new Date(start).toLocaleString([], { year: "numeric", month: "short", day: "numeric", hour: "2-digit", minute: "2-digit", timeZoneName: "short" })
+    }
+    const left = secondsLeft()
     const d = Math.floor(left / 86400)
     days.textContent = String(d)
     daysLabel.textContent = d === 1 ? "day" : "days"
@@ -41,9 +48,8 @@ function clock(signal: AbortSignal): HTMLElement {
   tick()
   const timer = setInterval(tick, 1000)
   signal.addEventListener("abort", () => clearInterval(timer))
-  const when = new Date(SALE_START).toLocaleString([], { year: "numeric", month: "short", day: "numeric", hour: "2-digit", minute: "2-digit", timeZoneName: "short" })
   return el("div", { class: "cd-clock" },
-    el("p", { class: "cd-saleline" }, "Sale starts on ", el("span", {}, when), ", in"),
+    el("p", { class: "cd-saleline" }, "Sale starts on ", when, ", in"),
     el("div", { class: "cd-count", "aria-label": "Time until the public sale" },
       group(days, daysLabel), sep(), group(hours, el("span", { class: "cd-lbl" }, "hrs")), sep(),
       group(minutes, el("span", { class: "cd-lbl" }, "min")), sep(), group(secs, el("span", { class: "cd-lbl" }, "sec"))))
@@ -58,7 +64,7 @@ function countdown(source: string, still: boolean, signal: AbortSignal): HTMLEle
       el("h1", {}, "Your SimpleX domain"),
       el("p", { class: "cd-sub" }, "One name for your public channel and contact address")),
     el("div", { class: "cd-space cd-cap" }),
-    clock(signal),
+    clock(() => Math.floor(Math.max(0, SALE_START - Date.now()) / 1000), () => SALE_START, signal),
     el("div", { class: "cd-space cd-cap" }),
     el("div", { class: "cd-cta" },
       el("a", { class: "cd-pill", href: panelUrl("invest") }, "Invest to claim your name"),

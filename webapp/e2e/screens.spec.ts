@@ -39,7 +39,7 @@ function seedPageRandom(seed: string): void {
 
 const countdowns = (page: Page): Locator[] =>
   [page.locator("body > main .time"), page.locator("body > main .countdown b"), page.locator('body > main .sr-only + [aria-hidden="true"] > span'),
-    page.locator("body > main .pay-status .sized > span > span"), page.locator("video"), page.locator("body > main .cd-big"), page.locator("body > .sale-line .time")]
+    page.locator("body > main .pay-status .sized > span > span"), page.locator("video"), page.locator("body > main .cd-big"), page.locator("body > main .cd-line b"), page.locator("body > .sale-line .time")]
 
 type Size = typeof SIZES[number][0]
 
@@ -2596,7 +2596,14 @@ screen(3212, "presale-home", async (r) => {
   await presale(r)
   await r.page.goto("/")
   await expect(nameField(r.page)).toBeVisible()
-  await expect(r.page.locator("body > .sale-line")).toBeVisible()
+  await expect(r.page.locator(".home .cd-clock")).toBeVisible()
+  await expect(r.page.locator("body > .sale-line")).toBeHidden()
+})
+screen(3213, "presale-home-waiting", async (r) => {
+  await queued(r)
+  await r.page.locator("body > header a.brand").click()
+  await expect(r.page.locator(".home .cd-waiting")).toHaveText("1 order waiting")
+  await expect(r.page.locator(".home .cd-waiting")).toBeVisible()
 })
 screen(3214, "presale-queue", async (r) => {
   await queued(r)
@@ -2639,5 +2646,17 @@ screen(3225, "names-row-queue-cancelled", async (r) => {
   await shown(r.page, "Nothing was paid for it.")
   await expect(r.page.locator("body > .sale-line")).not.toContainText("order waiting")
   await yourNames(r.page, [r.id])
+})
+screen(3226, "presale-home-answer", async (r) => {
+  await presale(r)
+  await search(r.page, r.id)
+  await expect(r.page.getByRole("button", { name: "Register" })).toBeVisible()
+  await expect(r.page.locator(".home .cd-clock")).toBeVisible()
+})
+screen(3227, "presale-home-opening", async (r) => {
+  await presale(r, -60, false)
+  await r.page.goto("/")
+  await expect(nameField(r.page)).toBeVisible()
+  await expect(r.page.locator(".home .cd-clock")).toBeHidden()
 })
 
