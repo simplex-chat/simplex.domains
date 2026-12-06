@@ -1193,6 +1193,7 @@ const linkRefusedAtPay = async (r: Reach, kind: "contact" | "channel") => {
 }
 screen(1234, "checkout-status-link-contact", (r) => linkRefusedAtPay(r, "contact"))
 screen(1236, "checkout-status-link-channel", (r) => linkRefusedAtPay(r, "channel"))
+screen(1238, "checkout-status-address-refused", (r) => refusedOrder(r, () => r.page.route(NAMES, onCommand("order", (route) => answer(route, 403, "address_refused"))), "The order could not be placed"))
 
 // --- order
 

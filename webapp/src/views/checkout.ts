@@ -327,6 +327,11 @@ function buildFailed(s: CheckoutState): HTMLElement {
     action: retry, alt: link("Back", () => go(searchLink(c.label, c.order?.registrationId))) })
 }
 
+function buildAddressRefused({ checkout: c }: CheckoutState): HTMLElement {
+  return outcome({ tone: "danger", icon: "alert", title: "The order could not be placed", text: [...supportVia("Please contact"), "."],
+    action: btn("Back", "", () => go(searchLink(c.label, c.order?.registrationId))) })
+}
+
 const buildRefusedLink = (kind: LinkKind) => (): HTMLElement =>
   outcome({ tone: "warn", icon: "alert", title: REFUSED_LINK[kind], text: REPLACE_LINK, action: btn("Back", "", () => go(checkoutUrl("links"))) })
 
@@ -352,6 +357,7 @@ const BUILDERS: Record<CheckoutKind, Builder<CheckoutState>> = {
   "status:taken": buildTaken,
   "status:unavailable": buildUnavailable,
   "status:codes-only": buildCodesOnly,
+  "status:address-refused": buildAddressRefused,
   "status:link-contact": buildRefusedLink("contact"),
   "status:link-channel": buildRefusedLink("channel"),
 }
@@ -453,10 +459,10 @@ function orderError(e: unknown, c: session.Checkout): void {
     return
   }
   const code = e instanceof api.ApiError ? e.code : "network"
-  if (code === "name_taken") {
+  if (code === "name_taken" || code === "address_refused") {
     // no order was made, so the name code made for it owns nothing to find later
     if (c.ownerCode) store.dropPending(c.ownerCode)
-    return void act({ type: "order-refused", reason: "taken" })
+    return void act({ type: "order-refused", reason: code === "name_taken" ? "taken" : "address-refused" })
   }
   if (code in CODE_ERRORS) {
     // a code the service will not take pays for nothing more in this tab
