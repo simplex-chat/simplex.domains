@@ -39,7 +39,7 @@ function seedPageRandom(seed: string): void {
 
 const countdowns = (page: Page): Locator[] =>
   [page.locator("body > main .time"), page.locator("body > main .countdown b"), page.locator('body > main .sr-only + [aria-hidden="true"] > span'),
-    page.locator("body > main .pay-status .sized > span > span"), page.locator("video"), page.locator("body > main .cd-big"), page.locator("body > .sale-line .time")]
+    page.locator("body > main .pay-status .sized > span > span"), page.locator("video"), page.locator("body > main .cd-big")]
 
 type Size = typeof SIZES[number][0]
 
@@ -2590,13 +2590,17 @@ const queued = async (r: Reach) => {
   await payButton(r.page).click()
   await r.page.waitForURL(/\?registration=/)
   await heading(r.page, QUEUE_HEADING)
-  await expect(r.page.locator("body > .sale-line")).toContainText("1 order waiting")
 }
 screen(3212, "presale-home", async (r) => {
   await presale(r)
   await r.page.goto("/")
   await expect(nameField(r.page)).toBeVisible()
-  await expect(r.page.locator("body > .sale-line")).toBeVisible()
+  await expect(r.page.locator(".home .cd-clock")).toBeVisible()
+})
+screen(3213, "presale-home-waiting", async (r) => {
+  await queued(r)
+  await r.page.goto("/")
+  await expect(r.page.locator(".home .cd-waiting")).toHaveText("1 order waiting")
 })
 screen(3214, "presale-queue", async (r) => {
   await queued(r)
@@ -2617,7 +2621,6 @@ screen(3219, "presale-queue-cancelled", async (r) => {
   await queued(r)
   await press(r.page, "Cancel this order")
   await shown(r.page, "Nothing was paid for it.")
-  await expect(r.page.locator("body > .sale-line")).not.toContainText("order waiting")
 })
 screen(3220, "names-row-queue", async (r) => {
   await queued(r)
@@ -2637,7 +2640,6 @@ screen(3225, "names-row-queue-cancelled", async (r) => {
   await queued(r)
   await press(r.page, "Cancel this order")
   await shown(r.page, "Nothing was paid for it.")
-  await expect(r.page.locator("body > .sale-line")).not.toContainText("order waiting")
   await yourNames(r.page, [r.id])
 })
 

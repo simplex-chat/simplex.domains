@@ -400,8 +400,7 @@ export function methodRadios(chosen: api.Method, unavailable: api.Method | undef
 }
 
 function waitingNote(s: OrderState): [string, string, string] {
-  const sale = saleOf(loadedSite())
-  const words = sale && !sale.open ? saleWords(sale) : null
+  const words = saleWords(saleOf(loadedSite()))
   if (s.view!.phase.type !== "waiting" || !words) return ["", "", ""]
   return [words.lead, words.time, words.time ? "." : ""]
 }
