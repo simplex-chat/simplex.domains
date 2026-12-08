@@ -57,7 +57,7 @@ export function retryDelay(e: unknown, usual: number): number | null {
   return e.status >= 400 && e.status < 500 ? null : usual
 }
 
-export type Phase = "waiting" | "unpaid" | "closed" | "queued" | "committing" | "committed" | "registering" | "registered" | "ended" | "taken" | "failed" | "screening" | "held"
+export type Phase = "waiting" | "unpaid" | "closed" | "queued" | "committing" | "committed" | "registering" | "registered" | "ended" | "taken" | "failed" | "screening"
 export type Method = "card" | "btc" | "xmr"
 
 export interface ChainInfo {
@@ -200,7 +200,6 @@ export type PhaseView =
   | { type: "taken" }
   | { type: "failed"; reason: FailReason; heldUntil?: string }
   | { type: "screening" }
-  | { type: "held" }
 
 export interface AgreedTerms { communityName: boolean; termsHash: string }
 
@@ -464,7 +463,7 @@ const isLinkProfile = (p: unknown) => isObject(p) && CHAT_KINDS.includes(p.kind 
 const isPreview = (p: unknown) => isObject(p) && LINK_KINDS.includes(p.kind as Preview["kind"]) && isObject(p.profile)
   && (p.profile.type === "ok" ? isLinkProfile(p.profile.linkProfile) : PROFILE_STATES.includes(p.profile.type as Profile["profile"]))
 const isEntity = (e: unknown) => isObject(e) && isPreview(e.preview) && isText(e.link) && isText(e.deepLink)
-const PHASES: Phase[] = ["waiting", "unpaid", "closed", "queued", "committing", "committed", "registering", "registered", "ended", "taken", "failed", "screening", "held"]
+const PHASES: Phase[] = ["waiting", "unpaid", "closed", "queued", "committing", "committed", "registering", "registered", "ended", "taken", "failed", "screening"]
 const METHODS: Method[] = ["card", "btc", "xmr"]
 const isBalance = (v: unknown) => isObject(v) && isAmount(v.amount) && isAmount(v.refunded)
 const isPayment = (v: unknown) => isObject(v) && ((v.type === "invoice" && METHODS.includes(v.method as Method) && (v.invoiceId === undefined || isText(v.invoiceId))) || v.type === "code")

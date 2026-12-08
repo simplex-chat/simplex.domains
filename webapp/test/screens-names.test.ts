@@ -107,7 +107,6 @@ describe("list helpers", () => {
         ["Invoice expired", "warn"]],
       ["a payment in full", registration(), invoice({ paidInFull: true }), record(), ["Confirming payment", "warn"]],
       ["a payment whose payers are being screened", registration({ phase: "screening" }), invoice({ status: "paid", paidInFull: true }), record(), ["Confirming payment", "warn"]],
-      ["a payment held after its payers were screened", registration({ phase: "held" }), invoice({ status: "paid", paidInFull: true }), record(), ["Confirming payment", "warn"]],
       ["a card submitted", registration(), invoice({ cryptoCurrency: "card" }), record({ cardSubmittedAt: "2026-10-17T11:59:30Z" }), ["Confirming payment", "warn"]],
       ["part of a payment", registration(), invoice({ cryptoAmountPaid: "0.0001" }), record(), ["Waiting for the rest", "warn"]],
       ["nothing paid", registration(), invoice(), record(), ["Waiting for payment", "warn"]],

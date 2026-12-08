@@ -172,7 +172,7 @@ const PHASE_CHIPS: Record<Exclude<Phase, "closed">, [string, string]> = {
   unpaid: ["Waiting for payment", "warn"],
   queued: ["Registering", "brand"], committing: ["Registering", "brand"], committed: ["Registering", "brand"], registering: ["Registering", "brand"],
   registered: ["Registered", "ok"], ended: ["Cancelled", "bad"], taken: ["Taken first", "warn"], failed: ["Not registered", "bad"],
-  screening: ["Confirming payment", "warn"], held: ["Confirming payment", "warn"],
+  screening: ["Confirming payment", "warn"],
 }
 
 const CHIPS = {
