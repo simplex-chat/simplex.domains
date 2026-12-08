@@ -558,6 +558,18 @@ describe("service errors", () => {
       }
     })
 
+    it("reads the version of the sanctions restrictions an order confirmed, none from an older order or service, and takes another value as no answer", async () => {
+      for (const declaration of [1, null, undefined]) {
+        answerWith(200, JSON.stringify({ ...REGISTRATION, declaration }))
+        expect((await readRegistration(SIGNER, "r1")).declaration, String(declaration)).toBe(declaration)
+      }
+      for (const declaration of [0, "1", 1.5]) {
+        answerWith(200, JSON.stringify({ ...REGISTRATION, declaration }))
+        const e = await readRegistration(SIGNER, "r1").then(() => null, (e: unknown) => e)
+        expect((e as ApiError).code, String(declaration)).toBe("network")
+      }
+    })
+
     const SENDS: [string, () => Promise<unknown>][] = [
       ["an order", () => createOrder(SIGNER, ORDER, "btc", 10000, 1, 31337)],
       ["a code order", () => registerWithCode(SIGNER, ORDER, "SN6-X", 1, 31337)],

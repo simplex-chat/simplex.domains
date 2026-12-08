@@ -1031,7 +1031,7 @@ async function newInvoice(invoice: api.InvoiceView, record: store.OrderRecord | 
       return
     }
     // a new invoice is a new order of the same name code, at the price this one was made for
-    await placeAgain(gen, record, api.signedTermsOf(now.registration.terms), now.registration.declaration, method, invoice.amount)
+    await placeAgain(gen, record, api.signedTermsOf(now.registration.terms), now.registration.declaration ?? undefined, method, invoice.amount)
   } catch (e) {
     await orderFailed(e, gen, record, method)
   }
@@ -1042,7 +1042,7 @@ function changeMethod(method: api.Method): void {
   if (state.busy || state.hold || !view || !record) return
   const gen = opened
   dispatch({ type: "reorder-started" })
-  void placeAgain(gen, record, api.signedTermsOf(view.terms), view.declaration, method, view.price).catch((e: unknown) => orderFailed(e, gen, record, method))
+  void placeAgain(gen, record, api.signedTermsOf(view.terms), view.declaration ?? undefined, method, view.price).catch((e: unknown) => orderFailed(e, gen, record, method))
 }
 
 async function placeAgain(gen: number, record: store.OrderRecord, signed: ReturnType<typeof api.signedTermsOf>, declaration: number | undefined, method: api.Method, price: number): Promise<void> {

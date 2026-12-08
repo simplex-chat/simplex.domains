@@ -226,7 +226,7 @@ export interface RegistrationView {
   registerTx: string | null
   community: Community | null
   terms: AgreedTerms
-  declaration?: number
+  declaration?: number | null
 }
 
 export const FAIL_REASONS = ["registryRefused", "signatureRefused", "monthEnded", "unread"] as const
@@ -482,7 +482,7 @@ const isPhase = (v: unknown) => isObject(v) && PHASES.includes(v.type as Phase) 
 const isRegistration = (v: unknown) => isObject(v) && isText(v.id) && Number.isInteger(v.version) && isPhase(v.phase) && isText(v.labelHash)
   && nullable(v.label, isText) && isText(v.owner) && isText(v.commitment) && isText(v.sealed) && isCount(v.years) && isCount(v.duration) && isAmount(v.price)
   && isPayment(v.payment) && nullable(v.balance, isBalance) && nullable(v.latePayment, (l) => LATE_WAITS.includes(l as LateWait))
-  && nullable(v.commitTx, isText) && nullable(v.registerTx, isText) && isCommunity(v.community) && isAgreedTerms(v.terms) && optional(v.declaration, isCount)
+  && nullable(v.commitTx, isText) && nullable(v.registerTx, isText) && isCommunity(v.community) && isAgreedTerms(v.terms) && optional(v.declaration, (d) => nullable(d, isCount))
 const isInvoice = (v: unknown) => isObject(v) && isText(v.invoiceId) && ["open", "paid", "expired"].includes(v.status as string) && isAmount(v.amount)
   && isText(v.currency) && isText(v.expiresAt) && isRegistration(v.registration) && optional(v.amountPaid, isAmount)
   && optional(v.cryptoAmountPaid, isDecimal) && optional(v.cryptoAmountDue, isDue) && optional(v.cryptoAmount, isDecimal)
