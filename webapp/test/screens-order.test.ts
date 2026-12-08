@@ -97,6 +97,7 @@ describe("screenOf", () => {
     ["a card submitted long ago from a browser without the record", read(card(), undefined, { record: null, cardSubmittedAt: submittedAgo(CARD_SLOW_MS * 2) }), "confirming"],
     ["a card payment the service has seen", read(card({ amountPaid: 1500 })), "confirming"],
     ["a payment after the invoice closed", read(crypto({ status: "paid", paidInFull: true })), "status:closed"],
+    ["a paid invoice whose payers are being screened", read(crypto({ status: "paid", paidInFull: true }, { phase: "screening" })), "confirming"],
     ["an invoice cancelled with nothing received", read(crypto({ status: "expired" }), undefined, { record: record({ cancelled: true }) }), "status:closed"],
     ["a cancelled invoice that money reached", read(crypto({ status: "expired", cryptoAmountPaid: "0.0001" }), undefined, { record: record({ cancelled: true }) }), "status:closed"],
     ["an expired invoice with nothing received", STATES["status:closed"], "status:closed"],

@@ -189,6 +189,7 @@ describe.skipIf(!DIR)("the names page reads the service's recorded answers", () 
     ["registration-unpaid", "unpaid"], ["registration-committed-awaiting", "committed"], ["registration-committed-awaiting-community", "committed"],
     ["registration-committed-unread", "committed"], ["registration-committed-signed", "committed"], ["registration-committed-lapsed", "committed"],
     ["registration-closed-cancelled", "closed"], ["registration-registered", "registered"], ["registration-failed", "failed"], ["registration-failed-held", "failed"],
+    ["registration-screening", "screening"],
   ])("reads the view %s, in phase %s, with the fields the mock's view has", async (name, type) => {
     const view = await viewOf(name)
     expect(view.phase.type).toBe(type)
