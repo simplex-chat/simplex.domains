@@ -43,13 +43,13 @@ const has = (...fields: string[]): Fields => (c) => fields.every((field) => c[fi
 const INVOICE_STATUSES = ["open", "paid", "expired"]
 
 const commands: Record<string, [Command, string, Fields, Limit?]> = {
-  order: [(o, c) => oneOrderAtATime(() => invoiceOrderAs(o, c)), "order", has("order", "method", "price", "reveal")],
-  codeOrder: [(o, c) => oneOrderAtATime(() => codeOrderAs(o, c)), "codeOrder", has("order", "code", "reveal"), codeLimited],
+  order: [(o, c) => oneOrderAtATime(() => invoiceOrderAs(o, c)), "order", has("order", "method", "price", "reveal", "declaration")],
+  codeOrder: [(o, c) => oneOrderAtATime(() => codeOrderAs(o, c)), "codeOrder", has("order", "code", "reveal", "declaration"), codeLimited],
   find: [(o) => findAs(o), "find", has(), findLimited],
   readInvoice: [(o, c) => readInvoice(String(c.invoiceId), textOf(c.wait), countOf(c.seenVersion), textOf(c.seenPaid), c.seenFull === true, o), "read",
     (c) => has("invoiceId")(c) && (c.wait === undefined || INVOICE_STATUSES.includes(String(c.wait)))],
   readRegistration: [(o, c) => readRegistration(String(c.registrationId), countOf(c.seenVersion), o), "read", has("registrationId")],
-  selectName: [(o, c) => oneOrderAtATime(() => selectNameAs(o, c)), "selectName", has("registrationId", "order", "reveal")],
+  selectName: [(o, c) => oneOrderAtATime(() => selectNameAs(o, c)), "selectName", has("registrationId", "order", "reveal", "declaration")],
   reveal: [(o, c) => reveal(String(c.registrationId), recordOf(c.reveal), o), "reveal", has("registrationId", "reveal")],
   retry: [(o, c) => retry(String(c.registrationId), o), "retry", has("registrationId")],
   cancel: [(o, c) => cancelInvoice(String(c.invoiceId), o), "cancel", has("invoiceId")],

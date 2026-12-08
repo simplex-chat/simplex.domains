@@ -35,6 +35,7 @@ export type CheckoutEvent =
   | { type: "saved"; saved: boolean }
   | { type: "agreed"; agreed: boolean }
   | { type: "accepted"; accepted: boolean }
+  | { type: "declared"; declared: boolean }
   | { type: "community-read"; hash: string; text: string | null }
   | { type: "method-chosen"; method: Method }
   | { type: "methods-read"; open: Method[] }
@@ -69,6 +70,7 @@ export function changeOf({ checkout, codesOnly, open, sending }: CheckoutState, 
     case "saved": return { saved: e.saved }
     case "agreed": return { agreed: e.agreed, termsChanged: undefined }
     case "accepted": return { accepted: e.accepted }
+    case "declared": return { declared: e.declared }
     case "method-chosen": return e.method === checkout.method || !usableMethods(open, checkout).includes(e.method) ? null : { method: e.method }
     case "methods-read": {
       const moved = sending ? null : movedMethod(checkout, usableMethods(e.open, checkout))
@@ -99,6 +101,7 @@ export function reduce(s: CheckoutState, e: CheckoutEvent): CheckoutState {
     case "saved":
     case "agreed":
     case "accepted":
+    case "declared":
     case "method-chosen":
     case "code-heard": return change ? { ...s, checkout } : s
     case "methods-read": return { ...s, checkout, open: e.open }

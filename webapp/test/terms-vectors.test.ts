@@ -130,10 +130,11 @@ describe.skipIf(!RECORDED)("the page's builders reproduce Appendix C", () => {
     const built = await flow.orderRequest(draft(terms))
     const record = flow.recordFor(draft(terms), built, "btc", 10000, { registrationId: REGISTRATION_ID, invoiceId: "inv" })
     store.saveOrder(record)
-    await flow.selectName(record, draft(terms), built)
+    await flow.selectName(record, draft(terms), built, 1)
     const agreed = { communityName: terms.startsWith("community/"), termsHash: `0x${terms.replace("community/", "")}` }
     const { reveal, ...name } = sent[0]
-    expect(name).toEqual({ type: "selectName", registrationId: REGISTRATION_ID, order: { labelHash: LABEL_HASH, length: LABEL.length, duration: DURATION, commitment: COMMITMENT, sealed: SEALED, terms: agreed } })
+    expect(name).toEqual({ type: "selectName", registrationId: REGISTRATION_ID, order: { labelHash: LABEL_HASH, length: LABEL.length, duration: DURATION, commitment: COMMITMENT, sealed: SEALED, terms: agreed },
+      declaration: 1 })
     expect(reveal).toMatchObject({ label: LABEL })
   })
 })

@@ -117,6 +117,7 @@ interface Registration {
   disputeUntil: number | null
   tester: { opensAt: number } | null
   waitClosed: "cancelled" | "unavailable" | null
+  declaration: number
 }
 
 interface Invoice {
@@ -507,7 +508,7 @@ async function registrationView(reg: Registration): Promise<Record<string, unkno
   return {
     id: reg.id, version: reg.version, phase: await phaseView(reg), labelHash: reg.labelHash, label: reg.paidAt === null ? null : reg.label, owner: reg.owner, commitment: reg.commitment, sealed: reg.sealed,
     years: reg.years, duration: reg.duration, price: reg.paid, payment: paymentOf(reg), balance: balanceView(reg.id), latePayment: latePayment(reg), commitTx: reg.commitTx, registerTx: reg.registerTx,
-    disputeDays: reg.disputeDays, community: signedCommunity(reg), terms: { communityName: communityAgreed(reg.terms), termsHash: signedHash(reg.terms) },
+    disputeDays: reg.disputeDays, community: signedCommunity(reg), terms: { communityName: communityAgreed(reg.terms), termsHash: signedHash(reg.terms) }, declaration: reg.declaration,
   }
 }
 
@@ -710,6 +711,7 @@ function refuseWhenCodesOnly(): void {
 export async function createInvoice(body: Record<string, unknown>): Promise<Record<string, unknown>> {
   if (body.kind !== "name") throw badRequest()
   refuseWhenCodesOnly()
+  const declaration = declarationOf(body.declaration)
   const sent = flatOrder(body.order)
   const order = orderBody(sent)
   const method = body.method
@@ -718,17 +720,23 @@ export async function createInvoice(body: Record<string, unknown>): Promise<Reco
   await injectedRefusal(order.length)
   await checkOrderSigner(order, sent)
   freshTimestamp(sent.timestamp)
-  return invoiceOrder(order, method, body)
+  return invoiceOrder(order, method, body, declaration)
 }
 
 export async function invoiceOrderAs(owner: Address, command: Record<string, unknown>): Promise<Record<string, unknown>> {
+  const declaration = declarationOf(command.declaration)
   const order = orderOfCommand(owner, command.order)
   const method = command.method
   if (!isMethod(method)) throw badRequest()
   if (!Number.isInteger(command.price)) throw badRequest()
   refuseWhenCodesOnly()
   await injectedRefusal(order.length)
-  return invoiceOrder(order, method, command)
+  return invoiceOrder(order, method, command, declaration)
+}
+
+function declarationOf(v: unknown): number {
+  if (!Number.isInteger(v) || (v as number) < 1) throw badRequest()
+  return v as number
 }
 
 const orderOfCommand = (owner: Address, v: unknown) => {
@@ -746,10 +754,10 @@ function saleGate(tester: Registration["tester"]): "invoiceable" | "waits" | "re
   return "refused"
 }
 
-async function invoiceOrder(order: OrderBody, method: Method, body: Record<string, unknown>): Promise<Record<string, unknown>> {
+async function invoiceOrder(order: OrderBody, method: Method, body: Record<string, unknown>, declaration: number): Promise<Record<string, unknown>> {
   const orderHash = orderHashOf("invoice", order, [method, body.price])
   const waitingOwn = [...registrations.values()].find((r) => r.phase === "waiting" && r.owner === order.owner && r.labelHash === order.labelHash && r.orderHash !== orderHash)
-  if (waitingOwn) return rechooseWaiting(waitingOwn, order, method, body, orderHash)
+  if (waitingOwn) return rechooseWaiting(waitingOwn, order, method, body, orderHash, declaration)
   const resent = existingOrder(order, orderHash)
   if (resent) return resent.invoiceId ? invoiceView(invoices.get(resent.invoiceId)!) : { registrationId: resent.id }
   const tester = isTestingToken(body.testingToken) ? { opensAt: Number.isInteger(body.testingOpensAt) ? body.testingOpensAt as number : nowSeconds() } : null
@@ -762,20 +770,20 @@ async function invoiceOrder(order: OrderBody, method: Method, body: Record<strin
   if (body.price !== price) throw new HttpError(409, "catalog_changed", { price })
   const rv = await orderReveal({ ...order, disputeDays: DISPUTE_DAYS[method] }, body.reveal)
   if (gate === "waits" || (control.sale && waitingOrders().length > 0)) {
-    const waiting = newRegistration(order, { years: YEARS, paid: price, method, prepaidCode: null, phase: "waiting", orderHash, tester }, rv)
+    const waiting = newRegistration(order, { years: YEARS, paid: price, method, prepaidCode: null, phase: "waiting", orderHash, tester, declaration }, rv)
     return { registrationId: waiting.id }
   }
-  const reg = newRegistration(order, { years: YEARS, paid: price, method, prepaidCode: null, phase: "unpaid", orderHash }, rv)
+  const reg = newRegistration(order, { years: YEARS, paid: price, method, prepaidCode: null, phase: "unpaid", orderHash, declaration }, rv)
   return invoiceView(openInvoice(reg, method, price))
 }
 
-async function rechooseWaiting(reg: Registration, order: OrderBody, method: Method, body: Record<string, unknown>, orderHash: string): Promise<Record<string, unknown>> {
+async function rechooseWaiting(reg: Registration, order: OrderBody, method: Method, body: Record<string, unknown>, orderHash: string, declaration: number): Promise<Record<string, unknown>> {
   checkDuration(order.duration, YEARS)
   await checkTerms(order)
   const price = await chainPrice(order.length, YEARS)
   if (body.price !== price) throw new HttpError(409, "catalog_changed", { price })
   const rv = await orderReveal({ ...order, disputeDays: DISPUTE_DAYS[method] }, body.reveal)
-  Object.assign(reg, order, rv, { method, paid: price, orderHash, disputeDays: DISPUTE_DAYS[method] })
+  Object.assign(reg, order, rv, { method, paid: price, orderHash, disputeDays: DISPUTE_DAYS[method], declaration })
   changed(reg)
   return { registrationId: reg.id }
 }
@@ -846,7 +854,7 @@ function openInvoice(reg: Registration, method: Method, amount: number): Invoice
   return inv
 }
 
-type NewRegistration = Pick<Registration, "years" | "paid" | "method" | "prepaidCode" | "phase" | "orderHash"> & Partial<Pick<Registration, "tester">>
+type NewRegistration = Pick<Registration, "years" | "paid" | "method" | "prepaidCode" | "phase" | "orderHash" | "declaration"> & Partial<Pick<Registration, "tester">>
 
 const DISPUTE_DAYS: Record<Method | "code", number> = { card: 120, btc: 14, xmr: 14, code: 14 }
 
@@ -928,24 +936,26 @@ const CODE_ERRORS: Partial<Record<PrepaidCode["state"], string>> = { used: "code
 
 export async function registerWithCode(body: Record<string, unknown>): Promise<Record<string, unknown>> {
   if (typeof body.code !== "string") throw badRequest()
+  const declaration = declarationOf(body.declaration)
   const sent = flatOrder(body.order)
   const order = orderBody(sent)
   const { hash, row } = prepaidOf(body.code)
   if (!row) throw new HttpError(400, "code_invalid")
   await checkOrderSigner(order, sent)
   freshTimestamp(sent.timestamp)
-  return codeOrder(order, hash, row, body.reveal)
+  return codeOrder(order, hash, row, body.reveal, declaration)
 }
 
 export async function codeOrderAs(owner: Address, command: Record<string, unknown>): Promise<Record<string, unknown>> {
   if (typeof command.code !== "string") throw badRequest()
+  const declaration = declarationOf(command.declaration)
   const order = orderOfCommand(owner, command.order)
   const { hash, row } = prepaidOf(command.code)
   if (!row) throw new HttpError(400, "code_invalid")
-  return codeOrder(order, hash, row, command.reveal)
+  return codeOrder(order, hash, row, command.reveal, declaration)
 }
 
-async function codeOrder(order: OrderBody, hash: string, row: PrepaidCode, revealBody: unknown): Promise<Record<string, unknown>> {
+async function codeOrder(order: OrderBody, hash: string, row: PrepaidCode, revealBody: unknown, declaration: number): Promise<Record<string, unknown>> {
   const orderHash = orderHashOf("register", order, [hash])
   const resent = existingOrder(order, orderHash)
   if (resent) return { registrationId: resent.id }
@@ -956,7 +966,7 @@ async function codeOrder(order: OrderBody, hash: string, row: PrepaidCode, revea
   if (error) throw new HttpError(error === "code_invalid" ? 400 : 409, error)
   if (order.length < row.minLength) throw new HttpError(409, "code_not_covering")
   const rv = await orderReveal({ ...order, disputeDays: DISPUTE_DAYS.code }, revealBody)
-  const reg = newRegistration(order, { years: row.years, paid: 0, method: "code", prepaidCode: hash, phase: "queued", orderHash }, rv)
+  const reg = newRegistration(order, { years: row.years, paid: 0, method: "code", prepaidCode: hash, phase: "queued", orderHash, declaration }, rv)
   row.state = "reserved"
   row.registrationId = reg.id
   void advance(reg)
@@ -1343,21 +1353,23 @@ async function checkSigned(owner: Address, message: string, timestamp: unknown, 
 const sha256Hex = (text: string) => "0x" + createHash("sha256").update(text, "ascii").digest("hex")
 
 export async function selectName(registrationId: string, body: Record<string, unknown>): Promise<Record<string, unknown>> {
+  const declaration = declarationOf(body.declaration)
   const reg = registrations.get(registrationId)
   if (!reg) throw new HttpError(404, "not_found")
   const sent = flatSigned(body)
   const order = orderBody({ ...sent, owner: reg.owner })
   const revealBody = objectOf(body.reveal)
   await checkSigned(reg.owner, `simplex.domains name ${reg.id} ${order.labelHash} ${order.length} ${order.duration} ${order.commitment} ${sha256Hex(order.sealed)} ${order.terms} ${sent.timestamp}`, sent.timestamp, sent.signature)
-  return selected(reg, order, revealBody)
+  return selected(reg, order, revealBody, declaration)
 }
 
 export async function selectNameAs(owner: Address, command: Record<string, unknown>): Promise<Record<string, unknown>> {
+  const declaration = declarationOf(command.declaration)
   const reg = ownRegistration(String(command.registrationId), owner)
-  return selected(reg, orderOfCommand(reg.owner, command.order), objectOf(command.reveal))
+  return selected(reg, orderOfCommand(reg.owner, command.order), objectOf(command.reveal), declaration)
 }
 
-async function selected(reg: Registration, order: OrderBody, revealBody: Record<string, unknown>): Promise<Record<string, unknown>> {
+async function selected(reg: Registration, order: OrderBody, revealBody: Record<string, unknown>, declaration: number): Promise<Record<string, unknown>> {
   const current = reg.labelHash === order.labelHash && reg.length === order.length && reg.duration === order.duration && reg.commitment === order.commitment && reg.sealed === order.sealed
     && reg.terms === order.terms
   if (current) return registrationView(reg)
@@ -1381,7 +1393,7 @@ async function selected(reg: Registration, order: OrderBody, revealBody: Record<
   if (paid) balances.get(reg.id)!.amount -= reg.paid
   Object.assign(reg, {
     labelHash: order.labelHash, length: order.length, duration: order.duration, commitment: order.commitment, sealed: order.sealed, terms: order.terms,
-    phase: "queued", commitTx: null, registerTx: null, revealAfter: null, revealBefore: null, error: null, paidAt: nowSeconds(), ...rv,
+    phase: "queued", commitTx: null, registerTx: null, revealAfter: null, revealBefore: null, error: null, paidAt: nowSeconds(), declaration, ...rv,
   })
   changed(reg)
   const view = await registrationView(reg)

@@ -70,7 +70,7 @@ async function selectionOf(record: store.OrderRecord, to: string, terms?: string
   const q = await quote(to)
   const draft: flow.Draft = { label: to, links: NO_LINKS, chain: flow.chainOf(readSite()), years: api.termYears(q.community, record.years), termStart: readSite().termStart, ownerCode: record.ownerCode,
     terms: terms ?? api.currentTerms(q), method }
-  return flow.selectName(record, draft, await flow.orderRequest(draft))
+  return flow.selectName(record, draft, await flow.orderRequest(draft), 1)
 }
 
 type SignedOrder = api.SentOrder & { timestamp: number; signature: string }
@@ -90,8 +90,8 @@ async function legacyOrder(draft: flow.Draft): Promise<LegacyBuilt> {
 }
 
 const orderOf = (o: SignedOrder) => ({ owner: o.owner, fields: api.orderFields(o), timestamp: o.timestamp, signature: o.signature })
-const invoiceBody = (request: SignedOrder, method: api.Method, price: number) => ({ kind: "name", order: orderOf(request), method, price, reveal: request.reveal })
-const codeBody = (request: SignedOrder, code: unknown) => ({ order: orderOf(request), code, reveal: request.reveal })
+const invoiceBody = (request: SignedOrder, method: api.Method, price: number) => ({ kind: "name", order: orderOf(request), method, price, reveal: request.reveal, declaration: 1 })
+const codeBody = (request: SignedOrder, code: unknown) => ({ order: orderOf(request), code, reveal: request.reveal, declaration: 1 })
 
 const viewOf = async (id: string, seenVersion?: number) =>
   (await call("GET", `/api/registration/${id}${seenVersion === undefined ? "" : `?seenVersion=${seenVersion}`}`)).json as unknown as api.RegistrationView
@@ -253,6 +253,40 @@ test("an order refuses a wrong signer, a stale timestamp, free days off the term
   expect([cheap.status, cheap.json]).toEqual([409, { type: "catalog_changed", price: q.price }])
   // the free days are what is left until the term starts
   expect(Math.abs(request.duration - q.years * YEAR_S - (TERM_START - request.timestamp))).toBeLessThanOrEqual(1)
+})
+
+test("an order, a code order and a selection of a name without the version of the sanctions restrictions, or with 0, are refused before any is placed; with it, the order's view answers it", async ({ request }) => {
+  const label = uniqueLabel("cd")
+  const draft = await draftOf(label)
+  const q = await quote(label)
+  const built = await legacyOrder(draft)
+  const { code } = await control(request, "code", { minLength: 6 }) as { code: string }
+  const signer = flow.signerOf(draft.ownerCode)
+  const { chainId } = readSite()
+  const refused = { status: 400, json: { type: "bad_request" } }
+  for (const declaration of [undefined, 0]) {
+    expect(await call("POST", "/api/invoice", { ...invoiceBody(built.request, "btc", q.price), declaration }), `an invoice order with ${declaration}`).toEqual(refused)
+    expect(await call("POST", "/api/name/register", { ...codeBody(built.request, code), declaration }), `a code order with ${declaration}`).toEqual(refused)
+    await expect(api.createOrder(signer, built.request, "btc", q.price, declaration, chainId), `an order with ${declaration}`).rejects.toMatchObject({ code: "bad_request" })
+    await expect(api.registerWithCode(signer, built.request, code, declaration as number, chainId), `a code order with ${declaration}`).rejects.toMatchObject({ code: "bad_request" })
+  }
+  expect((await api.findRegistrations(signer)).registrations).toEqual([])
+  const coded = await api.registerWithCode(signer, built.request, code, 1, chainId)
+  expect((await viewOf(coded.registrationId)).declaration).toBe(1)
+
+  const taken = await takenPaid(request, uniqueLabel("ce"))
+  const record = store.orderByRegistration(taken.id)!
+  const to = uniqueLabel("cf")
+  const next = await quote(to)
+  const { request: selection } = await flow.orderRequest({ label: to, links: NO_LINKS, chain: flow.chainOf(readSite()), years: api.termYears(next.community, record.years),
+    termStart: readSite().termStart, ownerCode: record.ownerCode, terms: api.currentTerms(next), method: record.method })
+  const owner = flow.signerOf(record.ownerCode)
+  for (const declaration of [undefined, 0]) {
+    await expect(api.selectName(owner, taken.id, selection, declaration as number, chainId), `a selection with ${declaration}`).rejects.toMatchObject({ code: "bad_request" })
+  }
+  expect((await viewOf(taken.id)).phase.type).toBe("taken")
+  const selected = await api.selectName(owner, taken.id, selection, 1, chainId)
+  expect([selected.phase.type, selected.declaration]).toEqual(["queued", 1])
 })
 
 test("an order includes its owner's signed registration: a link of the other kind is invalid_link naming its kind, another name or nonce is bad_request, and a paid order registers with no reveal", async ({ request }) => {
@@ -480,8 +514,8 @@ test("a name selected for a code order taken first is one its code allows, its c
   const label = uniqueLabel("cc")
   const { id, code, view: taken } = await takenCode(request, label, 10)
   expect(Object.keys(taken).sort(), "the fields of the service's view of a taken code order (registration-taken-code.json)").toEqual([
-    "balance", "commitTx", "commitment", "community", "disputeDays", "duration", "id", "label", "labelHash", "latePayment", "owner", "payment", "phase", "price",
-    "registerTx", "sealed", "terms", "version", "years",
+    "balance", "commitTx", "commitment", "community", "declaration", "disputeDays", "duration", "id", "label", "labelHash", "latePayment", "owner", "payment", "phase",
+    "price", "registerTx", "sealed", "terms", "version", "years",
   ])
   expect([taken.phase, taken.payment, taken.balance, taken.price, taken.label], "a code order has no balance").toEqual([{ type: "taken" }, { type: "code" }, null, 0, label])
   expect((await call("POST", "/api/code/check", { code })).json, "kept at the take").toMatchObject({ state: "reserved" })
@@ -508,7 +542,7 @@ async function nameBody(record: store.OrderRecord, view: api.RegistrationView, t
   const message = `simplex.domains name ${view.id} ${view.labelHash} ${length} ${view.duration} ${view.commitment} ${sealedHash} ${terms} ${timestamp}`
   const reveal = await flow.revealFor(record, view.duration, await api.signFor(view.labelHash, view.owner))
   const fields = api.orderFields({ labelHash: view.labelHash, length, duration: view.duration, commitment: view.commitment, sealed: view.sealed, terms })
-  return { fields, timestamp, signature: hex(signDigest(flow.walletOf(record.ownerCode)!.privateKey, personalDigest(message))), reveal } as unknown as Json
+  return { fields, timestamp, signature: hex(signDigest(flow.walletOf(record.ownerCode)!.privateKey, personalDigest(message))), reveal, declaration: 1 } as unknown as Json
 }
 
 // a name registered from a code order, without links, with what made it
@@ -1107,7 +1141,7 @@ test("an order of the new form is read and cancelled by its owner, while another
   const label = uniqueLabel("nf")
   const draft = await draftOf(label)
   const built = await flow.orderRequest(draft)
-  const ordered = await api.createOrder(flow.signerOf(draft.ownerCode), built.request, "btc", (await quote(label)).price, readSite().chainId)
+  const ordered = await api.createOrder(flow.signerOf(draft.ownerCode), built.request, "btc", (await quote(label)).price, 1, readSite().chainId)
   if (ordered.type !== "invoice") throw new Error("the order waits without an invoice")
   const invoice = ordered.invoice
   const session = await sessionNow()

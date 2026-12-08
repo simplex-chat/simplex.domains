@@ -493,6 +493,10 @@ function orderLine(s: OrderState): Kid[] {
   return [label ? nameText(label, readSite().tld) : UNKNOWN_NAME, SEP, ...termLine(s)]
 }
 
+// the lead of each screen that takes the payment, its request on a line of its own, or on a phone run on after the order
+const payLead = (s: OrderState): Kid[] =>
+  [...orderLine(s), ".", el("br", { class: "pay-br" }), " After paying, keep this page open until the name is registered."]
+
 const TICKER: Record<"btc" | "xmr", string> = { btc: "BTC", xmr: "XMR" }
 const WALLET = "Open in wallet"
 
@@ -681,7 +685,7 @@ function buildPayCrypto(s: OrderState, signal: AbortSignal): HTMLElement {
     part?.ended ? address : el("div", { class: "qr-grid" }, qr, el("div", { class: "copy-fields" }, amount, address)),
     part?.ended ? null : wallet,
     el("div", { class: "pay-status" }, part ? part.rate : waiting, part ? null : validLine(inv, signal), el("span", { class: "ref" }, "Reference ", el("span", { class: "mono" }, inv.invoiceId))))
-  return screen({ title: `Pay with ${methodName(coin)}`, lead: orderLine(s), alt: partial ? null : cancelLink(s) },
+  return screen({ title: `Pay with ${methodName(coin)}`, lead: payLead(s), alt: partial ? null : cancelLink(s) },
     note,
     insteadLine(inv),
     turnOff(payDetails, nameTaken()),
@@ -762,7 +766,7 @@ function buildPayCard(s: OrderState): HTMLElement {
   payButton.dataset.focus = "pay"
   // Stripe's note is under Pay and Cancel, so the form fits above Pay
   const alt = el("span", {}, cancelLink(s), el("span", { class: "note stripe-note" }, STRIPE_NOTE))
-  return screen({ title: "Pay by card", lead: orderLine(s), action: payButton, alt }, notice, form)
+  return screen({ title: "Pay by card", lead: payLead(s), action: payButton, alt }, notice, form)
 }
 
 function cardStandIn(form: HTMLElement): void {
@@ -1055,7 +1059,7 @@ async function newInvoice(invoice: api.InvoiceView, record: store.OrderRecord | 
       return
     }
     // a new invoice is a new order of the same name code, at the price this one was made for
-    await placeAgain(gen, record, api.signedTermsOf(now.registration.terms), method, invoice.amount)
+    await placeAgain(gen, record, api.signedTermsOf(now.registration.terms), now.registration.declaration ?? undefined, method, invoice.amount)
   } catch (e) {
     await orderFailed(e, gen, record, method)
   }
@@ -1066,10 +1070,10 @@ function changeMethod(method: api.Method): void {
   if (state.busy || state.hold || !view || !record) return
   const gen = opened
   dispatch({ type: "reorder-started" })
-  void placeAgain(gen, record, api.signedTermsOf(view.terms), method, view.price).catch((e: unknown) => orderFailed(e, gen, record, method))
+  void placeAgain(gen, record, api.signedTermsOf(view.terms), view.declaration ?? undefined, method, view.price).catch((e: unknown) => orderFailed(e, gen, record, method))
 }
 
-async function placeAgain(gen: number, record: store.OrderRecord, signed: ReturnType<typeof api.signedTermsOf>, method: api.Method, price: number): Promise<void> {
+async function placeAgain(gen: number, record: store.OrderRecord, signed: ReturnType<typeof api.signedTermsOf>, declaration: number | undefined, method: api.Method, price: number): Promise<void> {
   const quote = await flow.quoteOf(record.label)
   if (!quote) {
     if (isOpen(gen)) go(searchLink(record.label))
@@ -1078,7 +1082,7 @@ async function placeAgain(gen: number, record: store.OrderRecord, signed: Return
   const terms = termsOrAsk(gen, record, signed, quote)
   if (terms === null) return
   const built = await flow.orderRequest(flow.draftAgain(record, quote, terms, method))
-  const res = await api.createOrder(flow.signerOf(record.ownerCode), built.request, method, price, readSite().chainId, session.testing())
+  const res = await api.createOrder(flow.signerOf(record.ownerCode), built.request, method, price, declaration, readSite().chainId, session.testing())
   const ids = res.type === "invoice" ? { invoiceId: res.invoice.invoiceId, registrationId: res.invoice.registration.id } : { invoiceId: null, registrationId: res.registrationId }
   const next = store.orderUrl(ids)
   // the old record is the stored owner code until the new one is stored too

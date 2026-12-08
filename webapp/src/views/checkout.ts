@@ -25,7 +25,7 @@ import { holdEnd, holdEnder, holdFrom, holding, holdNotice, tabHold } from "./ho
 import { methodRadios, openedInstead, orderCardOf, REFUSED_LINK, REPLACE_LINK } from "./order.ts"
 import { readOrder } from "./search.ts"
 import { loadNextRouteAfresh } from "./served-mode.ts"
-import { CANT_SHOW, commitLink, communityCheck, NO_ORDERS, termsBox, termsChangedLine, termsText } from "./terms.ts"
+import { CANT_SHOW, commitLink, communityCheck, DECLARATION_VERSION, declarationCheck, NO_ORDERS, termsChangedLine, termsCheck, termsText } from "./terms.ts"
 
 const CHECKOUT_NOTE = "checkout-note"
 const SAVED_LABEL = "I have saved my name code"
@@ -223,13 +223,16 @@ const actionLabel = (text: string, s: CheckoutState) => s.sending && !s.busy ? "
 function payButton(s: CheckoutState, blocked: boolean): HTMLButtonElement {
   const pay = btn(actionLabel(payLabel(s), s), "", () => void submitOrder())
   pay.dataset.focus = "pay"
-  return setAction(pay, s.busy, blocked || s.sending || s.hold !== null || !ticked(s.checkout) || awaitsCode(s.checkout, s.codesOnly) || methodless(s))
+  return setAction(pay, s.busy, blocked || s.sending || s.hold !== null || !ticked(s.checkout) || !s.checkout.declared || awaitsCode(s.checkout, s.codesOnly) || methodless(s))
 }
 
-function agreement({ checkout: c, sending }: CheckoutState): HTMLElement | null {
-  if (c.community) return null
+function agreement({ checkout: c, sending }: CheckoutState): HTMLElement {
   const agree = (agreed: boolean) => { if (!state.sending && !act({ type: "agreed", agreed })) refresh() }
-  return termsBox({ terms: c.terms, community: c.community, agreed: c.agreed, changed: c.termsChanged === true, label: c.label, tld: c.chain.tld, chainId: c.chain.chainId, disabled: sending }, agree, "pay")
+  const declare = (declared: boolean) => { if (!state.sending && !act({ type: "declared", declared })) refresh() }
+  const terms = c.community ? null
+    : termsCheck({ terms: c.terms, community: c.community, agreed: c.agreed, changed: false, label: c.label, tld: c.chain.tld, chainId: c.chain.chainId, disabled: sending }, agree)
+  return el("div", { class: "mid" }, terms && c.termsChanged ? termsChangedLine("pay") : null,
+    el("div", { class: "checks" }, terms, declarationCheck(c.declared === true, sending, declare)))
 }
 
 function payNote(s: CheckoutState, blocked: boolean, signal: AbortSignal): HTMLElement {
@@ -305,7 +308,7 @@ function buildCommunity(s: CheckoutState): HTMLElement {
 function buildReview(s: CheckoutState, signal: AbortSignal): HTMLElement {
   const c = s.checkout
   const blocked = blockedBy(s)
-  // the other way to pay ends the note under the methods
+  // the other way to pay, under the methods; the invoice's page says to keep it open
   const eth = el("a", { class: "nowrap", href: DAPP_URL, target: "_blank", rel: "noopener" }, "Pay with ETH")
   return screen({ title: "Check your order", back: checkoutUrl(c.community ? "community" : "code"), action: payButton(s, blocked !== null) },
     el("div", { class: "review" }, orderCard(c, s.codesOnly),
@@ -313,7 +316,7 @@ function buildReview(s: CheckoutState, signal: AbortSignal): HTMLElement {
         : line("bad", "alert", `${c.codeError} Pay for the name here, or `, el("a", { href: CODE_URL }, "check another code"), "."),
       !paid(s) ? null : blocked ? waitingNotice(blocked) : methodsBlock(s),
       codeBlock(s),
-      !paid(s) || blocked ? null : el("div", { class: "notes" }, el("p", {}, "After paying, keep this page open until the name is registered. ", eth))),
+      !paid(s) || blocked ? null : el("div", { class: "notes" }, el("p", {}, eth))),
     payNote(s, blocked !== null, signal),
     agreement(s))
 }
@@ -424,7 +427,7 @@ async function sendOrder(): Promise<void> {
         const taken = store.orderByRegistration(c.order.registrationId)
         if (!taken) return done(NAMES_URL)
         try {
-          await flow.selectName(taken, draft, built)
+          await flow.selectName(taken, draft, built, DECLARATION_VERSION)
         } catch (e) {
           const read = await readOrder(taken)
           if (!read || api.selectable(read.view)) throw e
@@ -432,13 +435,13 @@ async function sendOrder(): Promise<void> {
         return done(store.orderUrl(taken))
       }
       if (c.code) {
-        const res = await api.registerWithCode(flow.signerOf(draft.ownerCode), built.request, c.code.display, c.chain.chainId)
+        const res = await api.registerWithCode(flow.signerOf(draft.ownerCode), built.request, c.code.display, DECLARATION_VERSION, c.chain.chainId)
         // the code is the order's now, so this tab registers no other name with it
         session.dropActiveCode(c.code.display)
         store.saveOrder({ ...flow.recordFor(draft, built, "code", 0, { registrationId: res.registrationId, invoiceId: null }), years: c.code.years, prepaidCode: c.code.display })
         return done(store.orderUrl({ invoiceId: null, registrationId: res.registrationId }))
       }
-      const res = await api.createOrder(flow.signerOf(draft.ownerCode), built.request, method, c.price, c.chain.chainId, session.testing())
+      const res = await api.createOrder(flow.signerOf(draft.ownerCode), built.request, method, c.price, DECLARATION_VERSION, c.chain.chainId, session.testing())
       const ids = res.type === "invoice" ? { registrationId: res.invoice.registration.id, invoiceId: res.invoice.invoiceId } : { registrationId: res.registrationId, invoiceId: null }
       const paidBy = res.type === "invoice" ? flow.paidWith(res.invoice) : { method, paid: c.price }
       store.saveOrder({ ...flow.recordFor(draft, built, paidBy.method, paidBy.paid, ids), years: c.years })

@@ -61,11 +61,12 @@ const METHOD_TILES = [66, 72]
 
 // The screen in view fits the window at each size, its content above its actions' row, its methods' tiles at their
 // height and no name broken that fits its line whole; a step's heading and actions' row stand where every step's do,
-// which the caller compares. Captured for review when shots are asked for.
-async function fitsWindow(page: Page, name: string, frames?: Record<string, Frame[]>): Promise<void> {
+// which the caller compares. A step that `grows` past its frame may reach past the window. Captured for review when
+// shots are asked for.
+async function fitsWindow(page: Page, name: string, frames?: Record<string, Frame[]>, grows = false): Promise<void> {
   for (const [i, size] of FIT_SIZES.entries()) {
     await page.setViewportSize(size)
-    const measured = async () => ({ broken: await brokenNames(page), ...await page.evaluate((tile) => {
+    const measured = async () => ({ broken: await brokenNames(page), ...await page.evaluate(([tile, grown]) => {
       const shown = document.querySelector("body > main > section")!
       // a step with no action gives its content the action row's room, down to the step's foot; one with only a link,
       // the empty place of a main button above it
@@ -77,12 +78,12 @@ async function fitsWindow(page: Page, name: string, frames?: Record<string, Fram
       // what is kept whole, as a name's end with its TLD, a price with its term and a name code, drawn on more than one line
       const split = [...shown.querySelectorAll(".nowrap, .deal, .code-text")].filter((n) => new Set([...n.getClientRects()].map((r) => Math.round(r.top))).size > 1)
       return {
-        overflow: Math.max(0, document.scrollingElement!.scrollHeight - innerHeight - footer),
+        overflow: grown ? 0 : Math.max(0, document.scrollingElement!.scrollHeight - innerHeight - footer),
         overlap: actions && content.length ? Math.max(0, Math.round(Math.max(...content.map((b) => b.bottom)) - actions.top)) : 0,
         split: split.map((n) => n.textContent),
         tiles: [...shown.querySelectorAll(".method")].map((m) => Math.round(m.getBoundingClientRect().height)).filter((h) => h !== tile),
       }
-    }, METHOD_TILES[i]) })
+    }, [METHOD_TILES[i], grows] as const) })
     await expect.poll(measured, { message: `${name} at ${size.width}x${size.height}` }).toEqual({ broken: [], overflow: 0, overlap: 0, split: [], tiles: [] })
     if (frames) {
       const at = await page.evaluate(() => {
@@ -108,8 +109,8 @@ async function fitsWindow(page: Page, name: string, frames?: Record<string, Fram
   await shot(page, `names-u1-${name}`)
 }
 
-// The card page's actions follow Stripe's form, which may be taller than the room it holds, so only its heading and
-// Back stand where every step's do; cardFits checks its actions.
+// The card page's actions follow Stripe's form, and Check your order's its content, either of which may be taller than
+// the room it holds, so only their heading and Back stand where every step's do; cardFits checks the card page's actions.
 function headOnly(frames: Record<string, Frame[]>, name: string): void {
   for (const frame of frames[name]) Object.assign(frame, { actions: null, button: null, link: null })
 }
@@ -442,6 +443,9 @@ const invoiceOf = (o: KeptOrder, status: string, reg: Record<string, unknown>, c
 })
 // the money that reached an invoice short of its amount
 const PART = { cryptoAmountPaid: "0.0005", cryptoAmountDue: "0.00106", paidInFull: false }
+// the same in Monero, whose address takes more lines
+const PART_XMR = { cryptoCurrency: "xmr", cryptoAmount: "0.5812", cryptoAmountPaid: "0.2", cryptoAmountDue: "0.3812", paidInFull: false,
+  address: "59uWgg6e7mNHkdSTTirQKWFmmjjGCkz2tDk4boWvDMVrJEPYNBqox8xAHiqMX13fyfArRhY8fdqpgVVisZiZNuR5APM9iZh" }
 
 // the service worker of a production build answers these pages before Playwright's routes in WebKit
 test.describe(() => {
@@ -454,14 +458,16 @@ test.describe(() => {
     let invoice = invoiceOf(order, "open", {}, PART)
     await page.route(NAMES, onCommand("readInvoice", (route) => route.fulfill({ json: invoice }), FIT_INVOICE))
     await page.route(NAMES, onCommand("readRegistration", (route) => route.fulfill({ json: invoice.registration }), "reg-fitall"))
-    const shown = async (name: string, next: typeof invoice, heading: string | RegExp) => {
+    const shown = async (name: string, next: typeof invoice, heading: string | RegExp, grows = false) => {
       invoice = next
       await page.goto("/#/trademarks")
       await page.goto(`/?order=${FIT_INVOICE}`)
       await expect(onStep(page).getByRole("heading", { name: heading })).toBeVisible()
-      await fitsWindow(page, name, frames)
+      await fitsWindow(page, name, frames, grows)
     }
     await shown("o1-partial-bitcoin", invoice, "Pay with Bitcoin")
+    // its payment grows past its frame on a phone
+    await shown("o1b-partial-monero", invoiceOf(order, "open", { payment: { type: "invoice", method: "xmr" } }, PART_XMR), "Pay with Monero", true)
     await shown("o2-closed-part-paid", invoiceOf(order, "expired", {}, PART), "Invoice closed")
     // as BTCPay keeps an invoice paid after it closed
     await shown("o2b-paid-late", invoiceOf(order, "expired", { balance: { amount: 10000, refunded: 0 } },
@@ -490,7 +496,8 @@ test.describe(() => {
     await page.route(NAMES, unavailable)
     await payButton(page).click()
     await expect(onStep(page).getByText("Card is unavailable right now")).toBeVisible()
-    await fitsWindow(page, "o6-review-code-and-method-refused", frames)
+    await fitsWindow(page, "o6-review-code-and-method-refused", frames, true)
+    headOnly(frames, "o6-review-code-and-method-refused")
     await page.unroute(NAMES, unavailable)
     const priced = onCommand("order", (route) => route.fulfill({ status: 409, json: { type: "catalog_changed", price: 12345 } }))
     await page.route(NAMES, priced)
