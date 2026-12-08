@@ -1570,6 +1570,11 @@ const cardFormFailed = async (r: Reach, before: () => Promise<unknown> = async (
   await heading(r.page, "Card payment not confirmed")
 }
 screen(2156, "order-card-form-failed", (r) => cardFormFailed(r))
+screen(2158, "order-confirming-screening", async (r) => {
+  const { invoiceId } = await startOrder(r.page, r.id, { method: "btc" })
+  await control(r.request, `screening/${invoiceId}`)
+  await heading(r.page, "Confirming your payment")
+})
 screen(2160, "order-card-form-failed-codes-only", (r) => cardFormFailed(r, () => control(r.request, "mode", { mode: "codes" })))
 const cardSlow = async (r: Reach) => {
   const invoiceId = await cardSubmitted(r.page, r.id)
@@ -2031,6 +2036,13 @@ screen(3042, "names-rows-invoices", async (r) => {
   await r.page.route(NAMES, onCommand("readInvoice", (route) => answer(route, 503, "provider_unavailable"), unread))
   await yourNames(r.page, ["rows-unread", "rows-late-support"])
 }, { covers: INVOICE_ROWS, timeout: 300_000 })
+
+screen(3043, "names-rows-screening", async (r) => {
+  const { invoiceId } = await startOrder(r.page, "rows-screening", { method: "btc" })
+  await control(r.request, `screening/${invoiceId}`)
+  await heading(r.page, "Confirming your payment")
+  await yourNames(r.page, ["rows-screening"])
+}, { covers: ["names-row-screening"] })
 
 const PROGRESS_ROWS = ["names-row-queued", "names-row-committing", "names-row-committed", "names-row-registering", "names-row-open-to-finish", "names-row-failed",
   "names-row-taken-code"]

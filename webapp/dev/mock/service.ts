@@ -70,7 +70,7 @@ const SIGN_AGAIN = ["InvalidNonce", "TermsNotAccepted", "TermsMismatch"]
 const COMMUNITY_TEXT_MAX = 200
 const SECP256K1_HALF_N = 0x7fffffffffffffffffffffffffffffff5d576e7357a4501ddfe92f46681b20a0n
 
-export type Phase = "waiting" | "unpaid" | "queued" | "committing" | "committed" | "registering" | "registered" | "ended" | "taken" | "failed"
+export type Phase = "waiting" | "unpaid" | "queued" | "committing" | "committed" | "registering" | "registered" | "ended" | "taken" | "failed" | "screening"
 type Method = "card" | "btc" | "xmr"
 type Coin = Exclude<Method, "card">
 const isMethod = (v: unknown): v is Method => v === "card" || v === "btc" || v === "xmr"
@@ -277,7 +277,7 @@ async function lookup(labelHash: Hex): Promise<Lookup> {
 }
 
 // a paid, code or balance order holds its name from queued to registering, and failed until its month ended
-const HOLDING: Phase[] = ["queued", "committing", "committed", "registering", "failed"]
+const HOLDING: Phase[] = ["screening", "queued", "committing", "committed", "registering", "failed"]
 function held(labelHash: Hex, except: Registration | null = null): boolean {
   return [...registrations.values()].some((r) => r !== except && r.labelHash === labelHash && HOLDING.includes(r.phase) && r.error !== "monthEnded")
 }
@@ -1633,6 +1633,12 @@ export function controlInvoice(action: string, invoiceId: string, body: Record<s
   } else if (action === "confirming") {
     Object.assign(inv, { amountPaid: inv.amount, paidInFull: true, confirmed: false })
     if (inv.method !== "card") Object.assign(inv, { cryptoAmountPaid: inv.cryptoAmount, cryptoAmountDue: "0" })
+  } else if (action === "screening") {
+    if (inv.status !== "open" || reg.phase !== "unpaid" || inv.method === "card") throw badRequest()
+    Object.assign(inv, { amountPaid: inv.amount, paidInFull: true, confirmed: true, status: "paid", settledAt: iso(nowSeconds()), cryptoAmountPaid: inv.cryptoAmount, cryptoAmountDue: "0" })
+    reg.phase = "screening"
+    reg.paidAt = nowSeconds()
+    changed(reg)
   } else if (action === "expire") {
     close(inv)
   } else if (action === "overdue") {
