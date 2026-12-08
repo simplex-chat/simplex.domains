@@ -2,6 +2,7 @@ import { readFileSync } from "node:fs"
 import { afterEach, describe, expect, it, vi } from "vitest"
 import { CONFIG_PATH, configOf, loadConfig, readConfig } from "../src/config.ts"
 import { codesOnly, pageMode, setPageMode } from "../src/mode.ts"
+import { openMethods } from "../src/screens/checkout.ts"
 import { publishableKey, setPublishableKey } from "../src/stripe.ts"
 
 const INDEX = readFileSync(new URL("../index.html", import.meta.url), "utf8")
@@ -34,9 +35,38 @@ describe("configOf", () => {
     expect(configOf("<!doctype html>")).toBeNull()
     expect(configOf({ type: "not_found" })).toBeNull()
     expect(configOf({ stripePublishableKey: null })).toBeNull()
-    for (const change of [{ codesOnly: "no" }, { chainId: -1 }, { chainId: "1" }, { resolver: 1 }, { sponsor: null }, { tld: undefined }, { termStart: 1.5 }]) {
+    for (const change of [{ codesOnly: "no" }, { chainId: -1 }, { chainId: "1" }, { resolver: 1 }, { sponsor: null }, { tld: undefined }, { termStart: 1.5 }, { methods: "btc" }, { methods: [1] }]) {
       expect(configOf({ stripePublishableKey: null, names: { ...NAMES, ...change } }), JSON.stringify(change)).toBeNull()
     }
+  })
+})
+
+describe("the payment methods", () => {
+  it("takes the methods the service lists, in the page's order, unknown ones left out, and every method from a service without the list", () => {
+    expect(openMethods(configOf({ stripePublishableKey: null, names: { ...NAMES, methods: ["xmr", "card", "ln"] } })!.names)).toEqual(["card", "xmr"])
+    expect(openMethods(configOf({ stripePublishableKey: null, names: { ...NAMES, methods: [] } })!.names)).toEqual([])
+    expect(openMethods(configOf({ stripePublishableKey: null, names: NAMES })!.names)).toEqual(["card", "btc", "xmr"])
+    expect(openMethods(null)).toEqual(["card", "btc", "xmr"])
+  })
+  it("reads them again at once and every 30 seconds until the signal ends, keeping the rest of the deployment", async () => {
+    vi.resetModules()
+    const config = await import("../src/config.ts")
+    serviceAnswering(200, { stripePublishableKey: null, names: { ...NAMES, methods: ["card", "btc", "xmr"] } })
+    await config.loadConfig()
+    vi.useFakeTimers()
+    const fetch = serviceAnswering(200, { stripePublishableKey: null, names: { ...NAMES, codesOnly: true, methods: ["btc"] } })
+    const stop = new AbortController()
+    const read = vi.fn()
+    config.watchMethods(stop.signal, read)
+    await vi.waitFor(() => expect(read).toHaveBeenCalledTimes(1))
+    expect(config.loadedSite()).toEqual({ ...NAMES, methods: ["btc"] })
+    await vi.advanceTimersByTimeAsync(config.METHODS_READ_MS)
+    expect(read).toHaveBeenCalledTimes(2)
+    stop.abort()
+    await vi.advanceTimersByTimeAsync(config.METHODS_READ_MS)
+    expect([fetch.mock.calls.length, read.mock.calls.length]).toEqual([2, 2])
+    expect(fetch).toHaveBeenCalledWith(CONFIG_PATH, { cache: "no-store" })
+    vi.useRealTimers()
   })
 })
 

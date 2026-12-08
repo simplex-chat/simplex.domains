@@ -10,7 +10,7 @@ import {
   addNameCode, agreeToTerms, answersReserved, CHAIN, channelLink, CHECKOUT_KEY, checkoutOwnerCode, CODE_HEADING, codeField, COMMUNITY_HEADING, contactLink, contractsOwnerLists, control, fillLinks,
   commandOf, keepOrder, type KeptOrder, LINKS_HEADING, MOCK, mockRegistration, NAMES, newClient, okPreview, onCommand, onStep, ownerSetsResolver, ownerSetsText, payButton, plainRead, previewsShown, registeredAnswer, registeredPhase,
   REGISTRATION_MS, registrationOf, registrationView, SAVED,
-  savedToReview, search, searchName, selectedToReview, shownCode, startOrder, takenOrder, test, toCodeStep, toFullReview, toReview, useCode, waitRegistered, withStripeKey,
+  savedToReview, search, searchName, selectedToReview, shownCode, startOrder, takenOrder, test, toCodeStep, toFullReview, toReview, useCode, waitRegistered, withMethods, withStripeKey,
 } from "./helpers.ts"
 
 const START_S = Date.UTC(2026, 10, 2, 8) / 1000
@@ -800,6 +800,17 @@ screen(1076, "checkout-review-method-unavailable", async (r) => {
   await control(r.request, "search", { invoiceError: "provider_unavailable" })
   await payButton(r.page).click()
   await shown(r.page, "is unavailable right now")
+})
+screen(3240, "checkout-review-method-off", async (r) => {
+  await withMethods(r.page, () => ["card", "xmr"])
+  await review(r)
+  await expect(r.page.getByRole("radio", { name: "Bitcoin" })).toContainText("Unavailable")
+})
+screen(3242, "checkout-review-methods-none", async (r) => {
+  await withMethods(r.page, () => [])
+  await search(r.page, r.id)
+  await toReview(r.page)
+  await shown(r.page, "Payments are unavailable right now")
 })
 screen(1078, "checkout-review-hold", async (r) => {
   await review(r)
@@ -1672,6 +1683,13 @@ const closed = async (r: Reach, method: "btc" | "card" = "btc") => {
   return invoiceId
 }
 screen(2200, "order-closed-expired-crypto", async (r) => { await closed(r) })
+screen(3246, "order-closed-method-off", async (r) => {
+  await closed(r)
+  await withMethods(r.page, () => ["card", "xmr"])
+  await r.page.reload()
+  await shown(r.page, "Bitcoin is unavailable right now")
+  await expect(onStep(r.page).getByRole("button", { name: "Get a new invoice" })).toBeDisabled()
+})
 screen(2202, "order-closed-expired-card", async (r) => { await closed(r, "card") })
 screen(2206, "order-closed-cancelled", async ({ page, id }) => {
   await startOrder(page, id, { method: "btc" })
@@ -2647,6 +2665,13 @@ screen(3222, "presale-queue-unavailable", async (r) => {
   await queued(r)
   await control(r.request, "waiting-closed", { closedBy: "unavailable" })
   await shown(r.page, /is no longer available\.$/)
+})
+screen(3244, "presale-queue-method-off", async (r) => {
+  await queued(r)
+  await withMethods(r.page, () => ["card", "xmr"])
+  await r.page.reload()
+  await heading(r.page, QUEUE_HEADING)
+  await expect(r.page.getByRole("radio", { name: "Bitcoin" })).toContainText("Unavailable")
 })
 screen(3224, "names-row-queue-closed", async (r) => {
   await queued(r)

@@ -1,4 +1,5 @@
 import type { Community, Method, Terms } from "../api.ts"
+import type { NamesSite } from "../config.ts"
 import type { LinkKind } from "../names.ts"
 import type { AppliedCode, Checkout } from "../session.ts"
 import { type Hold, NO_LEAD } from "./hold.ts"
@@ -25,6 +26,7 @@ export interface CheckoutState {
   refusal: Refusal | null
   // the community terms' text read for their step, by their hash; null when it cannot be shown
   communityText: { hash: string; text: string | null } | null
+  open: Method[]
 }
 
 export type CheckoutEvent =
@@ -35,6 +37,7 @@ export type CheckoutEvent =
   | { type: "accepted"; accepted: boolean }
   | { type: "community-read"; hash: string; text: string | null }
   | { type: "method-chosen"; method: Method }
+  | { type: "methods-read"; open: Method[] }
   // the code the review's field holds that covers the name, or null for anything else typed there
   | { type: "code-heard"; code: AppliedCode | null }
   | { type: "waiting-settled" }
@@ -47,22 +50,38 @@ export type CheckoutEvent =
   | { type: "hold-started"; until: number }
   | { type: "hold-ended" }
 
-export function initialState(checkout: Checkout, step: CheckoutStep, codesOnly: boolean): CheckoutState {
-  return { step, checkout, codesOnly, sending: false, busy: false, waiting: null, openOrder: null, hold: null, refusal: null, communityText: null }
+export function initialState(checkout: Checkout, step: CheckoutStep, codesOnly: boolean, open: Method[] = METHODS): CheckoutState {
+  return { step, checkout, codesOnly, sending: false, busy: false, waiting: null, openOrder: null, hold: null, refusal: null, communityText: null, open }
 }
 
-export function changeOf({ checkout, codesOnly }: CheckoutState, e: CheckoutEvent): Partial<Checkout> | null {
+export const openMethods = (names: NamesSite | null): Method[] => names?.methods ? METHODS.filter((m) => names.methods!.includes(m)) : METHODS
+
+export const usableMethods = (open: Method[], c: Checkout) => open.filter((m) => m !== c.unavailable)
+
+export function movedMethod(c: Checkout, usable: Method[]): Method | null {
+  if (usable.includes(c.method)) return null
+  return [FALLBACK_METHOD[c.method], ...METHODS].find((m) => usable.includes(m)) ?? null
+}
+
+export function changeOf({ checkout, codesOnly, open, sending }: CheckoutState, e: CheckoutEvent): Partial<Checkout> | null {
   switch (e.type) {
     case "link-set": return e.kind === "contact" ? { contact: e.link } : { channel: e.link }
     case "saved": return { saved: e.saved }
     case "agreed": return { agreed: e.agreed, termsChanged: undefined }
     case "accepted": return { accepted: e.accepted }
-    case "method-chosen": return e.method === checkout.method || e.method === checkout.unavailable ? null : { method: e.method }
+    case "method-chosen": return e.method === checkout.method || !usableMethods(open, checkout).includes(e.method) ? null : { method: e.method }
+    case "methods-read": {
+      const moved = sending ? null : movedMethod(checkout, usableMethods(e.open, checkout))
+      return moved ? { method: moved } : null
+    }
     // the field stays open once it took a code, as it is open in codes-only mode only while no code pays
     case "code-heard": return codeEntry(checkout, codesOnly) === "field" && JSON.stringify(e.code) !== JSON.stringify(checkout.code) ? { code: e.code, codeError: undefined, codeHere: true } : null
-    case "order-refused":
+    case "order-refused": {
       if (e.reason === "code") return { code: null, codeError: e.error, codeHere: undefined }
-      return e.reason === "method" ? { unavailable: checkout.method, method: FALLBACK_METHOD[checkout.method] } : null
+      if (e.reason !== "method") return null
+      const refused = { ...checkout, unavailable: checkout.method }
+      return { unavailable: checkout.method, method: movedMethod(refused, usableMethods(open, refused)) ?? FALLBACK_METHOD[checkout.method] }
+    }
     case "price-changed": return { price: e.price }
     case "terms-changed": return { terms: e.terms, community: e.community, agreed: false, accepted: false, termsChanged: true }
     default: return null
@@ -82,6 +101,7 @@ export function reduce(s: CheckoutState, e: CheckoutEvent): CheckoutState {
     case "accepted":
     case "method-chosen":
     case "code-heard": return change ? { ...s, checkout } : s
+    case "methods-read": return { ...s, checkout, open: e.open }
     case "community-read": return { ...s, communityText: { hash: e.hash, text: e.text } }
     case "waiting-settled": return { ...s, waiting: null }
     case "open-order-seen": return { ...s, openOrder: e.order }

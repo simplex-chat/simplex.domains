@@ -19,6 +19,7 @@ export interface NamesSite extends ChainInfo {
   termStart: number
   sale?: Sale
   stripePublishableKey?: string
+  methods?: string[]
 }
 
 export interface SiteConfig { stripePublishableKey: string; names: NamesSite | null }
@@ -27,9 +28,10 @@ const isText = (v: unknown) => typeof v === "string"
 const isSeconds = (v: unknown) => Number.isInteger(v) && (v as number) >= 0
 const isSale = (v: unknown): v is Sale => typeof v === "object" && v !== null && isSeconds((v as Sale).presaleAt) && isSeconds((v as Sale).opensAt)
   && typeof (v as Sale).open === "boolean" && isSeconds((v as Sale).waiting)
+const isMethods = (v: unknown) => v === undefined || (Array.isArray(v) && v.every(isText))
 const isNamesSite = (v: unknown): v is NamesSite => typeof v === "object" && v !== null && typeof (v as NamesSite).codesOnly === "boolean"
   && isSeconds((v as NamesSite).chainId) && isText((v as NamesSite).resolver) && isText((v as NamesSite).sponsor) && isText((v as NamesSite).tld) && isSeconds((v as NamesSite).termStart)
-  && ((v as NamesSite).sale === undefined || isSale((v as NamesSite).sale))
+  && ((v as NamesSite).sale === undefined || isSale((v as NamesSite).sale)) && isMethods((v as NamesSite).methods)
 
 export function configOf(body: unknown): SiteConfig | null {
   if (typeof body !== "object" || body === null || !("stripePublishableKey" in body) || !("names" in body)) return null
@@ -73,10 +75,21 @@ export async function loadConfig(): Promise<void> {
   setPublishableKey(config.stripePublishableKey)
 }
 
-export async function refreshSale(): Promise<void> {
+async function refreshed(take: (names: NamesSite) => Partial<NamesSite>): Promise<void> {
   const config = await readConfig({ cache: "no-store" })
   if (!config?.names || !site) return
-  site = { ...site, sale: config.names.sale }
+  site = { ...site, ...take(config.names) }
+}
+
+export const refreshSale = () => refreshed(({ sale }) => ({ sale }))
+
+export const METHODS_READ_MS = 30_000
+
+export function watchMethods(signal: AbortSignal, read: () => void): void {
+  const again = () => void refreshed(({ methods }) => ({ methods })).then(() => { if (!signal.aborted) read() })
+  again()
+  const timer = setInterval(again, METHODS_READ_MS)
+  signal.addEventListener("abort", () => clearInterval(timer), { once: true })
 }
 
 export async function namesSite(): Promise<NamesSite> {

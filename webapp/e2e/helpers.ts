@@ -290,6 +290,12 @@ export const withStripeKey = (page: Page) => page.route((url) => url.pathname ==
   await route.fulfill({ response: res, json: { ...body, names: { ...body.names, stripePublishableKey: "pk_test_e2e" } } })
 })
 
+export const withMethods = (page: Page, methods: () => string[]) => page.route((url) => url.pathname === "/api/config", async (route) => {
+  const res = await route.fetch()
+  const body = await res.json()
+  await route.fulfill({ response: res, json: { ...body, names: { ...body.names, methods: methods() } } })
+})
+
 // Check your code's field, which takes a prepaid code or a name code
 export const codeField = (page: Page) => onStep(page).getByRole("textbox", { name: "Code", exact: true })
 

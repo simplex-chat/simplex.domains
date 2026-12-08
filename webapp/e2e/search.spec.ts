@@ -5,7 +5,7 @@ import { hex } from "../src/crypto/wallet.ts"
 import { dateOf } from "../src/format.ts"
 import {
   agreeToTerms, checkoutOwnerCode, codeField, control, LINKS_HEADING, onStep, orderOwnerCode, payButton, recordedFrames, recordFrames, REGISTRATION_MS, registeredAnswer, search, searchName, shot, startOrder, test, toCodeStep, toReview, uniqueLabel,
-  waitRegistered,
+  waitRegistered, withMethods,
 } from "./helpers.ts"
 
 test.afterEach(async ({ request }) => {
@@ -137,6 +137,40 @@ test("the checkout explains every refusal and keeps the order", async ({ page, r
   await shot(page, "N3b-price-changed")
 })
 
+test("Check your order opens with each method the service does not list disabled and Unavailable, and pays with another", async ({ page }) => {
+  await withMethods(page, () => ["card", "xmr"])
+  await search(page, uniqueLabel("off"))
+  await toReview(page)
+  const [bitcoin, monero] = [page.getByRole("radio", { name: "Bitcoin" }), page.getByRole("radio", { name: "Monero" })]
+  await expect(bitcoin).toHaveAttribute("aria-disabled", "true")
+  await expect(bitcoin).toContainText("Unavailable")
+  await expect(monero).toHaveAttribute("aria-checked", "true")
+  await expect(monero).not.toContainText("Unavailable")
+  await bitcoin.click()
+  await expect(monero).toHaveAttribute("aria-checked", "true")
+  await expect(payButton(page)).toHaveText(/^Pay \$\d+ with Monero$/)
+  await payButton(page).click()
+  await expect(page.getByRole("heading", { name: "Pay with Monero" })).toBeVisible()
+})
+
+test("Check your order follows the methods the service lists while it is open: with none Pay is off, and one listed again is chosen", async ({ page }) => {
+  let methods: string[] = []
+  await page.clock.install()
+  await withMethods(page, () => methods)
+  await search(page, uniqueLabel("none"))
+  await toReview(page)
+  await expect(onStep(page).getByText("Payments are unavailable right now. Please try again in a few minutes.")).toBeVisible()
+  for (const name of ["Card", "Bitcoin", "Monero"]) await expect(page.getByRole("radio", { name })).toHaveAttribute("aria-disabled", "true")
+  await expect(payButton(page)).toHaveText(/^Pay \$\d+$/)
+  await expect(payButton(page)).toBeDisabled()
+  methods = ["card"]
+  await page.clock.runFor(30_000)
+  await expect(page.getByRole("radio", { name: "Card" })).toHaveAttribute("aria-checked", "true")
+  await expect(onStep(page).getByText("Payments are unavailable right now")).toHaveCount(0)
+  await expect(payButton(page)).toHaveText(/^Pay \$\d+ with Card$/)
+  await expect(payButton(page)).toBeEnabled()
+})
+
 test("a name registered by someone else while its order is checked says so at Pay", async ({ page, request }) => {
   const label = uniqueLabel("gone")
   await search(page, label)
@@ -216,6 +250,25 @@ test("a new invoice for a method that is unavailable says so and offers another 
   await payButton(page).click()
   await page.waitForURL((url) => (url.searchParams.get("order") ?? invoiceId) !== invoiceId)
   expect(await orderOwnerCode(page, new URL(page.url()).searchParams.get("order")!), "the new order's name code").toBe(ownerCode)
+})
+
+test("a closed invoice whose method the service does not list says so when it opens, with Get a new invoice off until the method is listed again", async ({ page, request }) => {
+  let methods = ["card", "btc", "xmr"]
+  await page.clock.install()
+  await withMethods(page, () => methods)
+  const { invoiceId } = await startOrder(page, uniqueLabel("offinv"), { method: "btc" })
+  await control(request, `expire/${invoiceId}`)
+  const again = page.getByRole("button", { name: "Get a new invoice" })
+  await expect(again).toBeEnabled()
+  methods = ["card", "xmr"]
+  await page.reload()
+  await expect(page.getByText("Bitcoin is unavailable right now")).toBeVisible()
+  await expect(page.getByRole("link", { name: "order the name again" })).toBeVisible()
+  await expect(again).toBeDisabled()
+  methods = ["card", "btc", "xmr"]
+  await page.clock.runFor(30_000)
+  await expect(again).toBeEnabled()
+  await expect(page.getByText("Bitcoin is unavailable right now")).toHaveCount(0)
 })
 
 test("a double click acts once, whatever the redrawn page puts under the pointer", async ({ page }) => {
