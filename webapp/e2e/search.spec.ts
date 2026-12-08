@@ -146,7 +146,7 @@ test("Check your order opens with each method the service does not list disabled
   await expect(bitcoin).toContainText("Unavailable")
   await expect(monero).toHaveAttribute("aria-checked", "true")
   await expect(monero).not.toContainText("Unavailable")
-  await bitcoin.click()
+  await bitcoin.click({ force: true })
   await expect(monero).toHaveAttribute("aria-checked", "true")
   await expect(payButton(page)).toHaveText(/^Pay \$\d+ with Monero$/)
   await payButton(page).click()
