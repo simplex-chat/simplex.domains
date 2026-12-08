@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest"
 import type { Method } from "../src/api.ts"
 import {
-  awaitsCode, changeOf, codeEntry, type CheckoutEvent, type CheckoutKind, type CheckoutState, FALLBACK_METHOD, initialState, movedMethod, reduce, screenOf, stepFor, usableMethods,
+  awaitsCode, changeOf, codeEntry, type CheckoutEvent, type CheckoutKind, type CheckoutState, FALLBACK_METHOD, initialState, methodToPay, payingMethod, reduce, screenOf, stepFor, usableMethods,
 } from "../src/screens/checkout.ts"
 import { NO_LEAD } from "../src/screens/hold.ts"
 import type { Checkout } from "../src/session.ts"
@@ -94,9 +94,11 @@ describe("changeOf", () => {
     expect(changeOf(s, { type: "order-refused", reason: "code", error: "This code was already used." })).toEqual({ code: null, codeError: "This code was already used." })
     expect(changeOf(s, { type: "price-changed", price: 2500 })).toEqual({ price: 2500 })
   })
-  it("a method refused marks it unavailable and chooses the next one", () => {
+  it("a method refused marks it unavailable, and the order pays with the next one", () => {
     for (const method of ["card", "btc", "xmr"] as const) {
-      expect(changeOf(open({ checkout: checkout({ method }) }), { type: "order-refused", reason: "method" })).toEqual({ unavailable: method, method: FALLBACK_METHOD[method] })
+      const s = open({ checkout: checkout({ method }) })
+      expect(changeOf(s, { type: "order-refused", reason: "method" })).toEqual({ unavailable: method })
+      expect(payingMethod(reduce(s, { type: "order-refused", reason: "method" }))).toBe(FALLBACK_METHOD[method])
     }
     expect(FALLBACK_METHOD).toEqual({ card: "btc", btc: "xmr", xmr: "btc" })
   })
@@ -108,17 +110,16 @@ describe("changeOf", () => {
     expect(changeOf(open({ checkout: checkout({ unavailable: "card" }) }), { type: "method-chosen", method: "card" })).toBeNull()
     expect(changeOf(open({ open: ["btc", "xmr"] }), { type: "method-chosen", method: "card" })).toBeNull()
   })
-  it("a method refused while the service lists others unavailable chooses one it lists", () => {
-    expect(changeOf(open({ open: ["card", "btc"] }), { type: "order-refused", reason: "method" })).toEqual({ unavailable: "btc", method: "card" })
-    expect(changeOf(open({ open: ["btc"] }), { type: "order-refused", reason: "method" })).toEqual({ unavailable: "btc", method: "xmr" })
+  it("a method refused while the service lists others unavailable leaves the order paying with one it lists", () => {
+    const refused = (listed: Method[]) => payingMethod(reduce(open({ open: listed }), { type: "order-refused", reason: "method" }))
+    expect(refused(["card", "btc"])).toBe("card")
+    expect(refused(["btc"])).toBe("btc")
   })
-  it("methods read without the chosen method choose another the buyer can pay with, and none while the order is on its way", () => {
-    expect(changeOf(s, { type: "methods-read", open: ["card", "btc", "xmr"] })).toBeNull()
-    expect(changeOf(s, { type: "methods-read", open: ["card", "xmr"] })).toEqual({ method: "xmr" })
-    expect(changeOf(s, { type: "methods-read", open: ["card"] })).toEqual({ method: "card" })
-    expect(changeOf(open({ checkout: checkout({ unavailable: "card" }) }), { type: "methods-read", open: ["card"] })).toBeNull()
+  it("methods read keep the buyer's method, and clear a method refused at Pay once they list it again", () => {
+    expect(changeOf(s, { type: "methods-read", open: ["card", "xmr"] })).toBeNull()
     expect(changeOf(s, { type: "methods-read", open: [] })).toBeNull()
-    expect(changeOf({ ...s, sending: true }, { type: "methods-read", open: ["card"] })).toBeNull()
+    expect(changeOf(open({ checkout: checkout({ unavailable: "card" }) }), { type: "methods-read", open: ["btc"] })).toBeNull()
+    expect(changeOf(open({ checkout: checkout({ unavailable: "card" }) }), { type: "methods-read", open: ["card", "btc"] })).toEqual({ unavailable: undefined })
   })
   it("events that are not the stored checkout's change nothing in it", () => {
     const others: CheckoutEvent[] = [opened(s), { type: "waiting-settled" }, { type: "open-order-seen", order: OPEN_ORDER },
@@ -205,8 +206,11 @@ describe("reduce", () => {
     const unlisted = open({ open: ["btc"] })
     expect(reduce(unlisted, { type: "method-chosen", method: "card" })).toBe(unlisted)
   })
-  it("methods-read keeps the methods the service lists, and the method chosen in their place", () => {
-    expect(reduce(s, { type: "methods-read", open: ["card", "xmr"] })).toEqual({ ...s, open: ["card", "xmr"], checkout: checkout({ method: "xmr" }) })
+  it("methods-read keeps the methods the service lists, the order paying with one of them while the buyer's method is not, and the buyer's again once it is", () => {
+    const unlisted = reduce(s, { type: "methods-read", open: ["card", "xmr"] })
+    expect(unlisted).toEqual({ ...s, open: ["card", "xmr"] })
+    expect(payingMethod(unlisted)).toBe("xmr")
+    expect(payingMethod(reduce(unlisted, { type: "methods-read", open: ["card", "btc", "xmr"] }))).toBe("btc")
     expect(reduce(s, { type: "methods-read", open: [] })).toEqual({ ...s, open: [] })
   })
   it("waiting-settled lets the card order that blocked a second one go", () => {
@@ -227,9 +231,11 @@ describe("reduce", () => {
     expect(reduce(sent, { type: "order-refused", reason: "code", error: "This code was already used." }))
       .toEqual({ ...s, checkout: checkout({ code: null, codeError: "This code was already used." }) })
   })
-  it("order-refused for the method marks it unavailable and chooses another", () => {
+  it("order-refused for the method marks it unavailable, and the order pays with another", () => {
     const sent = { ...s, sending: true, busy: true, checkout: checkout({ method: "card" }) }
-    expect(reduce(sent, { type: "order-refused", reason: "method" })).toEqual({ ...s, checkout: checkout({ method: "btc", unavailable: "card" }) })
+    const refused = reduce(sent, { type: "order-refused", reason: "method" })
+    expect(refused).toEqual({ ...s, checkout: checkout({ method: "card", unavailable: "card" }) })
+    expect(payingMethod(refused)).toBe("btc")
   })
   it("order-refused with no reason the checkout answers says it did not go through", () => {
     expect(reduce({ ...s, sending: true, busy: true }, { type: "order-refused", reason: "failed" })).toEqual({ ...s, refusal: "failed" })
@@ -315,12 +321,12 @@ describe("initialState", () => {
   })
 })
 
-describe("movedMethod", () => {
-  it("keeps a method the buyer can pay with, else takes the next of its fallback and the page's order, or none", () => {
-    expect(movedMethod(checkout({ method: "btc" }), ["card", "btc"])).toBeNull()
-    for (const method of ["card", "btc", "xmr"] as const) expect(movedMethod(checkout({ method }), ["card", "btc", "xmr"].filter((m) => m !== method) as Method[])).toBe(FALLBACK_METHOD[method])
-    expect(movedMethod(checkout({ method: "btc" }), ["card"])).toBe("card")
-    expect(movedMethod(checkout({ method: "btc" }), [])).toBeNull()
+describe("methodToPay", () => {
+  it("is the buyer's method while it can be paid with, else the next of its fallback and the page's order, else the buyer's", () => {
+    expect(methodToPay(checkout({ method: "btc" }), ["card", "btc"])).toBe("btc")
+    for (const method of ["card", "btc", "xmr"] as const) expect(methodToPay(checkout({ method }), ["card", "btc", "xmr"].filter((m) => m !== method) as Method[])).toBe(FALLBACK_METHOD[method])
+    expect(methodToPay(checkout({ method: "btc" }), ["card"])).toBe("card")
+    expect(methodToPay(checkout({ method: "btc" }), [])).toBe("btc")
   })
   it("leaves out a method refused at Pay", () => {
     expect(usableMethods(["card", "btc", "xmr"], checkout({ unavailable: "card" }))).toEqual(["btc", "xmr"])

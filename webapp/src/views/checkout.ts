@@ -2,14 +2,14 @@
 // with how it pays, and Pay.
 import * as api from "../api.ts"
 import { loadedSite, refreshSale, watchMethods } from "../config.ts"
-import { alertBox, announce, btn, codeDisplay, el, line, link, nameText, setAction } from "../dom.ts"
+import { alertBox, announce, btn, codeDisplay, el, line, link, nameText, setAction, withTip } from "../dom.ts"
 import * as flow from "../flow.ts"
 import { dollars, methodName } from "../format.ts"
 import type { Method } from "../icons.ts"
 import type { LinkKind } from "../names.ts"
 import { RETRY_MS } from "../screens/order.ts"
 import {
-  awaitsCode, changeOf, codeEntry, type CheckoutEvent, type CheckoutKind, type CheckoutState, initialState, METHODS, movedMethod, openMethods, reduce, screenOf, stepFor, usableMethods, type WaitingOrder,
+  awaitsCode, changeOf, codeEntry, type CheckoutEvent, type CheckoutKind, type CheckoutState, initialState, METHODS, methodToPay, openMethods, payingMethod, reduce, screenOf, stepFor, usableMethods, type WaitingOrder,
 } from "../screens/checkout.ts"
 import { CODES_ONLY, codesOnly } from "../mode.ts"
 import { type CheckoutStep, checkoutUrl, CODE_URL, NAMES_URL, SEARCH_URL } from "../screens/routes.ts"
@@ -41,7 +41,7 @@ const methodless = (s: CheckoutState) => paid(s) && usableMethods(s.open, s.chec
 const payLabel = (s: CheckoutState) => {
   const c = s.checkout
   return c.code || c.order?.method === "code" || codeEntry(c, s.codesOnly) === "field" ? "Register with your code"
-    : c.order ? "Register with your payment" : methodless(s) ? `Pay ${dollars(c.price)}` : `Pay ${dollars(c.price)} with ${methodName(c.method)}`
+    : c.order ? "Register with your payment" : methodless(s) ? `Pay ${dollars(c.price)}` : `Pay ${dollars(c.price)} with ${methodName(payingMethod(s))}`
 }
 
 function waitingCardOrder(): WaitingOrder | null {
@@ -59,14 +59,12 @@ export function checkoutPage(asked: CheckoutStep): void {
   if (!stored) return redirect(SEARCH_URL)
   const step = stepFor(stored, asked)
   if (step !== asked) return redirect(checkoutUrl(step))
-  const open = openMethods(loadedSite())
-  const moved = session.isSending(stored) ? null : movedMethod(stored, usableMethods(open, stored))
-  session.setCheckout({ ...stored, step, ownerCode: stored.ownerCode ?? (step === "code" ? flow.newOwnerCode() : null), method: moved ?? stored.method })
+  session.setCheckout({ ...stored, step, ownerCode: stored.ownerCode ?? (step === "code" ? flow.newOwnerCode() : null) })
   const c = session.checkout()!
   // a name code that already has an order, as one ordered again, is no pending code
   if (c.ownerCode && !store.orders().some((o) => o.ownerCode === c.ownerCode)) store.addPending({ ownerCode: c.ownerCode, label: c.label, tld: c.chain.tld, createdAt: new Date().toISOString() })
   if (!isRedraw() || shown === null || state.checkout.label !== c.label) {
-    state = initialState(c, step, codesOnly(), open)
+    state = initialState(c, step, codesOnly(), openMethods(loadedSite()))
     shown = null
   }
   pageRoute = currentRoute()
@@ -76,14 +74,14 @@ export function checkoutPage(asked: CheckoutStep): void {
   const reads = new AbortController()
   whenLeaving(() => reads.abort())
   if (step === "community") return void readTerms(c, reads.signal)
-  watchMethods(reads.signal, methodsRead)
+  watchMethods(reads.signal, () => state.refusal === null && !state.sending, methodsRead)
   if (state.waiting) void settleWaiting(state.waiting, reads.signal)
   else void showOpenOrder(reads.signal)
 }
 
 function methodsRead(): void {
-  const open = openMethods(loadedSite())
-  if (JSON.stringify(open) !== JSON.stringify(state.open)) act({ type: "methods-read", open })
+  const event: CheckoutEvent = { type: "methods-read", open: openMethods(loadedSite()) }
+  if (JSON.stringify(event.open) !== JSON.stringify(state.open) || changeOf(state, event)) act(event)
 }
 
 // the community terms' text for their step
@@ -195,9 +193,8 @@ function methodsBlock(s: CheckoutState): HTMLElement {
   return el("section", { class: "pay-with" },
     order ? el("p", { class: "note other-order" }, "Another order is open. ",
       el("a", { class: "nowrap", href: store.invoiceUrl(order.invoiceId) }, "Open that order")) : null,
-    !usable.length ? line("warn", "alert", "Payments are unavailable right now. Please try again in a few minutes.")
-      : c.unavailable ? line("warn", "alert", `${methodName(c.unavailable)} is unavailable right now. Please choose another way to pay.`) : null,
-    methodRadios(c.method, METHODS.filter((m) => !usable.includes(m)), sending, chooseMethod))
+    c.unavailable ? line("warn", "alert", `${methodName(c.unavailable)} is unavailable right now. Please choose another way to pay.`) : null,
+    methodRadios(payingMethod(s), METHODS.filter((m) => !usable.includes(m)), sending, chooseMethod))
 }
 
 const HAVE_CODE = "have-code"
@@ -223,7 +220,8 @@ const actionLabel = (text: string, s: CheckoutState) => s.sending && !s.busy ? "
 function payButton(s: CheckoutState, blocked: boolean): HTMLButtonElement {
   const pay = btn(actionLabel(payLabel(s), s), "", () => void submitOrder())
   pay.dataset.focus = "pay"
-  return setAction(pay, s.busy, blocked || s.sending || s.hold !== null || !ticked(s.checkout) || !s.checkout.declared || awaitsCode(s.checkout, s.codesOnly) || methodless(s))
+  setAction(pay, s.busy, blocked || s.sending || s.hold !== null || !ticked(s.checkout) || !s.checkout.declared || awaitsCode(s.checkout, s.codesOnly) || methodless(s))
+  return methodless(s) ? withTip(pay, "pay-tip", "Payments are unavailable right now. Please try again in a few minutes.") : pay
 }
 
 function agreement({ checkout: c, sending }: CheckoutState): HTMLElement {
@@ -414,7 +412,7 @@ async function sendOrder(): Promise<void> {
     if (location.hash.startsWith("#/checkout")) goFrom(c.searchAt, search, url)
     else go(url)
   }
-  const method = c.method
+  const method = methodToPay(c, usableMethods(state.open, c))
   const chosen = c.code ? "code" : c.order?.method ?? method
   const draft: flow.Draft = { label: c.label, links, chain: c.chain, years: years(c), termStart: c.termStart, ownerCode: c.ownerCode!, terms, method: chosen }
   const of = JSON.stringify([draft, c.code?.display ?? method, c.price])

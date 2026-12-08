@@ -63,6 +63,7 @@ export type OrderEvent =
   | { type: "not-found" }
   | { type: "not-held" }
   | { type: "tick"; now: number }
+  | { type: "methods-read" }
   | { type: "card-started" }
   | { type: "card-submitted"; at: string }
   | { type: "card-failed" }
@@ -114,6 +115,7 @@ function apply(s: OrderState, e: OrderEvent): OrderState {
     case "not-found": return { ...s, gone: true }
     case "not-held": return { ...s, notHeld: true }
     case "tick": return { ...s, now: e.now }
+    case "methods-read": return { ...s }
     case "card-submitted": return { ...s, cardSubmittedAt: e.at }
     case "card-failed": return { ...s, cardFailed: true }
     case "card-started": return start(s, "card")

@@ -145,6 +145,13 @@ export function disabled<T extends HTMLElement>(node: T): T {
   return node
 }
 
+export function withTip<T extends HTMLElement>(node: T, id: string, text: string): T {
+  node.classList.add("tipped")
+  node.setAttribute("aria-describedby", id)
+  node.append(el("span", { class: "tip", id, role: "tooltip" }, text))
+  return node
+}
+
 export function setAction(button: HTMLButtonElement, busy: boolean, held: boolean): HTMLButtonElement {
   button.disabled = busy || held
   if (busy) button.setAttribute("aria-busy", "true")

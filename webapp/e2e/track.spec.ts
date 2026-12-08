@@ -495,7 +495,7 @@ test.describe(() => {
     const unavailable = onCommand("order", (route) => route.fulfill({ status: 503, json: { type: "provider_unavailable" } }))
     await page.route(NAMES, unavailable)
     await payButton(page).click()
-    await expect(onStep(page).getByText("Card is unavailable right now")).toBeVisible()
+    await expect(onStep(page).getByText("Card is unavailable right now. Please choose another way to pay.")).toBeVisible()
     await fitsWindow(page, "o6-review-code-and-method-refused", frames, true)
     headOnly(frames, "o6-review-code-and-method-refused")
     await page.unroute(NAMES, unavailable)

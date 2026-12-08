@@ -2684,13 +2684,14 @@ screen(3230, "checkout-review-undeclared", async ({ page, id }) => {
 screen(3240, "checkout-review-method-off", async (r) => {
   await withMethods(r.page, () => ["card", "xmr"])
   await review(r)
-  await expect(r.page.getByRole("radio", { name: "Bitcoin" })).toContainText("Unavailable")
+  await expect(r.page.getByRole("radio", { name: "Bitcoin" })).toHaveAttribute("aria-disabled", "true")
 })
 screen(3242, "checkout-review-methods-none", async (r) => {
   await withMethods(r.page, () => [])
   await search(r.page, r.id)
   await toReview(r.page)
-  await shown(r.page, "Payments are unavailable right now")
+  await expect(r.page.getByRole("radio", { name: "Card" })).toHaveAttribute("aria-disabled", "true")
+  await expect(payButton(r.page)).toBeDisabled()
 })
 screen(3244, "order-closed-method-off", async (r) => {
   await closed(r)
@@ -2704,6 +2705,18 @@ screen(3246, "presale-queue-method-off", async (r) => {
   await withMethods(r.page, () => ["card", "xmr"])
   await r.page.reload()
   await heading(r.page, QUEUE_HEADING)
-  await expect(r.page.getByRole("radio", { name: "Bitcoin" })).toContainText("Unavailable")
+  await expect(r.page.getByRole("radio", { name: "Bitcoin" })).toHaveAttribute("aria-disabled", "true")
+})
+screen(3248, "order-card-form-failed-method-off", async (r) => {
+  await startOrder(r.page, r.id, { method: "card" })
+  await r.page.route((url) => url.pathname === "/api/config", async (route) => {
+    const res = await route.fetch()
+    const body = await res.json()
+    await route.fulfill({ response: res, json: { ...body, names: { ...body.names, stripePublishableKey: "pk_test_e2e", methods: ["card", "btc"] } } })
+  })
+  await r.page.route("https://js.stripe.com/**", (route) => route.abort())
+  await r.page.reload()
+  await heading(r.page, "Card payment not confirmed")
+  await expect(onStep(r.page).getByRole("button", { name: "Pay with Monero" })).toHaveAttribute("aria-disabled", "true")
 })
 

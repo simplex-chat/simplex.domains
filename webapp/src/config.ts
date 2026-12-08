@@ -1,7 +1,8 @@
 // What differs between deployments, which the service answers at GET /api/config, so the same build serves every one.
 // index.html preloads it, so its answer is normally in before the page's modules have loaded.
-import { apiOrigin, ApiError, type ChainInfo, serviceSeconds } from "./api.ts"
+import { apiOrigin, ApiError, type ChainInfo, type Method, serviceSeconds } from "./api.ts"
 import { type Mode, setPageMode } from "./mode.ts"
+import { METHODS } from "./screens/checkout.ts"
 import { testing } from "./session.ts"
 import { setPublishableKey } from "./stripe.ts"
 
@@ -19,7 +20,7 @@ export interface NamesSite extends ChainInfo {
   termStart: number
   sale?: Sale
   stripePublishableKey?: string
-  methods?: string[]
+  methods?: Method[]
 }
 
 export interface SiteConfig { stripePublishableKey: string; names: NamesSite | null }
@@ -38,7 +39,8 @@ export function configOf(body: unknown): SiteConfig | null {
   const { names } = body as Record<string, unknown>
   if (names !== null && !isNamesSite(names)) return null
   const key = names?.stripePublishableKey
-  return { stripePublishableKey: typeof key === "string" ? key.trim() : "", names }
+  const listed = names?.methods
+  return { stripePublishableKey: typeof key === "string" ? key.trim() : "", names: names && { ...names, methods: listed && METHODS.filter((m) => listed.includes(m)) } }
 }
 
 export async function readConfig(init?: RequestInit): Promise<SiteConfig | null> {
@@ -51,6 +53,7 @@ export async function readConfig(init?: RequestInit): Promise<SiteConfig | null>
 }
 
 let site: NamesSite | null = null
+let methodsReadAt = 0
 
 export const presaleStarted = (sale: Sale | undefined) => sale === undefined || serviceSeconds() >= sale.presaleAt
 
@@ -71,6 +74,7 @@ export async function loadConfig(): Promise<void> {
   const config = await readConfig()
   if (!config) return
   site = config.names
+  methodsReadAt = Date.now()
   setPageMode(modeOf(site))
   setPublishableKey(config.stripePublishableKey)
 }
@@ -84,12 +88,21 @@ async function refreshed(take: (names: NamesSite) => Partial<NamesSite>): Promis
 export const refreshSale = () => refreshed(({ sale }) => ({ sale }))
 
 export const METHODS_READ_MS = 30_000
+const METHODS_FRESH_MS = 15_000
 
-export function watchMethods(signal: AbortSignal, read: () => void): void {
-  const again = () => void refreshed(({ methods }) => ({ methods })).then(() => { if (!signal.aborted) read() })
+export function watchMethods(signal: AbortSignal, wanted: () => boolean, read: () => void): void {
+  const again = () => {
+    if (document.visibilityState !== "visible" || !wanted() || Date.now() - methodsReadAt < METHODS_FRESH_MS) return
+    methodsReadAt = Date.now()
+    void refreshed(({ methods }) => ({ methods })).then(() => { if (!signal.aborted) read() })
+  }
   again()
   const timer = setInterval(again, METHODS_READ_MS)
-  signal.addEventListener("abort", () => clearInterval(timer), { once: true })
+  document.addEventListener("visibilitychange", again)
+  signal.addEventListener("abort", () => {
+    clearInterval(timer)
+    document.removeEventListener("visibilitychange", again)
+  }, { once: true })
 }
 
 export async function namesSite(): Promise<NamesSite> {

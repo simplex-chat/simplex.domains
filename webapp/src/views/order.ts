@@ -1,7 +1,7 @@
 // An order's page (?order=<invoice>) or a code registration's (?registration=<id>): payment, registration, and every ending.
 import * as api from "../api.ts"
 import { loadedSite, namesSite, readSite, refreshSale, saleOf, watchMethods } from "../config.ts"
-import { alertBox, announce, btn, codeDisplay, copyButton, el, gradName, icon, type Kid, link, nameCodeQr, nameText, refill, setAction, type Tone, waitOut } from "../dom.ts"
+import { alertBox, announce, btn, codeDisplay, copyButton, el, gradName, icon, type Kid, link, nameCodeQr, nameText, refill, setAction, type Tone, waitOut, withTip } from "../dom.ts"
 import * as flow from "../flow.ts"
 import { bonusDays, bonusHint, clock, dateOf, dollars, freeDays, methodName, SEP, termEnd, timeOf } from "../format.ts"
 import { methodMark } from "../icons.ts"
@@ -74,6 +74,7 @@ export function orderPage(invoiceId: string | null, registrationId: string | nul
   // the same order drawn again stays on screen until it is read, rather than blanking to a loading line
   if (redraw) document.querySelector("main")?.setAttribute("aria-busy", "true")
   else drawLoading("Opening the order…", asStep)
+  followMethods(mine, polls.signal)
   void follow(mine, invoiceId, registrationId, polls.signal)
 }
 
@@ -392,9 +393,10 @@ export function methodRadios(chosen: api.Method, unavailable: api.Method[], disa
   }
   const radios = METHODS.map((m) => {
     const [on, off] = [m === chosen, unavailable.includes(m)]
-    return el("div", { class: "method", role: "radio", "data-method": m, "data-focus": `method-${m}`, "aria-checked": String(on), "aria-disabled": off || disabled ? "true" : undefined,
+    const radio = el("div", { class: "method", role: "radio", "data-method": m, "data-focus": `method-${m}`, "aria-checked": String(on), "aria-disabled": off || disabled ? "true" : undefined,
       tabindex: on ? "0" : "-1", onclick: () => choose(m), onkeydown: (e: Event) => keyed(e as KeyboardEvent, m) },
-    methodMark(m), el("b", {}, methodName(m)), off ? el("span", { class: "off" }, "Unavailable") : null)
+    methodMark(m), el("b", {}, methodName(m)))
+    return off ? withTip(radio, `method-${m}-tip`, `${unavailableNow(m)}.`) : radio
   })
   return el("div", { class: "methods", role: "radiogroup", "aria-label": "Pay with" }, ...radios)
 }
@@ -404,20 +406,28 @@ function offMethods(): api.Method[] {
   return METHODS.filter((m) => !open.includes(m))
 }
 
-function watchedOffMethods(signal: AbortSignal): api.Method[] {
-  const off = offMethods()
-  watchMethods(signal, () => { if (JSON.stringify(offMethods()) !== JSON.stringify(off) && isRoute(pageRoute)) refresh() })
-  return off
+const METHOD_SCREENS: OrderKind[] = ["waiting", "status:closed", "status:card-unconfirmed"]
+
+function followMethods(mine: number, signal: AbortSignal): void {
+  let off = JSON.stringify(offMethods())
+  watchMethods(signal, () => METHOD_SCREENS.includes(screenOf(state)), () => {
+    const now = JSON.stringify(offMethods())
+    if (now === off || !isRoute(mine)) return
+    off = now
+    dispatch({ type: "methods-read" })
+  })
 }
+
+const unavailableNow = (method: api.Method) => `${methodName(method)} is unavailable right now`
 
 const newMethodOf = (s: OrderState): api.Method => s.invoice?.cryptoCurrency ?? "card"
 
-const unavailableNote = (method: api.Method, label: string): Note => ({ tone: "warn", icon: "alert", title: `${methodName(method)} is unavailable right now`,
+const unavailableNote = (method: api.Method, label: string): Note => ({ tone: "warn", icon: "alert", title: unavailableNow(method),
   text: "Please ", link: { text: "order the name again", href: searchLink(label), after: " to pay another way." } })
 
-function withMethodNote(s: OrderState, off: api.Method[]): OrderState {
+function withMethodNote(s: OrderState): OrderState {
   const method = newMethodOf(s)
-  return s.note || !off.includes(method) ? s : { ...s, note: unavailableNote(method, s.record?.label ?? "") }
+  return s.note || !offMethods().includes(method) ? s : { ...s, note: unavailableNote(method, s.record?.label ?? "") }
 }
 
 function waitingNote(s: OrderState): [string, string, string] {
@@ -438,7 +448,7 @@ function buildWaiting(s: OrderState, signal: AbortSignal): HTMLElement {
   const record = s.record!
   const method = s.view!.payment.type === "invoice" ? s.view!.payment.method : null
   const disabled = phase.type !== "waiting" || s.busy !== null || s.hold !== null
-  const off = watchedOffMethods(signal)
+  const off = offMethods()
   const choose = (m: api.Method) => {
     if (disabled || m === method || off.includes(m)) return
     changeMethod(m)
@@ -794,9 +804,8 @@ function buildClosed(s: OrderState, signal: AbortSignal): HTMLElement {
   const reorders = !codesOnly() && (kept === "offer" || ((closed === "received" || closed === "expired") && !s.record!.replacedBy))
   holdEnds(signal)(s.hold !== null)
   const replaced = kept === "replaced" ? el("p", { class: "note" }, "What reached this invoice is kept as your balance.") : null
-  const shown = reorders ? withMethodNote(s, watchedOffMethods(signal)) : s
   return outcome({ tone, icon: "alert", title: CLOSED_TITLE, text, reference: inv.invoiceId,
-    extra: [replaced, actionNote(shown, reorders ? signal : null)], agreement: reorders ? agreement(s, "reorder") : null,
+    extra: [replaced, actionNote(reorders ? withMethodNote(s) : s, reorders ? signal : null)], agreement: reorders ? agreement(s, "reorder") : null,
     ...kept === "offer" ? balanceActions(s, newInvoiceButton(s, "", reorder)) : { action: closedAction(s, closed) } })
 }
 
@@ -894,7 +903,10 @@ async function orderAgain(record: store.OrderRecord): Promise<void> {
 }
 
 function newInvoiceButton(s: OrderState, cls: string, get: () => void): HTMLButtonElement {
-  const again = setAction(btn("Get a new invoice", cls, get), s.busy === "reorder", s.hold !== null || unagreed(s) || offMethods().includes(newMethodOf(s)))
+  const method = newMethodOf(s)
+  const off = offMethods().includes(method)
+  const again = setAction(btn("Get a new invoice", cls, get), s.busy === "reorder", s.hold !== null || unagreed(s) || off)
+  if (off) withTip(again, "reorder-tip", `${unavailableNow(method)}.`)
   again.dataset.focus = "reorder"
   return again
 }
@@ -905,20 +917,20 @@ function buildCardUnconfirmed(s: OrderState, signal: AbortSignal): HTMLElement {
   const formFailed = s.cardSubmittedAt === null
   const reorders = formFailed && !codesOnly()
   holdEnds(signal)(s.hold !== null)
-  const off = reorders ? watchedOffMethods(signal) : []
   return outcome({ tone: "warn", icon: "alert", title: "Card payment not confirmed", reference: inv.invoiceId,
     text: formFailed ? "The card form did not load, so your card was not charged. Please reload the page."
       : "Please check this page later. If the payment is still not confirmed, enter the card again.",
-    extra: actionNote(withMethodNote(s, off), reorders ? signal : null), agreement: reorders ? agreement(s, "reorder") : null, action: cardAction(s, formFailed),
-    alt: reorders ? coinLinks(s, off) : null })
+    extra: actionNote(s, reorders ? signal : null), agreement: reorders ? agreement(s, "reorder") : null, action: cardAction(s, formFailed),
+    alt: reorders ? coinLinks(s) : null })
 }
 
 // a card form that did not load leaves the coins: each cancels the card invoice and orders the name again paid with it
-function coinLinks(s: OrderState, off: api.Method[]): HTMLElement {
+function coinLinks(s: OrderState): HTMLElement {
+  const off = offMethods()
   const coin = (method: "btc" | "xmr") => {
     const pay = link(`Pay with ${methodName(method)}`, () => { if (!off.includes(method)) void reorderAfterCancel(method) })
     if (s.busy !== null || s.hold !== null || unagreed(s) || off.includes(method)) pay.setAttribute("aria-disabled", "true")
-    return pay
+    return off.includes(method) ? withTip(pay, `coin-${method}-tip`, `${unavailableNow(method)}.`) : pay
   }
   return el("span", {}, coin("btc"), SEP, coin("xmr"))
 }

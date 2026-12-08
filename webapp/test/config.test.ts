@@ -43,27 +43,44 @@ describe("configOf", () => {
 
 describe("the payment methods", () => {
   it("takes the methods the service lists, in the page's order, unknown ones left out, and every method from a service without the list", () => {
+    expect(configOf({ stripePublishableKey: null, names: { ...NAMES, methods: ["xmr", "card", "ln"] } })!.names!.methods).toEqual(["card", "xmr"])
     expect(openMethods(configOf({ stripePublishableKey: null, names: { ...NAMES, methods: ["xmr", "card", "ln"] } })!.names)).toEqual(["card", "xmr"])
     expect(openMethods(configOf({ stripePublishableKey: null, names: { ...NAMES, methods: [] } })!.names)).toEqual([])
     expect(openMethods(configOf({ stripePublishableKey: null, names: NAMES })!.names)).toEqual(["card", "btc", "xmr"])
     expect(openMethods(null)).toEqual(["card", "btc", "xmr"])
   })
-  it("reads them again at once and every 30 seconds until the signal ends, keeping the rest of the deployment", async () => {
+  it("reads them every 30 seconds while the tab is in view and wanted, at once when the tab comes into view, keeping the rest of the deployment", async () => {
     vi.resetModules()
+    vi.useFakeTimers()
     const config = await import("../src/config.ts")
+    const tab = Object.assign(new EventTarget(), { visibilityState: "visible" })
+    vi.stubGlobal("document", tab)
     serviceAnswering(200, { stripePublishableKey: null, names: { ...NAMES, methods: ["card", "btc", "xmr"] } })
     await config.loadConfig()
-    vi.useFakeTimers()
     const fetch = serviceAnswering(200, { stripePublishableKey: null, names: { ...NAMES, codesOnly: true, methods: ["btc"] } })
     const stop = new AbortController()
+    let wanted = true
     const read = vi.fn()
-    config.watchMethods(stop.signal, read)
-    await vi.waitFor(() => expect(read).toHaveBeenCalledTimes(1))
-    expect(config.loadedSite()).toEqual({ ...NAMES, methods: ["btc"] })
+    config.watchMethods(stop.signal, () => wanted, read)
+    await vi.advanceTimersByTimeAsync(0)
+    expect(fetch, "a load's answer is fresh").not.toHaveBeenCalled()
     await vi.advanceTimersByTimeAsync(config.METHODS_READ_MS)
+    expect(read).toHaveBeenCalledTimes(1)
+    expect(config.loadedSite()).toEqual({ ...NAMES, methods: ["btc"] })
+    tab.visibilityState = "hidden"
+    await vi.advanceTimersByTimeAsync(config.METHODS_READ_MS)
+    expect(fetch).toHaveBeenCalledTimes(1)
+    tab.visibilityState = "visible"
+    tab.dispatchEvent(new Event("visibilitychange"))
+    await vi.advanceTimersByTimeAsync(0)
     expect(read).toHaveBeenCalledTimes(2)
+    wanted = false
+    await vi.advanceTimersByTimeAsync(config.METHODS_READ_MS)
+    wanted = true
     stop.abort()
     await vi.advanceTimersByTimeAsync(config.METHODS_READ_MS)
+    tab.dispatchEvent(new Event("visibilitychange"))
+    await vi.advanceTimersByTimeAsync(0)
     expect([fetch.mock.calls.length, read.mock.calls.length]).toEqual([2, 2])
     expect(fetch).toHaveBeenCalledWith(CONFIG_PATH, { cache: "no-store" })
     vi.useRealTimers()
