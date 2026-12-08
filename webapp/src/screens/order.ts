@@ -214,6 +214,7 @@ export function screenOf(s: OrderState): OrderKind {
   if (closedCase(s)) return "status:closed"
   if (invoice && unpaidOrClosed(view)) return paymentKind(s, invoice)
   if (unpaidOrClosed(view)) return "status:paid-by-invoice"
+  if (invoice && (view.phase.type === "screening" || view.phase.type === "held")) return "confirming"
   if (view.phase.type === "registered") return "registered"
   if (view.phase.type === "ended") return "ended"
   if (view.phase.type === "taken") return "taken"
