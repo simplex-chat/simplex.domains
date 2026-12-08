@@ -4,7 +4,7 @@
 import { createHash } from "node:crypto"
 import { expect, type APIRequestContext, type Locator, type Page } from "@playwright/test"
 import {
-  ACCEPT, acceptCommunityTerms, AGREE, agreeToTerms, commandIn, COMMUNITY_HEADING, control, enterCodeFromOrder, MOCK, NAMES, onCommand, onStep, payButton, REGISTRATION_MS, registrationOf, restoreOrder, search,
+  ACCEPT, acceptCommunityTerms, AGREE, agreeToTerms, commandIn, COMMUNITY_HEADING, control, declare, enterCodeFromOrder, MOCK, NAMES, onCommand, onStep, payButton, REGISTRATION_MS, registrationOf, restoreOrder, search,
   SAVED, startOrder, takenOrder, test, toCodeStep, toReview, uniqueLabel, waitRegistered, withStripeKey, acceptedOnChain, COMMUNITY_TERMS, COMMUNITY_TERMS_HASH, PLAIN_TERMS,
 } from "./helpers.ts"
 import { keccak256, toHex } from "viem"
@@ -153,7 +153,9 @@ test("a community name's order shows its community terms on their own step befor
   await acceptCommunityTerms(page)
   await expect(onStep(page).getByRole("heading", { name: "Check your order" })).toBeVisible()
   await expect(onStep(page).locator(".order .name").getByRole("button", { name: MARKER })).toBeVisible()
-  await expect(onStep(page).locator(".check.terms"), "the community terms include the general terms, accepted once").toHaveCount(0)
+  await expect(onStep(page).getByRole("checkbox", { name: AGREE }), "the community terms include the general terms, accepted once").toHaveCount(0)
+  await expect(payButton(page), "the box of the sanctions restrictions is ticked first").toBeDisabled()
+  await declare(page)
   await expect(payButton(page)).toBeEnabled()
   await onStep(page).getByRole("link", { name: "Back" }).click()
   await expect(onStep(page).getByRole("heading", { name: COMMUNITY_HEADING })).toBeVisible()
@@ -200,8 +202,8 @@ test("an order refused for terms changed meanwhile unticks the box and says so i
   const label = uniqueLabel("ct")
   await search(page, label)
   await toReview(page)
-  await expect(onStep(page).locator(".check.terms")).toHaveText(PLAIN_WORDS)
-  const parts = [".card.order", ".check.terms .box", ".actions-row .btn"]
+  await expect(onStep(page).locator(".check.terms", { has: page.getByRole("checkbox", { name: AGREE }) })).toHaveText(PLAIN_WORDS)
+  const parts = [".card.order", ".check.terms:has([data-focus=agreed]) .box", ".actions-row .btn"]
   const before = await places(page, parts)
   await withGeneralTerms(request, `the general terms, changed for ${label}`, async (hash) => {
     await payButton(page).click()
@@ -252,7 +254,7 @@ test("a name put on the list meanwhile is refused for the community terms, which
     await expect(onStep(page).getByRole("heading", { name: COMMUNITY_HEADING })).toBeVisible()
     await expect(onStep(page).getByText(TERMS_CHANGED)).toBeVisible()
     await acceptCommunityTerms(page)
-    await expect(onStep(page).locator(".check.terms"), "the community terms include the general terms").toHaveCount(0)
+    await expect(onStep(page).getByRole("checkbox", { name: AGREE }), "the community terms include the general terms").toHaveCount(0)
     await expect(onStep(page).locator(".order .name").getByRole("button", { name: MARKER })).toBeVisible()
     await payButton(page).click()
     await page.waitForURL(/\?order=/)
@@ -278,7 +280,8 @@ test("a name selected for a taken order asks for that name's terms first, a comm
     await expect(onStep(page).getByRole("heading", { name: COMMUNITY_HEADING })).toBeVisible()
     await expect(onStep(page).locator(".terms-text h3"), "the terms of the hash the selection signs").toHaveText(headingOf((await termsOnChain(page)).text))
     await acceptCommunityTerms(page)
-    await expect(onStep(page).locator(".check.terms"), "the community terms include the general terms").toHaveCount(0)
+    await expect(onStep(page).getByRole("checkbox", { name: AGREE }), "the community terms include the general terms").toHaveCount(0)
+    await declare(page)
     const select = onStep(page).getByRole("button", { name: "Register with your payment" })
     await withCommunityTerms(request, `the community terms, changed for the selection of ${target}`, async (hash) => {
       await select.click()

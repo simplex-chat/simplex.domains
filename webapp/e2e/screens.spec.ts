@@ -7,7 +7,7 @@ import { fromBase64url } from "../src/crypto/code.ts"
 import { checksumAddress, hex } from "../src/crypto/wallet.ts"
 import { newOwnerCode, walletOf } from "../src/flow.ts"
 import {
-  addNameCode, agreeToTerms, answersReserved, CHAIN, channelLink, CHECKOUT_KEY, checkoutOwnerCode, CODE_HEADING, codeField, COMMUNITY_HEADING, contactLink, contractsOwnerLists, control, fillLinks,
+  addNameCode, AGREE, agreeToTerms, answersReserved, CHAIN, channelLink, CHECKOUT_KEY, checkoutOwnerCode, CODE_HEADING, codeField, COMMUNITY_HEADING, contactLink, contractsOwnerLists, control, fillLinks,
   commandOf, keepOrder, type KeptOrder, LINKS_HEADING, MOCK, mockRegistration, NAMES, newClient, okPreview, onCommand, onStep, ownerSetsResolver, ownerSetsText, payButton, plainRead, previewsShown, registeredAnswer, registeredPhase,
   REGISTRATION_MS, registrationOf, registrationView, SAVED,
   savedToReview, search, searchName, selectedToReview, shownCode, startOrder, takenOrder, test, toCodeStep, toFullReview, toReview, useCode, waitRegistered, withStripeKey,
@@ -2671,5 +2671,14 @@ screen(3227, "presale-home-opening", async (r) => {
   await r.page.goto("/")
   await expect(nameField(r.page)).toBeVisible()
   await expect(r.page.locator(".home .cd-clock")).toBeHidden()
+})
+screen(3228, "restrictions", async ({ page }) => {
+  await page.goto("/#/restrictions")
+  await expect(onStep(page).getByRole("heading", { name: "Sanctions restrictions" })).toBeVisible()
+})
+screen(3230, "checkout-review-undeclared", async ({ page, id }) => {
+  await search(page, id)
+  await toReview(page, false)
+  await onStep(page).locator(".check.terms", { has: page.getByRole("checkbox", { name: AGREE }) }).locator(".box").click()
 })
 

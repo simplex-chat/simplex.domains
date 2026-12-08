@@ -668,6 +668,8 @@ html:not(.theming) .notice.name-check { transition: background-color 200ms, bord
 .mid { flex: 1; display: grid; grid-template-rows: 1fr auto 1fr; place-items: center; margin-block: calc(-1 * var(--body-gap)) calc(-1 * var(--row-gap)); }
 .mid > .check { grid-row: 2; }
 .mid > .line { grid-row: 1; align-self: end; margin-bottom: 6px; }
+.mid > .checks { grid-row: 2; display: grid; gap: 12px; }
+.checks > .check { justify-self: start; }
 /* an empty status keeps the room it had in an order page's grid */
 .screen-body:has(> .mid):not(:has(> .review)) > [role="status"]:empty { margin-top: 0; }
 .check.terms { align-items: flex-start; font-size: var(--fs-small); font-weight: 500; line-height: 1.45; }
@@ -690,6 +692,7 @@ html:not(.theming) .notice.name-check { transition: background-color 200ms, bord
 .terms-text li + li { margin-top: 4px; }
 .terms-text:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .pop > .terms-text { justify-self: stretch; flex: none; max-height: 60dvh; }
+.restricted { display: grid; gap: 6px; padding-left: 20px; }
 
 /* Your names: a card of names and one of codes, a row per name or code with its actions as text links */
 .card.list { padding: 0; }

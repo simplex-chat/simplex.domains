@@ -33,6 +33,7 @@ export type CheckoutEvent =
   | { type: "saved"; saved: boolean }
   | { type: "agreed"; agreed: boolean }
   | { type: "accepted"; accepted: boolean }
+  | { type: "declared"; declared: boolean }
   | { type: "community-read"; hash: string; text: string | null }
   | { type: "method-chosen"; method: Method }
   // the code the review's field holds that covers the name, or null for anything else typed there
@@ -57,6 +58,7 @@ export function changeOf({ checkout, codesOnly }: CheckoutState, e: CheckoutEven
     case "saved": return { saved: e.saved }
     case "agreed": return { agreed: e.agreed, termsChanged: undefined }
     case "accepted": return { accepted: e.accepted }
+    case "declared": return { declared: e.declared }
     case "method-chosen": return e.method === checkout.method || e.method === checkout.unavailable ? null : { method: e.method }
     // the field stays open once it took a code, as it is open in codes-only mode only while no code pays
     case "code-heard": return codeEntry(checkout, codesOnly) === "field" && JSON.stringify(e.code) !== JSON.stringify(checkout.code) ? { code: e.code, codeError: undefined, codeHere: true } : null
@@ -80,6 +82,7 @@ export function reduce(s: CheckoutState, e: CheckoutEvent): CheckoutState {
     case "saved":
     case "agreed":
     case "accepted":
+    case "declared":
     case "method-chosen":
     case "code-heard": return change ? { ...s, checkout } : s
     case "community-read": return { ...s, communityText: { hash: e.hash, text: e.text } }

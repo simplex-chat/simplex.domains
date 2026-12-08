@@ -1,7 +1,31 @@
 import * as api from "../api.ts"
 import { el, icon, line, nameText, nameTitle } from "../dom.ts"
 import { blocksOf, spansOf } from "../markdown.ts"
-import { POPUP_TITLE, showPopup } from "./shell.ts"
+import { RESTRICTIONS_URL, SEARCH_URL } from "../screens/routes.ts"
+import { draw, POPUP_TITLE, screen, showPopup } from "./shell.ts"
+
+export const DECLARATION_VERSION = 1
+const RESTRICTED = [
+  "anyone located in North Korea, Crimea (including Sevastopol), or the Donetsk or Luhansk regions of Ukraine;",
+  "Russian and Belarusian nationals and residents, unless they are also Swiss, EEA or UK nationals or hold a Swiss, EEA or UK residence permit;",
+  "anyone buying or registering a name for the government of Iran, Cuba, North Korea, Russia or Belarus, or for the Cuban Communist Party;",
+  "Cuban government and Communist Party officials;",
+  "anyone on a sanctions list, or buying or registering a name for someone who is.",
+]
+
+export function restrictionsPage(): void {
+  draw("restrictions", () => screen({ title: "Sanctions restrictions", lead: `Version ${DECLARATION_VERSION}`, back: SEARCH_URL },
+    el("p", {}, "You confirm that these restrictions do not apply to you by ticking the box when you buy or register a name."),
+    el("p", {}, "SimpleX names cannot be bought or registered by:"),
+    el("ul", { class: "restricted" }, RESTRICTED.map((text) => el("li", {}, text)))))
+}
+
+export function declarationCheck(declared: boolean, disabled: boolean, declare: (declared: boolean) => void): HTMLLabelElement {
+  const box = el("input", { type: "checkbox", checked: declared, disabled, "data-focus": "declared" })
+  box.addEventListener("change", () => declare(box.checked))
+  const restrictions = el("a", { class: "nowrap", href: RESTRICTIONS_URL, target: "_blank", rel: "noopener" }, "sanctions restrictions")
+  return el("label", { class: "check terms" }, box, el("span", { class: "box" }), el("span", {}, "I confirm that the ", restrictions, " do not apply to me."))
+}
 
 const TERMS_CHANGED = "The Names Conditions changed. Please accept them to continue."
 const INFO_KEY = "community-info"

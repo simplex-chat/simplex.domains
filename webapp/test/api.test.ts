@@ -559,18 +559,27 @@ describe("service errors", () => {
     })
 
     const SENDS: [string, () => Promise<unknown>][] = [
-      ["an order", () => createOrder(SIGNER, ORDER, "btc", 10000, 31337)],
-      ["a code order", () => registerWithCode(SIGNER, ORDER, "SN6-X", 31337)],
-      ["a selection", () => selectName(SIGNER, "r1", ORDER, 31337)],
+      ["an order", () => createOrder(SIGNER, ORDER, "btc", 10000, 1, 31337)],
+      ["a code order", () => registerWithCode(SIGNER, ORDER, "SN6-X", 1, 31337)],
+      ["a selection", () => selectName(SIGNER, "r1", ORDER, 1, 31337)],
     ]
 
-    it.each(SENDS)("sends %s with the terms the buyer agreed to and the reveal", async (_, send) => {
+    it.each(SENDS)("sends %s with the terms the buyer agreed to, the reveal and the version of the restrictions confirmed", async (_, send) => {
       const fetched = answering(() => new Response(JSON.stringify({ type: "name_taken" }), { status: 409 }))
       vi.stubGlobal("fetch", fetched)
       await send().catch(() => undefined)
       const [command] = commandsOf(fetched)
       expect(command.order.terms).toEqual({ communityName: true, termsHash: COMMUNITY_TERMS.hash })
       expect(command.reveal).toEqual(REVEAL)
+      expect(command.declaration).toBe(1)
+    })
+
+    it("sends an order placed again for an order without a version of the restrictions without one", async () => {
+      const fetched = answering(() => new Response(JSON.stringify({ type: "bad_request" }), { status: 400 }))
+      vi.stubGlobal("fetch", fetched)
+      await createOrder(SIGNER, ORDER, "btc", 10000, undefined, 31337).catch(() => undefined)
+      const [command] = commandsOf(fetched)
+      expect("declaration" in command).toBe(false)
     })
 
     it.each(SENDS)("gives %s refused for changed terms the terms of the name's kind and the community entry as they are now", async (_, send) => {

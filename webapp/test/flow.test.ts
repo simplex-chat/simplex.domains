@@ -150,7 +150,7 @@ describe("orderRequest", () => {
     const { request } = await flow.orderRequest(draft("dynamis", COMMUNITY_SIGNED))
     expect(request.terms).toBe(COMMUNITY_SIGNED)
     answers["POST /api/invoice"] = () => new Response(JSON.stringify({ type: "internal" }), { status: 500 })
-    await expect((await import("../src/api.ts")).createOrder(flow.signerOf(OWNER_CODE), request, "btc", 20000, CHAIN.chainId)).rejects.toMatchObject({ code: "internal" })
+    await expect((await import("../src/api.ts")).createOrder(flow.signerOf(OWNER_CODE), request, "btc", 20000, 1, CHAIN.chainId)).rejects.toMatchObject({ code: "internal" })
     expect(await boundOwner(signed[0])).toBe(OWNER)
     expect((calls[0].body as { order: { terms: unknown } }).order.terms).toEqual({ communityName: true, termsHash: `0x${"c7".repeat(32)}` })
   })
@@ -233,9 +233,10 @@ describe("selectName", () => {
     store.saveOrder(record)
     answers["POST /api/registration/reg1/name"] = view(built.request)
     const another = draft("another", COMMUNITY_SIGNED)
-    await flow.selectName(record, another, await flow.orderRequest(another))
-    const { order } = calls[0].body as { order: { labelHash: string; terms: unknown } }
+    await flow.selectName(record, another, await flow.orderRequest(another), 1)
+    const { order, declaration } = calls[0].body as { order: { labelHash: string; terms: unknown }; declaration: unknown }
     expect(order.labelHash).toBe(hex(labelHash("another")))
+    expect(declaration).toBe(1)
     expect(order.terms).toEqual({ communityName: true, termsHash: `0x${"c7".repeat(32)}` })
     expect(await boundOwner(signed[0])).toBe(OWNER)
     expect(store.orderByRegistration("reg1")).toMatchObject({ label: "another", owner: OWNER, request: { labelHash: order.labelHash }, terms: COMMUNITY_SIGNED })
@@ -249,7 +250,7 @@ describe("selectName", () => {
     const community = { ...draft("another", COMMUNITY_SIGNED), years: 2 }
     const built = await flow.orderRequest(community)
     answers["POST /api/registration/reg1/name"] = view(built.request)
-    await flow.selectName(record, community, built)
+    await flow.selectName(record, community, built, 1)
     const { order, reveal } = calls[0].body as { order: { duration: number; commitment: string }; reveal: unknown }
     expect([Math.floor(order.duration / YEAR_S), order.commitment, reveal]).toEqual([2, built.request.commitment, built.request.reveal])
     expect(store.orderByRegistration("reg1")?.years).toBe(5)

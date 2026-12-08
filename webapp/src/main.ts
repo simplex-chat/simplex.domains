@@ -10,6 +10,7 @@ import { countdownPage } from "./views/countdown.ts"
 import { checkCodePage, editPage, historyPage, trademarksPage } from "./views/names.ts"
 import { orderPage } from "./views/order.ts"
 import { searchPage } from "./views/search.ts"
+import { restrictionsPage } from "./views/terms.ts"
 import { followServedMode, reloadedForRoute } from "./views/served-mode.ts"
 import { go, historyMoved, nextRoute, setRenderer } from "./views/shell.ts"
 
@@ -47,6 +48,7 @@ function render(): void {
     case "checkout": return checkoutPage(checkoutStepOf(path))
     case "names": return historyPage()
     case "trademarks": return trademarksPage()
+    case "restrictions": return restrictionsPage()
     case "code": return checkCodePage(fromOrder(new URLSearchParams(hashQuery)), orderReference(new URLSearchParams(hashQuery)))
     case "edit": return void editPage(EDIT_PATH.exec(path)![1])
     case "search": return searchPage(new URLSearchParams(hashQuery))
