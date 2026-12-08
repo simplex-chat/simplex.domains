@@ -312,10 +312,10 @@ test("a purchase walks the steps a buyer expects, and the links set before payin
   await expect(step.getByRole("button", { name: "Contact F1Y8m3, contact address" })).toBeVisible()
   await expect(step.getByRole("button", { name: /^Change/ })).toHaveCount(0)
   await expect(step.getByRole("radio")).toHaveText(["Card", "Bitcoin", "Monero"])
-  // the ETH link ends the note under the methods, and nothing sits under Pay
+  // the ETH link is the note under the methods, and nothing sits under Pay
   const dapp = step.locator(".notes").getByRole("link", { name: "Pay with ETH" })
   await expect(dapp).toHaveAttribute("href", "https://app.simplex.domains")
-  await expect(step.locator(".notes")).toHaveText("After paying, keep this page open until the name is registered. Pay with ETH")
+  await expect(step.locator(".notes")).toHaveText("Pay with ETH")
   await expect(step.locator(".actions-row .alt")).toHaveCount(0)
   // the two boxes to tick, the terms and the sanctions restrictions, hold Pay until both are ticked; their links open the texts beside the order
   await expect(step.getByRole("checkbox")).toHaveCount(2)
@@ -349,6 +349,7 @@ test("a purchase walks the steps a buyer expects, and the links set before payin
   await payButton(page).click()
   await page.waitForURL(/\?order=/)
   await expect(page.getByRole("heading", { name: "Pay with Bitcoin" })).toBeVisible()
+  await expect(onStep(page).locator(".screen-head .lead")).toContainText(/· \$\d+ \/ 2 years\. After paying, keep this page open until the name is registered\.$/)
   const invoiceId = new URL(page.url()).searchParams.get("order")!
   expect((await (await request.get(`${MOCK}/api/invoice/${invoiceId}`)).json()).registration.declaration, "the order stores the version confirmed").toBe(1)
   await control(request, `settle/${invoiceId}`)
@@ -789,8 +790,8 @@ test("a card order waits for Stripe, blocks a second card order meanwhile, then 
   const { invoiceId } = await startOrder(page, label, { method: "card" })
   await expect(page.getByRole("heading", { name: "Pay by card" })).toBeVisible()
   await shot(page, "N10-card")
-  // a whole amount has no cents, as the search and the order showed it
-  await expect(onStep(page).locator(".screen-head .lead")).toContainText(/\u00b7 \$\d+ \/ 2 years$/)
+  // a whole amount has no cents, as the search and the order showed it; under it, to keep the page open after paying
+  await expect(onStep(page).locator(".screen-head .lead")).toContainText(/\u00b7 \$\d+ \/ 2 years\. After paying, keep this page open until the name is registered\.$/)
   await expect(onStep(page).getByRole("button", { name: /^Pay \$\d+$/ })).toBeVisible()
   await expect(onStep(page).getByText("The card form is provided by Stripe. Your card will be charged only when you press Pay.")).toBeVisible()
   // the development stand-in says what it is, and the invoice can be cancelled from the form as from a crypto invoice

@@ -293,7 +293,7 @@ function buildReview(s: CheckoutState, signal: AbortSignal): HTMLElement {
   const c = s.checkout
   const blocked = blockedBy(s)
   const paid = !(c.code || c.order || codeEntry(c, s.codesOnly) === "field")
-  // the other way to pay ends the note under the methods
+  // the other way to pay, under the methods; the invoice's page says to keep it open
   const eth = el("a", { class: "nowrap", href: DAPP_URL, target: "_blank", rel: "noopener" }, "Pay with ETH")
   return screen({ title: "Check your order", back: checkoutUrl(c.community ? "community" : "code"), action: payButton(s, blocked !== null) },
     el("div", { class: "review" }, orderCard(c, s.codesOnly),
@@ -301,7 +301,7 @@ function buildReview(s: CheckoutState, signal: AbortSignal): HTMLElement {
         : line("bad", "alert", `${c.codeError} Pay for the name here, or `, el("a", { href: CODE_URL }, "check another code"), "."),
       !paid ? null : blocked ? waitingNotice(blocked) : methodsBlock(s),
       codeBlock(s),
-      !paid || blocked ? null : el("div", { class: "notes" }, el("p", {}, "After paying, keep this page open until the name is registered. ", eth))),
+      !paid || blocked ? null : el("div", { class: "notes" }, el("p", {}, eth))),
     payNote(s, blocked !== null, signal),
     agreement(s))
 }

@@ -443,6 +443,9 @@ const invoiceOf = (o: KeptOrder, status: string, reg: Record<string, unknown>, c
 })
 // the money that reached an invoice short of its amount
 const PART = { cryptoAmountPaid: "0.0005", cryptoAmountDue: "0.00106", paidInFull: false }
+// the same in Monero, whose address takes more lines
+const PART_XMR = { cryptoCurrency: "xmr", cryptoAmount: "0.5812", cryptoAmountPaid: "0.2", cryptoAmountDue: "0.3812", paidInFull: false,
+  address: "59uWgg6e7mNHkdSTTirQKWFmmjjGCkz2tDk4boWvDMVrJEPYNBqox8xAHiqMX13fyfArRhY8fdqpgVVisZiZNuR5APM9iZh" }
 
 // the service worker of a production build answers these pages before Playwright's routes in WebKit
 test.describe(() => {
@@ -455,14 +458,16 @@ test.describe(() => {
     let invoice = invoiceOf(order, "open", {}, PART)
     await page.route(NAMES, onCommand("readInvoice", (route) => route.fulfill({ json: invoice }), FIT_INVOICE))
     await page.route(NAMES, onCommand("readRegistration", (route) => route.fulfill({ json: invoice.registration }), "reg-fitall"))
-    const shown = async (name: string, next: typeof invoice, heading: string | RegExp) => {
+    const shown = async (name: string, next: typeof invoice, heading: string | RegExp, grows = false) => {
       invoice = next
       await page.goto("/#/trademarks")
       await page.goto(`/?order=${FIT_INVOICE}`)
       await expect(onStep(page).getByRole("heading", { name: heading })).toBeVisible()
-      await fitsWindow(page, name, frames)
+      await fitsWindow(page, name, frames, grows)
     }
     await shown("o1-partial-bitcoin", invoice, "Pay with Bitcoin")
+    // its payment grows past its frame on a phone
+    await shown("o1b-partial-monero", invoiceOf(order, "open", { payment: { type: "invoice", method: "xmr" } }, PART_XMR), "Pay with Monero", true)
     await shown("o2-closed-part-paid", invoiceOf(order, "expired", {}, PART), "Invoice closed")
     // as BTCPay keeps an invoice paid after it closed
     await shown("o2b-paid-late", invoiceOf(order, "expired", { balance: { amount: 10000, refunded: 0 } },
