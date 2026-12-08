@@ -44,7 +44,6 @@
   --field-h: 48px;
   --screen-top: 29px;
   --step-h: 540px;
-  --least-room: 12px;
 
   --fast: 150ms;
   --ease: cubic-bezier(.22, .61, .36, 1);
@@ -345,11 +344,10 @@ html.dark .cd-big { color: oklch(0.97 0.014 260); }
 .screen.step:has(> .screen-body > .code-qr svg) { height: auto; min-height: calc(var(--step-h) + var(--screen-top)); }
 /* Check your order and a crypto payment grow under content that does not fit their frame */
 .screen.step:is(:has(> .screen-body > .mid > .checks), :has(> .screen-body > .card.pay)) { height: auto; min-height: calc(var(--step-h) + var(--screen-top)); }
-/* a crypto payment's content fits down to the frame's foot, or, above its link, down to the least room over the link; its
-   empty status takes no room */
+/* a crypto payment's content fits down to the frame's foot, or down to 12 px above its link; its empty status takes no room */
 .screen.step:has(> .screen-body > .card.pay) > .screen-body { margin-bottom: calc(-1 * var(--body-gap)); }
 .screen.step:has(> .screen-body > .card.pay):has(> .actions-row) > .screen-body {
-  margin-bottom: calc(var(--least-room) - var(--body-gap) - var(--row-gap) - var(--control-h) - 10px); }
+  margin-bottom: calc(12px - var(--body-gap) - var(--row-gap) - var(--control-h) - 10px); }
 .screen-head { display: grid; grid-template-columns: var(--back-w) minmax(0, 1fr) var(--back-w); row-gap: 10px; }
 .screen-head h1 { grid-area: 1 / 2; text-align: center; }
 /* Back's word 12 px under the heading's top, its tap area 40 px tall */
@@ -678,8 +676,13 @@ html:not(.theming) .notice.name-check { transition: background-color 200ms, bord
 .mid > .line { grid-row: 1; align-self: end; margin-bottom: 6px; }
 .mid > .checks { grid-row: 2; display: grid; gap: 12px; }
 .checks > .check { justify-self: start; }
-/* Check your order's boxes keep at least the least room on each side; a step short of it grows */
-.mid:has(> .checks) { grid-template-rows: minmax(var(--least-room), 1fr) auto minmax(var(--least-room), 1fr); }
+/* Check your order's boxes, drawn as the grid above draws a box; a step whose boxes would overlap Pay grows by the overlap
+   and 1 px, as a 25-letter name with both links leaves 1.8 px in the frame */
+.mid:has(> .checks) { display: flex; flex-direction: column; }
+.mid > .above { flex: 1; display: flex; flex-direction: column; justify-content: flex-end; align-items: center; }
+.mid > .above:empty, .mid:has(> .checks)::after { min-height: 1px; }
+.mid:has(> .checks)::after { content: ""; flex: 1; }
+.above > .line { margin-bottom: 6px; }
 /* an empty status keeps the room it had in an order page's grid */
 .screen-body:has(> .mid):not(:has(> .review)) > [role="status"]:empty { margin-top: 0; }
 .check.terms { align-items: flex-start; font-size: var(--fs-small); font-weight: 500; line-height: 1.45; }
@@ -829,7 +832,6 @@ a[aria-disabled="true"] { opacity: .6; cursor: default; }
   .table { padding: 2px 16px 4px; }
   .method { height: 72px; font-size: 14px; }
   .review:has(.line) .order .name { font-size: 16px; }
-  .lead .pay-br { display: none; }
   /* the card page tighter still, so a lead of four lines, its notice and Stripe's form fit above Pay */
   .screen:has(> .screen-body > .stripe) .lead { line-height: 1.3; }
   .screen-body:has(> .stripe) { gap: 6px; }

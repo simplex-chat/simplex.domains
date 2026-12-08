@@ -23,8 +23,8 @@ export function restrictionsPage(): void {
 export function declarationCheck(declared: boolean, disabled: boolean, declare: (declared: boolean) => void): HTMLLabelElement {
   const box = el("input", { type: "checkbox", checked: declared, disabled, "data-focus": "declared" })
   box.addEventListener("change", () => declare(box.checked))
-  const restrictions = el("a", { class: "nowrap", href: RESTRICTIONS_URL, target: "_blank", rel: "noopener" }, "sanctions restrictions")
-  return el("label", { class: "check terms" }, box, el("span", { class: "box" }), el("span", {}, "I confirm that the ", restrictions, " do not apply to me."))
+  const restrictions = el("a", { href: RESTRICTIONS_URL, target: "_blank", rel: "noopener" }, "sanctions")
+  return el("label", { class: "check terms" }, box, el("span", { class: "box" }), el("span", {}, "I confirm that ", restrictions, " do not apply to me."))
 }
 
 const TERMS_CHANGED = "The Names Conditions changed. Please accept them to continue."
