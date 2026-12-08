@@ -671,6 +671,11 @@ html:not(.theming) .notice.name-check { transition: background-color 200ms, bord
 .mid > .line { grid-row: 1; align-self: end; margin-bottom: 6px; }
 .mid > .checks { grid-row: 2; display: grid; gap: 12px; }
 .checks > .check { justify-self: start; }
+/* Check your order's boxes keep a plain order's room above the main button, from the room above them, then by a taller step */
+.mid:has(> .checks) { display: flex; flex-direction: column; }
+.mid:has(> .checks)::before, .mid:has(> .checks)::after { content: ""; flex: 1; }
+.mid:has(> .checks)::after { min-height: 18px; }
+.mid:has(> .checks) > .line { align-self: center; }
 /* an empty status keeps the room it had in an order page's grid */
 .screen-body:has(> .mid):not(:has(> .review)) > [role="status"]:empty { margin-top: 0; }
 .check.terms { align-items: flex-start; font-size: var(--fs-small); font-weight: 500; line-height: 1.45; }
@@ -820,6 +825,7 @@ a[aria-disabled="true"] { opacity: .6; cursor: default; }
   .table { padding: 2px 16px 4px; }
   .method { height: 72px; font-size: 14px; }
   .review:has(.line) .order .name { font-size: 16px; }
+  .mid:has(> .checks)::after { min-height: 39px; }
   /* the card page tighter still, so a lead of four lines, its notice and Stripe's form fit above Pay */
   .screen:has(> .screen-body > .stripe) .lead { line-height: 1.3; }
   .screen-body:has(> .stripe) { gap: 6px; }
