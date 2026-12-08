@@ -344,7 +344,7 @@ html.dark .cd-big { color: oklch(0.97 0.014 260); }
 /* a step grows under its content to hold a name code's QR, shown under everything */
 .screen.step:has(> .screen-body > .code-qr svg) { height: auto; min-height: calc(var(--step-h) + var(--screen-top)); }
 /* Check your order and a crypto payment grow under content that does not fit their frame */
-.screen.step:has(> .screen-body > :is(.review, .card.pay)) { height: auto; min-height: calc(var(--step-h) + var(--screen-top)); }
+.screen.step:is(:has(> .screen-body > .mid > .checks), :has(> .screen-body > .card.pay)) { height: auto; min-height: calc(var(--step-h) + var(--screen-top)); }
 /* a crypto payment's content fits down to the frame's foot, or, above its link, down to the least room over the link; its
    empty status takes no room */
 .screen.step:has(> .screen-body > .card.pay) > .screen-body { margin-bottom: calc(-1 * var(--body-gap)); }
