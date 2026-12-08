@@ -328,7 +328,7 @@ test("a purchase walks the steps a buyer expects, and the links set before payin
   await expect(step.getByRole("link", { name: "SimpleX Names Conditions of Use" })).toHaveAttribute("target", "_blank")
   await expect(step.getByRole("link", { name: "sanctions restrictions" })).toHaveAttribute("href", "/#/restrictions")
   await expect(step.getByRole("link", { name: "sanctions restrictions" })).toHaveAttribute("target", "_blank")
-  await step.locator(".check.terms", { has: terms }).locator(".box").click()
+  await step.locator(".check.terms", { has: page.getByRole("checkbox", { name: AGREE }) }).locator(".box").click()
   await expect(payButton(page), "Pay waits for the sanctions restrictions").toBeDisabled()
   await declare(page)
   await expect(payButton(page)).toBeEnabled()

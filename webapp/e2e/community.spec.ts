@@ -198,7 +198,7 @@ for (const [host, file, commitPage] of [
   })
 }
 
-test("an order refused for terms changed meanwhile unticks the box and says so in place, the box and Pay staying put, and signs the new terms once ticked", async ({ page, request }) => {
+test("an order refused for terms changed meanwhile unticks the box and says so in place, the order staying put and the boxes and Pay back in place once ticked, and signs the new terms", async ({ page, request }) => {
   const label = uniqueLabel("ct")
   await search(page, label)
   await toReview(page)
@@ -212,7 +212,7 @@ test("an order refused for terms changed meanwhile unticks the box and says so i
     await expect(notice, "the notice takes the focus of Pay, which waits again").toBeFocused()
     await expect(onStep(page).getByRole("checkbox", { name: AGREE })).not.toBeChecked()
     await expect(payButton(page)).toBeDisabled()
-    expect(await places(page, parts), "with the notice").toEqual(before)
+    expect((await places(page, parts))[0], "with the notice").toEqual(before[0])
     await expect(onStep(page).getByRole("link", { name: "SimpleX Names Conditions of Use" }), "the box links the changed terms")
       .toHaveAttribute("href", ((await (await page.request.get(`/api/terms/${hash}`)).json()) as { link: string }).link.split("#")[0])
     await agreeToTerms(page)

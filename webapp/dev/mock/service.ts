@@ -710,8 +710,8 @@ function refuseWhenCodesOnly(): void {
 
 export async function createInvoice(body: Record<string, unknown>): Promise<Record<string, unknown>> {
   if (body.kind !== "name") throw badRequest()
-  const declaration = declarationOf(body.declaration)
   refuseWhenCodesOnly()
+  const declaration = declarationOf(body.declaration)
   const sent = flatOrder(body.order)
   const order = orderBody(sent)
   const method = body.method
