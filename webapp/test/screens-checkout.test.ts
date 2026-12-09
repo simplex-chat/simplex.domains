@@ -114,12 +114,6 @@ describe("changeOf", () => {
     expect(refused(["card", "btc"])).toBe("card")
     expect(refused(["btc"])).toBe("btc")
   })
-  it("methods read keep the buyer's method, and clear a method refused at Pay once they list it again", () => {
-    expect(changeOf(s, { type: "methods-read", open: ["card", "xmr"] })).toBeNull()
-    expect(changeOf(s, { type: "methods-read", open: [] })).toBeNull()
-    expect(changeOf(open({ checkout: checkout({ unavailable: "card" }) }), { type: "methods-read", open: ["btc"] })).toBeNull()
-    expect(changeOf(open({ checkout: checkout({ unavailable: "card" }) }), { type: "methods-read", open: ["card", "btc"] })).toEqual({ unavailable: undefined })
-  })
   it("events that are not the stored checkout's change nothing in it", () => {
     const others: CheckoutEvent[] = [opened(s), { type: "waiting-settled" }, { type: "open-order-seen", order: OPEN_ORDER },
       { type: "send-started" }, { type: "order-refused", reason: "failed" }, { type: "order-refused", reason: "taken" }, { type: "hold-started", until: NOW }, { type: "hold-ended" }]
@@ -198,13 +192,6 @@ describe("reduce", () => {
     expect(reduce(off, { type: "method-chosen", method: "card" })).toBe(off)
     const unlisted = open({ open: ["btc"] })
     expect(reduce(unlisted, { type: "method-chosen", method: "card" })).toBe(unlisted)
-  })
-  it("methods-read keeps the methods the service lists, the order paying with one of them while the buyer's method is not, and the buyer's again once it is", () => {
-    const unlisted = reduce(s, { type: "methods-read", open: ["card", "xmr"] })
-    expect(unlisted).toEqual({ ...s, open: ["card", "xmr"] })
-    expect(payingMethod(unlisted)).toBe("xmr")
-    expect(payingMethod(reduce(unlisted, { type: "methods-read", open: ["card", "btc", "xmr"] }))).toBe("btc")
-    expect(reduce(s, { type: "methods-read", open: [] })).toEqual({ ...s, open: [] })
   })
   it("waiting-settled lets the card order that blocked a second one go", () => {
     expect(reduce({ ...s, waiting: WAITING }, { type: "waiting-settled" })).toEqual(s)

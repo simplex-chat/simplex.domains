@@ -157,10 +157,8 @@ test("Check your order opens with each method the service does not list disabled
   await expect(page.getByRole("heading", { name: "Pay with Monero" })).toBeVisible()
 })
 
-test("Check your order follows the methods the service lists while it is open: with none Pay is off, saying why on hover, and one listed again is paid with", async ({ page }) => {
-  let methods: string[] = []
-  await page.clock.install()
-  await withMethods(page, () => methods)
+test("Check your order with no method the service lists has Pay off, saying why on hover", async ({ page }) => {
+  await withMethods(page, () => [])
   await search(page, uniqueLabel("none"))
   await toReview(page)
   for (const name of ["Card", "Bitcoin", "Monero"]) await expect(page.getByRole("radio", { name })).toHaveAttribute("aria-disabled", "true")
@@ -175,14 +173,6 @@ test("Check your order follows the methods the service lists while it is open: w
   await page.keyboard.press("Shift+Tab")
   await page.keyboard.press("Tab")
   await expect(page.getByRole("tooltip"), "the buyer's method, focused from the keyboard").toHaveText("Bitcoin is unavailable right now.")
-  methods = ["card"]
-  await page.clock.runFor(30_000)
-  await expect(page.getByRole("radio", { name: "Card" })).toHaveAttribute("aria-checked", "true")
-  await expect(payButton(page)).toHaveText(/^Pay \$\d+ with Card$/)
-  await expect(payButton(page)).toBeEnabled()
-  methods = ["card", "btc", "xmr"]
-  await page.clock.runFor(30_000)
-  await expect(page.getByRole("radio", { name: "Bitcoin" }), "the buyer's method, which was not listed").toHaveAttribute("aria-checked", "true")
 })
 
 test.describe("on a touch screen", () => {
@@ -282,9 +272,8 @@ test("a new invoice for a method that is unavailable says so and offers another 
   expect(await orderOwnerCode(page, new URL(page.url()).searchParams.get("order")!), "the new order's name code").toBe(ownerCode)
 })
 
-test("a closed invoice whose method the service does not list says so when it opens, with Get a new invoice off until the method is listed again", async ({ page, request }) => {
+test("a closed invoice whose method the service does not list says so when it opens, with Get a new invoice off", async ({ page, request }) => {
   let methods = ["card", "btc", "xmr"]
-  await page.clock.install()
   await withMethods(page, () => methods)
   const { invoiceId } = await startOrder(page, uniqueLabel("offinv"), { method: "btc" })
   await control(request, `expire/${invoiceId}`)
@@ -297,10 +286,6 @@ test("a closed invoice whose method the service does not list says so when it op
   await expect(again).toBeDisabled()
   await again.hover({ force: true })
   await expect(page.getByRole("tooltip")).toHaveText("Bitcoin is unavailable right now.")
-  methods = ["card", "btc", "xmr"]
-  await page.clock.runFor(30_000)
-  await expect(again).toBeEnabled()
-  await expect(page.getByText("Bitcoin is unavailable right now", { exact: true })).toHaveCount(0)
 })
 
 test("a double click acts once, whatever the redrawn page puts under the pointer", async ({ page }) => {

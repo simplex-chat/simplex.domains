@@ -53,7 +53,6 @@ export async function readConfig(init?: RequestInit): Promise<SiteConfig | null>
 }
 
 let site: NamesSite | null = null
-let methodsReadAt = 0
 
 export const presaleStarted = (sale: Sale | undefined) => sale === undefined || serviceSeconds() >= sale.presaleAt
 
@@ -74,35 +73,14 @@ export async function loadConfig(): Promise<void> {
   const config = await readConfig()
   if (!config) return
   site = config.names
-  methodsReadAt = Date.now()
   setPageMode(modeOf(site))
   setPublishableKey(config.stripePublishableKey)
 }
 
-async function refreshed(take: (names: NamesSite) => Partial<NamesSite>): Promise<void> {
+export async function refreshSale(): Promise<void> {
   const config = await readConfig({ cache: "no-store" })
   if (!config?.names || !site) return
-  site = { ...site, ...take(config.names) }
-}
-
-export const refreshSale = () => refreshed(({ sale }) => ({ sale }))
-
-export const METHODS_READ_MS = 30_000
-const METHODS_FRESH_MS = 15_000
-
-export function watchMethods(signal: AbortSignal, wanted: () => boolean, read: () => void): void {
-  const again = () => {
-    if (document.visibilityState !== "visible" || !wanted() || Date.now() - methodsReadAt < METHODS_FRESH_MS) return
-    methodsReadAt = Date.now()
-    void refreshed(({ methods }) => ({ methods })).then(() => { if (!signal.aborted) read() })
-  }
-  again()
-  const timer = setInterval(again, METHODS_READ_MS)
-  document.addEventListener("visibilitychange", again)
-  signal.addEventListener("abort", () => {
-    clearInterval(timer)
-    document.removeEventListener("visibilitychange", again)
-  }, { once: true })
+  site = { ...site, sale: config.names.sale }
 }
 
 export async function namesSite(): Promise<NamesSite> {

@@ -1,6 +1,6 @@
 // An order's page (?order=<invoice>) or a code registration's (?registration=<id>): payment, registration, and every ending.
 import * as api from "../api.ts"
-import { loadedSite, namesSite, readSite, refreshSale, saleOf, watchMethods } from "../config.ts"
+import { loadedSite, namesSite, readSite, refreshSale, saleOf } from "../config.ts"
 import { alertBox, announce, btn, codeDisplay, copyButton, el, gradName, icon, type Kid, link, nameCodeQr, nameText, refill, setAction, tippedAction, type Tone, waitOut, withTip } from "../dom.ts"
 import * as flow from "../flow.ts"
 import { bonusDays, bonusHint, clock, dateOf, dollars, freeDays, methodName, SEP, termEnd, timeOf } from "../format.ts"
@@ -74,7 +74,6 @@ export function orderPage(invoiceId: string | null, registrationId: string | nul
   // the same order drawn again stays on screen until it is read, rather than blanking to a loading line
   if (redraw) document.querySelector("main")?.setAttribute("aria-busy", "true")
   else drawLoading("Opening the order…", asStep)
-  followMethods(mine, polls.signal)
   void follow(mine, invoiceId, registrationId, polls.signal)
 }
 
@@ -404,18 +403,6 @@ export function methodRadios(chosen: api.Method, unavailable: api.Method[], disa
 function offMethods(): api.Method[] {
   const open = openMethods(loadedSite())
   return METHODS.filter((m) => !open.includes(m))
-}
-
-const METHOD_SCREENS: OrderKind[] = ["waiting", "status:closed", "status:card-unconfirmed"]
-
-function followMethods(mine: number, signal: AbortSignal): void {
-  let off = JSON.stringify(offMethods())
-  watchMethods(signal, () => METHOD_SCREENS.includes(screenOf(state)), () => {
-    const now = JSON.stringify(offMethods())
-    if (now === off || !isRoute(mine)) return
-    off = now
-    dispatch({ type: "methods-read" })
-  })
 }
 
 const unavailableNow = (method: api.Method) => `${methodName(method)} is unavailable right now`

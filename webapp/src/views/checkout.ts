@@ -1,7 +1,7 @@
 // The checkout's steps: the links the name opens, its name code, a community name's community terms, and Check your order
 // with how it pays, and Pay.
 import * as api from "../api.ts"
-import { loadedSite, refreshSale, watchMethods } from "../config.ts"
+import { loadedSite, refreshSale } from "../config.ts"
 import { alertBox, announce, btn, codeDisplay, el, line, link, nameText, setAction, tippedAction } from "../dom.ts"
 import * as flow from "../flow.ts"
 import { dollars, methodName } from "../format.ts"
@@ -74,14 +74,8 @@ export function checkoutPage(asked: CheckoutStep): void {
   const reads = new AbortController()
   whenLeaving(() => reads.abort())
   if (step === "community") return void readTerms(c, reads.signal)
-  watchMethods(reads.signal, () => state.refusal === null && !state.sending, methodsRead)
   if (state.waiting) void settleWaiting(state.waiting, reads.signal)
   else void showOpenOrder(reads.signal)
-}
-
-function methodsRead(): void {
-  const event: CheckoutEvent = { type: "methods-read", open: openMethods(loadedSite()) }
-  if (JSON.stringify(event.open) !== JSON.stringify(state.open) || changeOf(state, event)) act(event)
 }
 
 // the community terms' text for their step
