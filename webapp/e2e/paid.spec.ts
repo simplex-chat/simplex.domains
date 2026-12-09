@@ -11,6 +11,8 @@ import {
 
 // the card form these tests pay with is the dev server's stand-in; a production build loads Stripe's own
 const STAND_IN_ONLY = "needs the dev server's card stand-in"
+// the note under a payment's action
+const KEEP_OPEN = "Keep the page open until the name is registered."
 // a production build's service worker answers the page's requests past Playwright's routes, in WebKit
 test.use({ serviceWorkers: "block" })
 
@@ -317,7 +319,8 @@ test("a purchase walks the steps a buyer expects, and the links set before payin
   await expect(dapp).toHaveAttribute("href", "https://app.simplex.domains")
   await expect(step.locator(".notes")).toHaveText("Pay with ETH")
   await expect(step.locator(".actions-row .alt")).toHaveCount(0)
-  // the two boxes to tick, the terms and the sanctions restrictions, hold Pay until both are ticked; their links open the texts beside the order
+  // the two boxes to tick, the terms and the sanctions restrictions, hold Pay until both are ticked; the terms' link opens them beside the order, and
+  // "sanctions" opens the restrictions in a dialog
   await expect(step.getByRole("checkbox")).toHaveCount(2)
   const terms = step.getByRole("checkbox", { name: AGREE })
   const declared = step.getByRole("checkbox", { name: DECLARE })
@@ -326,8 +329,7 @@ test("a purchase walks the steps a buyer expects, and the links set before payin
   await expect(payButton(page), "Pay waits for the terms").toBeDisabled()
   await expect(step.getByRole("link", { name: "SimpleX Names Conditions of Use" })).toHaveAttribute("href", TERMS.link.slice(0, TERMS.link.indexOf("#")))
   await expect(step.getByRole("link", { name: "SimpleX Names Conditions of Use" })).toHaveAttribute("target", "_blank")
-  await expect(step.getByRole("link", { name: "sanctions", exact: true })).toHaveAttribute("href", "/#/restrictions")
-  await expect(step.getByRole("link", { name: "sanctions", exact: true })).toHaveAttribute("target", "_blank")
+  await expect(step.getByRole("button", { name: "sanctions", exact: true })).toHaveAttribute("aria-haspopup", "dialog")
   await step.locator(".check.terms", { has: page.getByRole("checkbox", { name: AGREE }) }).locator(".box").click()
   await expect(payButton(page), "Pay waits for the sanctions restrictions").toBeDisabled()
   await declare(page)
@@ -349,7 +351,8 @@ test("a purchase walks the steps a buyer expects, and the links set before payin
   await payButton(page).click()
   await page.waitForURL(/\?order=/)
   await expect(page.getByRole("heading", { name: "Pay with Bitcoin" })).toBeVisible()
-  await expect(onStep(page).locator(".screen-head .lead")).toContainText(/· \$\d+ \/ 2 years\. Keep this page open until the name is registered\.$/)
+  // under the payment's details, to keep the page open after paying
+  await expect(onStep(page).locator(".card.pay + .keep-note")).toHaveText(KEEP_OPEN)
   const invoiceId = new URL(page.url()).searchParams.get("order")!
   expect((await (await request.get(`${MOCK}/api/invoice/${invoiceId}`)).json()).registration.declaration, "the order stores the version confirmed").toBe(1)
   await control(request, `settle/${invoiceId}`)
@@ -689,16 +692,20 @@ test("Check your order asked for before the name code is saved opens the name co
   expect(new URL(page.url()).hash).toBe("#/checkout/code")
 })
 
-test("the box's link opens the sanctions restrictions with their version in a new tab, and the checkout keeps the box as it was", async ({ page }) => {
+test("the box's word sanctions opens the sanctions restrictions with their version in a dialog, which closes back to the box as it was", async ({ page }) => {
   await search(page, uniqueLabel("restrict"))
   await toReview(page, false)
-  const [tab] = await Promise.all([page.context().waitForEvent("page"), onStep(page).getByRole("link", { name: "sanctions", exact: true }).click()])
-  await expect(onStep(tab).getByRole("heading", { name: "Sanctions restrictions" })).toBeVisible()
-  await expect(onStep(tab).getByText("Version 1", { exact: true })).toBeVisible()
-  await expect(onStep(tab).locator(".restricted li")).toHaveCount(5)
-  await expect(onStep(tab).locator(".restricted li").first()).toHaveText("anyone located in North Korea, Crimea (including Sevastopol), or the Donetsk or Luhansk regions of Ukraine;")
-  await tab.close()
-  await expect(onStep(page).getByRole("checkbox", { name: DECLARE }), "the link's click ticks nothing").not.toBeChecked()
+  const sanctions = onStep(page).getByRole("button", { name: "sanctions", exact: true })
+  await sanctions.click()
+  const dialog = page.getByRole("dialog", { name: "Sanctions restrictions" })
+  await expect(dialog).toBeVisible()
+  await expect(dialog.getByText("Version 1", { exact: true })).toBeVisible()
+  await expect(dialog.locator(".restricted li")).toHaveCount(5)
+  await expect(dialog.locator(".restricted li").first()).toHaveText("anyone located in North Korea, Crimea (including Sevastopol), or the Donetsk or Luhansk regions of Ukraine;")
+  await dialog.getByRole("button", { name: "Close" }).click()
+  await expect(dialog).toHaveCount(0)
+  await expect(sanctions, "the focus back on the word that opened it").toBeFocused()
+  await expect(onStep(page).getByRole("checkbox", { name: DECLARE }), "the word's click ticks nothing").not.toBeChecked()
   await expect(payButton(page)).toBeDisabled()
 })
 
@@ -790,10 +797,12 @@ test("a card order waits for Stripe, blocks a second card order meanwhile, then 
   const { invoiceId } = await startOrder(page, label, { method: "card" })
   await expect(page.getByRole("heading", { name: "Pay by card" })).toBeVisible()
   await shot(page, "N10-card")
-  // a whole amount has no cents, as the search and the order showed it; under it, to keep the page open after paying
-  await expect(onStep(page).locator(".screen-head .lead")).toContainText(/\u00b7 \$\d+ \/ 2 years\. Keep this page open until the name is registered\.$/)
+  // a whole amount has no cents, as the search and the order showed it
+  await expect(onStep(page).locator(".screen-head .lead")).toContainText(/\u00b7 \$\d+ \/ 2 years$/)
   await expect(onStep(page).getByRole("button", { name: /^Pay \$\d+$/ })).toBeVisible()
   await expect(onStep(page).getByText("The card form is provided by Stripe. Your card will be charged only when you press Pay.")).toBeVisible()
+  // under Stripe's note, to keep the page open after paying
+  await expect(onStep(page).locator(".actions-row .stripe-note + .keep-note")).toHaveText(KEEP_OPEN)
   // the development stand-in says what it is, and the invoice can be cancelled from the form as from a crypto invoice
   await expect(onStep(page).locator(".stripe > .label")).toHaveText("Test card form: no Stripe key is set, so Pay simulates a payment.")
   await expect(onStep(page).getByRole("button", { name: "Cancel this invoice" })).toBeVisible()

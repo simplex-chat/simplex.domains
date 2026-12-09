@@ -503,8 +503,8 @@ function orderLine(s: OrderState): Kid[] {
   return [label ? nameText(label, readSite().tld) : UNKNOWN_NAME, SEP, ...termLine(s)]
 }
 
-// the lead of each screen that takes the payment, its request run on after the order
-const payLead = (s: OrderState): Kid[] => [...orderLine(s), ". Keep this page open until the name is registered."]
+// under the action of each screen that takes the payment
+const keepNote = () => el("span", { class: "note keep-note" }, "Keep the page open until the name is registered.")
 
 const TICKER: Record<"btc" | "xmr", string> = { btc: "BTC", xmr: "XMR" }
 const WALLET = "Open in wallet"
@@ -694,10 +694,11 @@ function buildPayCrypto(s: OrderState, signal: AbortSignal): HTMLElement {
     part?.ended ? address : el("div", { class: "qr-grid" }, qr, el("div", { class: "copy-fields" }, amount, address)),
     part?.ended ? null : wallet,
     el("div", { class: "pay-status" }, part ? part.rate : waiting, part ? null : validLine(inv, signal), el("span", { class: "ref" }, "Reference ", el("span", { class: "mono" }, inv.invoiceId))))
-  return screen({ title: `Pay with ${methodName(coin)}`, lead: payLead(s), alt: partial ? null : cancelLink(s) },
+  return screen({ title: `Pay with ${methodName(coin)}`, lead: orderLine(s), alt: partial ? null : cancelLink(s) },
     note,
     insteadLine(inv),
     turnOff(payDetails, nameTaken()),
+    keepNote(),
     // a wait the tab is in shows why the link does nothing until it is over
     actionNote(s, partial ? null : signal))
 }
@@ -774,8 +775,8 @@ function buildPayCard(s: OrderState): HTMLElement {
   payButton = setAction(btn(`Pay ${dollars(invoice.amount)}`, "", () => void payByCard()), s.busy === "card", card === null || nameTaken())
   payButton.dataset.focus = "pay"
   // Stripe's note is under Pay and Cancel, so the form fits above Pay
-  const alt = el("span", {}, cancelLink(s), el("span", { class: "note stripe-note" }, STRIPE_NOTE))
-  return screen({ title: "Pay by card", lead: payLead(s), action: payButton, alt }, notice, form)
+  const alt = el("span", {}, cancelLink(s), el("span", { class: "note stripe-note" }, STRIPE_NOTE), keepNote())
+  return screen({ title: "Pay by card", lead: orderLine(s), action: payButton, alt }, notice, form)
 }
 
 function cardStandIn(form: HTMLElement): void {

@@ -13,7 +13,6 @@ describe("viewOf", () => {
     ["", "/names", "names"],
     ["", "/restore", "search"],
     ["", "/trademarks", "trademarks"],
-    ["", "/restrictions", "restrictions"],
     ["", "/code", "code"],
     ["", "/code/x", "search"],
     ["", "/edit/reg-1_a", "edit"],

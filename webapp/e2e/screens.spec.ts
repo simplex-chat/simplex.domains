@@ -2672,9 +2672,11 @@ screen(3227, "presale-home-opening", async (r) => {
   await expect(nameField(r.page)).toBeVisible()
   await expect(r.page.locator(".home .cd-clock")).toBeHidden()
 })
-screen(3228, "restrictions", async ({ page }) => {
-  await page.goto("/#/restrictions")
-  await expect(onStep(page).getByRole("heading", { name: "Sanctions restrictions" })).toBeVisible()
+screen(3228, "checkout-review-restrictions", async ({ page, id }) => {
+  await search(page, id)
+  await toReview(page, false)
+  await onStep(page).getByRole("button", { name: "sanctions", exact: true }).click()
+  await expect(page.getByRole("dialog", { name: "Sanctions restrictions" })).toBeVisible()
 })
 screen(3230, "checkout-review-undeclared", async ({ page, id }) => {
   await search(page, id)

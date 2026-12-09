@@ -267,7 +267,9 @@ function cardFollows(drawn: Awaited<ReturnType<typeof cardPage>>, where: string)
 // loads; Pay, Cancel and Stripe's note follow the form, at least FORM_TO_PAY under it, and nothing overlaps; its one
 // notice stays above the form; Stripe's note is under Cancel, centred, clear of the invest note. With `declines`, Pay is
 // pressed once the form loads, and Stripe declines the card. A page that `scrolls`, for a name of the most wide letters,
-// may reach past a laptop's window, as its actions take their whole height under the form.
+// may reach past a laptop's window, as its actions take their whole height under the form; so may a page with a notice of
+// two lines, from a browser that cannot remember a card payment or an invoice opened in place of another, under the note
+// to keep the page open.
 async function cardFits(page: Page, notice: RegExp, open: () => Promise<void>, { declines = false, scrolls = false } = {}): Promise<void> {
   for (const size of CARD_SIZES) {
     for (const px of FORMS_PX) {
@@ -370,7 +372,7 @@ test.describe(() => {
       await copy.getByRole("radio", { name: "Bitcoin" }).click()
       await payButton(copy).click()
       await copy.waitForURL(/\?order=/)
-    })
+    }, { scrolls: true })
   })
 })
 
@@ -390,7 +392,7 @@ test.describe(() => {
   ]
   for (const [name, order, notice] of CARD_CASES) {
     test(`the card page draws Pay under Stripe's form as it loads and grows, its one notice above it, for ${name}`, async ({ page }) => {
-      await cardFits(page, notice, await routedCardOrder(page, order), { scrolls: order.label.length === MAX_LABEL_LENGTH })
+      await cardFits(page, notice, await routedCardOrder(page, order), { scrolls: order.label.length === MAX_LABEL_LENGTH || order.forgetful === true })
     })
   }
 
@@ -400,7 +402,7 @@ test.describe(() => {
   })
 
   test("a card Stripe declines in a browser that cannot remember a card payment takes the warning's place, Pay under the form", async ({ page }) => {
-    await cardFits(page, new RegExp(`^${DECLINED}$`), await routedCardOrder(page, { ...tenLetters, forgetful: true }), { declines: true })
+    await cardFits(page, new RegExp(`^${DECLINED}$`), await routedCardOrder(page, { ...tenLetters, forgetful: true }), { declines: true, scrolls: true })
   })
 
   // Stripe's logo tone stands for the appearance: light on the dark theme, dark on the light one
@@ -465,8 +467,8 @@ test.describe(() => {
       await expect(onStep(page).getByRole("heading", { name: heading })).toBeVisible()
       await fitsWindow(page, name, frames, grows)
     }
-    await shown("o1-partial-bitcoin", invoice, "Pay with Bitcoin")
-    // its payment grows past its frame on a phone
+    // a part paid with its notice and the note to keep the page open grows past its frame for a name of many m letters
+    await shown("o1-partial-bitcoin", invoice, "Pay with Bitcoin", true)
     await shown("o1b-partial-monero", invoiceOf(order, "open", { payment: { type: "invoice", method: "xmr" } }, PART_XMR), "Pay with Monero", true)
     await shown("o2-closed-part-paid", invoiceOf(order, "expired", {}, PART), "Invoice closed")
     // as BTCPay keeps an invoice paid after it closed
