@@ -245,7 +245,7 @@ test("a new invoice for a method that is unavailable says so and offers another 
   await control(request, `expire/${invoiceId}`)
   await control(request, "search", { invoiceError: "provider_unavailable" })
   await page.getByRole("button", { name: "Get a new invoice" }).click()
-  await expect(page.getByText("Bitcoin is unavailable right now")).toBeVisible()
+  await expect(page.getByText("Bitcoin is unavailable right now", { exact: true })).toBeVisible()
   await page.getByRole("link", { name: "order the name again" }).click()
   await expect(page.getByLabel("Name", { exact: true })).toHaveValue(label)
   // the expired order's name code orders the name again, saved already

@@ -799,7 +799,7 @@ screen(1076, "checkout-review-method-unavailable", async (r) => {
   await review(r)
   await control(r.request, "search", { invoiceError: "provider_unavailable" })
   await payButton(r.page).click()
-  await shown(r.page, "is unavailable right now")
+  await shown(r.page, "is unavailable right now. Please choose another way to pay.")
 })
 screen(1078, "checkout-review-hold", async (r) => {
   await review(r)
@@ -2697,7 +2697,7 @@ screen(3244, "order-closed-method-off", async (r) => {
   await closed(r)
   await withMethods(r.page, () => ["card", "xmr"])
   await r.page.reload()
-  await shown(r.page, "Bitcoin is unavailable right now")
+  await expect(onStep(r.page).getByText("Bitcoin is unavailable right now", { exact: true })).toBeVisible()
   await expect(onStep(r.page).getByRole("button", { name: "Get a new invoice" })).toBeDisabled()
 })
 screen(3246, "presale-queue-method-off", async (r) => {
