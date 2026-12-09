@@ -50,6 +50,7 @@ describe.skipIf(!DIR)("the names page reads the service's recorded answers", () 
   it("reads the deployment, open and codes-only", () => {
     expect(configOf(fixture("config").body)?.names?.codesOnly).toBe(false)
     expect(configOf(fixture("config-codes-only").body)?.names?.codesOnly).toBe(true)
+    expect(configOf(fixture("config").body)?.names?.methods).toEqual(["card", "btc", "xmr"])
   })
 
   it.each([
