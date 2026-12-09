@@ -229,7 +229,7 @@ function agreement({ checkout: c, sending }: CheckoutState): HTMLElement {
   const declare = (declared: boolean) => { if (!state.sending && !act({ type: "declared", declared })) refresh() }
   const terms = c.community ? null
     : termsCheck({ terms: c.terms, community: c.community, agreed: c.agreed, changed: false, label: c.label, tld: c.chain.tld, chainId: c.chain.chainId, disabled: sending }, agree)
-  return el("div", { class: "mid" }, terms && c.termsChanged ? termsChangedLine("pay") : null,
+  return el("div", { class: "mid" }, el("div", { class: "above" }, terms && c.termsChanged ? termsChangedLine("pay") : null),
     el("div", { class: "checks" }, terms, declarationCheck(c.declared === true, sending, declare)))
 }
 

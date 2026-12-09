@@ -326,8 +326,8 @@ test("a purchase walks the steps a buyer expects, and the links set before payin
   await expect(payButton(page), "Pay waits for the terms").toBeDisabled()
   await expect(step.getByRole("link", { name: "SimpleX Names Conditions of Use" })).toHaveAttribute("href", TERMS.link.slice(0, TERMS.link.indexOf("#")))
   await expect(step.getByRole("link", { name: "SimpleX Names Conditions of Use" })).toHaveAttribute("target", "_blank")
-  await expect(step.getByRole("link", { name: "sanctions restrictions" })).toHaveAttribute("href", "/#/restrictions")
-  await expect(step.getByRole("link", { name: "sanctions restrictions" })).toHaveAttribute("target", "_blank")
+  await expect(step.getByRole("link", { name: "sanctions", exact: true })).toHaveAttribute("href", "/#/restrictions")
+  await expect(step.getByRole("link", { name: "sanctions", exact: true })).toHaveAttribute("target", "_blank")
   await step.locator(".check.terms", { has: page.getByRole("checkbox", { name: AGREE }) }).locator(".box").click()
   await expect(payButton(page), "Pay waits for the sanctions restrictions").toBeDisabled()
   await declare(page)
@@ -349,7 +349,7 @@ test("a purchase walks the steps a buyer expects, and the links set before payin
   await payButton(page).click()
   await page.waitForURL(/\?order=/)
   await expect(page.getByRole("heading", { name: "Pay with Bitcoin" })).toBeVisible()
-  await expect(onStep(page).locator(".screen-head .lead")).toContainText(/· \$\d+ \/ 2 years\. After paying, keep this page open until the name is registered\.$/)
+  await expect(onStep(page).locator(".screen-head .lead")).toContainText(/· \$\d+ \/ 2 years\. Keep this page open until the name is registered\.$/)
   const invoiceId = new URL(page.url()).searchParams.get("order")!
   expect((await (await request.get(`${MOCK}/api/invoice/${invoiceId}`)).json()).registration.declaration, "the order stores the version confirmed").toBe(1)
   await control(request, `settle/${invoiceId}`)
@@ -692,7 +692,7 @@ test("Check your order asked for before the name code is saved opens the name co
 test("the box's link opens the sanctions restrictions with their version in a new tab, and the checkout keeps the box as it was", async ({ page }) => {
   await search(page, uniqueLabel("restrict"))
   await toReview(page, false)
-  const [tab] = await Promise.all([page.context().waitForEvent("page"), onStep(page).getByRole("link", { name: "sanctions restrictions" }).click()])
+  const [tab] = await Promise.all([page.context().waitForEvent("page"), onStep(page).getByRole("link", { name: "sanctions", exact: true }).click()])
   await expect(onStep(tab).getByRole("heading", { name: "Sanctions restrictions" })).toBeVisible()
   await expect(onStep(tab).getByText("Version 1", { exact: true })).toBeVisible()
   await expect(onStep(tab).locator(".restricted li")).toHaveCount(5)
@@ -791,7 +791,7 @@ test("a card order waits for Stripe, blocks a second card order meanwhile, then 
   await expect(page.getByRole("heading", { name: "Pay by card" })).toBeVisible()
   await shot(page, "N10-card")
   // a whole amount has no cents, as the search and the order showed it; under it, to keep the page open after paying
-  await expect(onStep(page).locator(".screen-head .lead")).toContainText(/\u00b7 \$\d+ \/ 2 years\. After paying, keep this page open until the name is registered\.$/)
+  await expect(onStep(page).locator(".screen-head .lead")).toContainText(/\u00b7 \$\d+ \/ 2 years\. Keep this page open until the name is registered\.$/)
   await expect(onStep(page).getByRole("button", { name: /^Pay \$\d+$/ })).toBeVisible()
   await expect(onStep(page).getByText("The card form is provided by Stripe. Your card will be charged only when you press Pay.")).toBeVisible()
   // the development stand-in says what it is, and the invoice can be cancelled from the form as from a crypto invoice

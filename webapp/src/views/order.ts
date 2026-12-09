@@ -503,9 +503,8 @@ function orderLine(s: OrderState): Kid[] {
   return [label ? nameText(label, readSite().tld) : UNKNOWN_NAME, SEP, ...termLine(s)]
 }
 
-// the lead of each screen that takes the payment, its request on a line of its own, or on a phone run on after the order
-const payLead = (s: OrderState): Kid[] =>
-  [...orderLine(s), ".", el("br", { class: "pay-br" }), " After paying, keep this page open until the name is registered."]
+// the lead of each screen that takes the payment, its request run on after the order
+const payLead = (s: OrderState): Kid[] => [...orderLine(s), ". Keep this page open until the name is registered."]
 
 const TICKER: Record<"btc" | "xmr", string> = { btc: "BTC", xmr: "XMR" }
 const WALLET = "Open in wallet"
