@@ -80,3 +80,25 @@ test("/register, /code and /names open their screens from a cold load, and a sea
   await expect(page.getByLabel("Name", { exact: true })).toHaveValue("coldload")
   expect([new URL(page.url()).pathname, new URL(page.url()).hash]).toEqual(["/register", "#?name=coldload"])
 })
+
+const CANCEL_FORM = [
+  "To SimpleX Chat Ltd, 20-22 Wenlock Road, London N1 7GU, United Kingdom, chat@simplex.chat:",
+  "I hereby give notice that I cancel my contract for the supply of the following service: name resolution of ________.simplex,",
+  "Ordered on ________,",
+  "Name of consumer,",
+  "Address of consumer,",
+  "Date",
+]
+
+test("/cancel opens the cancellation form, which Send by email puts in an email to SimpleX, and no page links to it", async ({ page }) => {
+  for (const path of ["/", "/register"]) {
+    await page.goto(path)
+    await expect(onStep(page)).toBeVisible()
+    await expect(page.locator('a[href*="cancel"]'), path).toHaveCount(0)
+  }
+  await page.goto("/cancel")
+  await expect(onStep(page).getByRole("heading", { name: "Cancellation form" })).toBeVisible()
+  await expect(onStep(page).locator(".screen-body p")).toHaveText(CANCEL_FORM)
+  const mail = new URL((await onStep(page).getByRole("link", { name: "Send by email" }).getAttribute("href"))!)
+  expect([mail.protocol, mail.pathname, mail.searchParams.get("subject"), mail.searchParams.get("body")]).toEqual(["mailto:", "chat@simplex.chat", "Cancellation", CANCEL_FORM.join("\r\n")])
+})

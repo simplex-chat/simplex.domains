@@ -15,7 +15,7 @@ const CACHE = `names-${BUILD}`
 const SHELL = "/"
 const CONFIG = "/api/config"
 const PRECACHED = new Set(PRECACHE)
-const PATH_PAGES = new Set(["/register", "/code", "/names"])
+const PATH_PAGES = new Set(["/register", "/code", "/names", "/cancel"])
 
 // The whole routing decision, from the URL alone.
 function strategyFor(url) {
