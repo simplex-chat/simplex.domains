@@ -2672,4 +2672,8 @@ screen(3227, "presale-home-opening", async (r) => {
   await expect(nameField(r.page)).toBeVisible()
   await expect(r.page.locator(".home .cd-clock")).toBeHidden()
 })
+screen(3228, "cancel-form", async ({ page }) => {
+  await page.goto("/cancel")
+  await heading(page, "Cancel name resolution")
+})
 

@@ -671,3 +671,18 @@ export function trademarksPage(): void {
     el("p", {}, "If you own a trademark and want the matching name reserved for you, write to ", el("a", { href: `mailto:${CONTACT_EMAIL}` }, CONTACT_EMAIL),
       " with the name and proof that you own the mark. A reserved name can only be registered by the SimpleX team for its owner.")))
 }
+
+const CANCEL_FORM = [
+  `To: SimpleX Chat Ltd, 20-22 Wenlock Road, London N1 7GU, United Kingdom, ${CONTACT_EMAIL}`,
+  "I want to cancel the name resolution service for: ________.simplex",
+  "Ordered on: ________",
+  "Your name: ________",
+  "Your address: ________",
+  "Date: ________",
+]
+
+export function cancelPage(): void {
+  const mail = `mailto:${CONTACT_EMAIL}?subject=Cancellation&body=${encodeURIComponent(CANCEL_FORM.join("\r\n"))}`
+  draw("cancel", () => screen({ title: "Cancel name resolution", lead: "Fill in the form and send it by email.", action: el("a", { class: "btn", href: mail }, "Send by email") },
+    CANCEL_FORM.map((text) => el("p", {}, text))))
+}

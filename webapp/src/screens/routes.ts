@@ -1,4 +1,4 @@
-export type View = "home" | "search" | "checkout" | "order" | "names" | "edit" | "trademarks" | "code"
+export type View = "home" | "search" | "checkout" | "order" | "names" | "edit" | "trademarks" | "code" | "cancel"
 export type CheckoutStep = "links" | "code" | "community" | "review"
 export type Panel = "invest" | "trademarks" | "updates"
 
@@ -9,7 +9,7 @@ const PANELS: readonly string[] = ["invest", "trademarks", "updates"] satisfies 
 export const HOME_URL = "/"
 export const SEARCH_URL = "/register"
 export const NAMES_URL = "/names"
-export const PATH_PAGES = ["register", "code", "names"] as const
+export const PATH_PAGES = ["register", "code", "names", "cancel"] as const
 const PATH_PAGE = new RegExp(`^/(${PATH_PAGES.join("|")})$`)
 export const IN_PAGE_LINK = new RegExp(`^/($|#|\\?|(${PATH_PAGES.join("|")})($|#))`)
 export const routePath = (pathname: string, hashPath: string) => hashPath === "" ? PATH_PAGE.exec(pathname)?.[0] ?? "" : hashPath
@@ -24,6 +24,7 @@ export function viewOf(query: URLSearchParams, path: string): View {
   if (path === "/names") return "names"
   if (path === "/trademarks") return "trademarks"
   if (path === "/code") return "code"
+  if (path === "/cancel") return "cancel"
   if (EDIT_PATH.test(path)) return "edit"
   return "search"
 }
