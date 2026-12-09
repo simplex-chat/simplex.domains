@@ -6,7 +6,6 @@ const SVG_NS = "http://www.w3.org/2000/svg"
 const LINE_ICONS = {
   link: "M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71 M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71",
   check: "M20 6 9 17l-5-5",
-  // the landing popup's close cross (simplex.domains index.html:350)
   close: "M2 2 22 22 M22 2 2 22",
   key: "M15.5 7.5a4.5 4.5 0 1 1-3.9 6.7L4 21.8 2.2 20l1.8-1.8L2.2 16.4 4 14.6l1.8 1.8 4.4-4.4a4.5 4.5 0 0 1 5.3-4.5Z",
   alert: "M12 9v4 M12 17h.01 M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0Z",

@@ -27,7 +27,6 @@ import { NO_ORDERS, rowName } from "./terms.ts"
 // word joiners keep "a–z" and "0–9" whole: a line may otherwise break after their dash
 const RANGES = "a\u2060–\u2060z, 0\u2060–\u20609"
 
-// the landing's words (simplex.domains index.html:287-288)
 const HEADLINE = "Your SimpleX domain"
 const SUB = "One name for your public channel and contact address"
 
