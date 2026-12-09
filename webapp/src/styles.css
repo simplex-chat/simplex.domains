@@ -608,7 +608,9 @@ html:not(.theming) .notice.name-check { transition: background-color 200ms, bord
 .stripe { border-radius: 16px; }
 /* the card page is drawn tighter, so its notice and Stripe's form fit above Pay, and Stripe's note goes under Cancel */
 .screen-body:has(> .stripe) { gap: 10px; }
-.actions-row .stripe-note { display: block; margin-top: 4px; font-size: 13px; line-height: 1.3; white-space: normal; text-wrap: balance; }
+.actions-row .stripe-note, .keep-note { display: block; margin-top: 4px; font-size: 13px; line-height: 1.3; white-space: normal; text-wrap: balance; }
+/* a crypto payment's note under its details, as the card page's under Pay */
+.screen-body > .keep-note { margin-top: 0; text-align: center; }
 /* Edit links' count of edits left: one line under Save, held while empty, its longest "You can edit links again on 29 September 2027." */
 .actions-row:has(.edit-count) { container-type: inline-size; }
 .actions-row .edit-count { min-height: 1lh; font-size: min(var(--fs-small), 100cqi / 26); white-space: nowrap; }

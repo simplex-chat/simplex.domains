@@ -1,30 +1,39 @@
 import * as api from "../api.ts"
 import { el, icon, line, nameText, nameTitle } from "../dom.ts"
 import { blocksOf, spansOf } from "../markdown.ts"
-import { RESTRICTIONS_URL, SEARCH_URL } from "../screens/routes.ts"
-import { draw, POPUP_TITLE, screen, showPopup } from "./shell.ts"
+import { POPUP_TITLE, showPopup } from "./shell.ts"
 
-export const DECLARATION_VERSION = 1
-const RESTRICTED = [
-  "anyone located in North Korea, Crimea (including Sevastopol), or the Donetsk or Luhansk regions of Ukraine;",
-  "Russian and Belarusian nationals and residents, unless they are also Swiss, EEA or UK nationals or hold a Swiss, EEA or UK residence permit;",
-  "anyone buying or registering a name for the government of Iran, Cuba, North Korea, Russia or Belarus, or for the Cuban Communist Party;",
-  "Cuban government and Communist Party officials;",
-  "anyone on a sanctions list, or buying or registering a name for someone who is.",
-]
+// The sanctions restrictions a buyer confirms do not apply, the one copy of their text; the version is sent with each order.
+export const RESTRICTIONS = {
+  version: 1,
+  title: "Sanctions restrictions",
+  intro: "You confirm that these restrictions do not apply to you by ticking the box when you buy or register a name.",
+  lead: "SimpleX names cannot be bought or registered by:",
+  restricted: [
+    "anyone located in North Korea, Crimea (including Sevastopol), or the Donetsk or Luhansk regions of Ukraine;",
+    "Russian and Belarusian nationals and residents, unless they are also Swiss, EEA or UK nationals or hold a Swiss, EEA or UK residence permit;",
+    "anyone buying or registering a name for the government of Iran, Cuba, North Korea, Russia or Belarus, or for the Cuban Communist Party;",
+    "Cuban government and Communist Party officials;",
+    "anyone on a sanctions list, or buying or registering a name for someone who is.",
+  ],
+} as const
+export const DECLARATION_VERSION = RESTRICTIONS.version
+const RESTRICTIONS_KEY = "restrictions"
 
-export function restrictionsPage(): void {
-  draw("restrictions", () => screen({ title: "Sanctions restrictions", lead: `Version ${DECLARATION_VERSION}`, back: SEARCH_URL },
-    el("p", {}, "You confirm that these restrictions do not apply to you by ticking the box when you buy or register a name."),
-    el("p", {}, "SimpleX names cannot be bought or registered by:"),
-    el("ul", { class: "restricted" }, RESTRICTED.map((text) => el("li", {}, text)))))
+function showRestrictions(): void {
+  showPopup(RESTRICTIONS_KEY, [
+    el("h2", { id: POPUP_TITLE }, RESTRICTIONS.title),
+    el("span", { class: "soft" }, `Version ${RESTRICTIONS.version}`),
+    el("div", { class: "terms-text" }, el("p", {}, RESTRICTIONS.intro), el("p", {}, RESTRICTIONS.lead),
+      el("ul", { class: "restricted" }, RESTRICTIONS.restricted.map((text) => el("li", {}, text)))),
+  ], null)
 }
 
 export function declarationCheck(declared: boolean, disabled: boolean, declare: (declared: boolean) => void): HTMLLabelElement {
   const box = el("input", { type: "checkbox", checked: declared, disabled, "data-focus": "declared" })
   box.addEventListener("change", () => declare(box.checked))
-  const restrictions = el("a", { href: RESTRICTIONS_URL, target: "_blank", rel: "noopener" }, "sanctions")
-  return el("label", { class: "check terms" }, box, el("span", { class: "box" }), el("span", {}, "I confirm that ", restrictions, " do not apply to me."))
+  const restrictions = el("button", { class: "text-link", type: "button", "aria-haspopup": "dialog", "data-focus": RESTRICTIONS_KEY, onclick: showRestrictions }, "sanctions")
+  return el("label", { class: "check terms" }, box, el("span", { class: "box" }), el("span", {}, "I confirm that ", restrictions, " don't apply to me."))
 }
 
 const TERMS_CHANGED = "The Names Conditions changed. Please accept them to continue."
