@@ -471,6 +471,9 @@ function orderLine(s: OrderState): Kid[] {
   return [label ? nameText(label, readSite().tld) : UNKNOWN_NAME, SEP, ...termLine(s)]
 }
 
+// under the action of each screen that takes the payment
+const keepNote = () => el("span", { class: "note keep-note" }, "Keep the page open until the name is registered.")
+
 const TICKER: Record<"btc" | "xmr", string> = { btc: "BTC", xmr: "XMR" }
 const WALLET = "Open in wallet"
 
@@ -663,6 +666,7 @@ function buildPayCrypto(s: OrderState, signal: AbortSignal): HTMLElement {
     note,
     insteadLine(inv),
     turnOff(payDetails, nameTaken()),
+    keepNote(),
     // a wait the tab is in shows why the link does nothing until it is over
     actionNote(s, partial ? null : signal))
 }
@@ -739,7 +743,7 @@ function buildPayCard(s: OrderState): HTMLElement {
   payButton = setAction(btn(`Pay ${dollars(invoice.amount)}`, "", () => void payByCard()), s.busy === "card", card === null || nameTaken())
   payButton.dataset.focus = "pay"
   // Stripe's note is under Pay and Cancel, so the form fits above Pay
-  const alt = el("span", {}, cancelLink(s), el("span", { class: "note stripe-note" }, STRIPE_NOTE))
+  const alt = el("span", {}, cancelLink(s), el("span", { class: "note stripe-note" }, STRIPE_NOTE), keepNote())
   return screen({ title: "Pay by card", lead: orderLine(s), action: payButton, alt }, notice, form)
 }
 

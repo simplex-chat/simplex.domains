@@ -25,7 +25,7 @@ import { holdEnd, holdEnder, holdFrom, holding, holdNotice, tabHold } from "./ho
 import { methodRadios, openedInstead, orderCardOf, REFUSED_LINK, REPLACE_LINK } from "./order.ts"
 import { readOrder } from "./search.ts"
 import { loadNextRouteAfresh } from "./served-mode.ts"
-import { CANT_SHOW, commitLink, communityCheck, NO_ORDERS, termsBox, termsChangedLine, termsText } from "./terms.ts"
+import { CANT_SHOW, commitLink, communityCheck, NO_ORDERS, termsChangedLine, termsCheck, termsText } from "./terms.ts"
 
 const CHECKOUT_NOTE = "checkout-note"
 const SAVED_LABEL = "I have saved my name code"
@@ -213,7 +213,8 @@ function payButton(s: CheckoutState, blocked: boolean): HTMLButtonElement {
 function agreement({ checkout: c, sending }: CheckoutState): HTMLElement | null {
   if (c.community) return null
   const agree = (agreed: boolean) => { if (!state.sending && !act({ type: "agreed", agreed })) refresh() }
-  return termsBox({ terms: c.terms, community: c.community, agreed: c.agreed, changed: c.termsChanged === true, label: c.label, tld: c.chain.tld, chainId: c.chain.chainId, disabled: sending }, agree, "pay")
+  return el("div", { class: "mid" }, el("div", { class: "above" }, c.termsChanged ? termsChangedLine("pay") : null),
+    termsCheck({ terms: c.terms, community: c.community, agreed: c.agreed, changed: false, label: c.label, tld: c.chain.tld, chainId: c.chain.chainId, disabled: sending }, agree))
 }
 
 function payNote(s: CheckoutState, blocked: boolean, signal: AbortSignal): HTMLElement {
@@ -298,7 +299,7 @@ function buildReview(s: CheckoutState, signal: AbortSignal): HTMLElement {
         : line("bad", "alert", `${c.codeError} Pay for the name here, or `, el("a", { href: CODE_URL }, "check another code"), "."),
       !paid ? null : blocked ? waitingNotice(blocked) : methodsBlock(s),
       codeBlock(s),
-      !paid || blocked ? null : el("div", { class: "notes" }, el("p", {}, "After paying, keep this page open until the name is registered. ", eth))),
+      !paid || blocked ? null : el("div", { class: "notes" }, el("p", {}, "Keep this page open after paying. ", eth, "."))),
     payNote(s, blocked !== null, signal),
     agreement(s))
 }
