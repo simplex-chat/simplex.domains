@@ -3,9 +3,9 @@
 # Built from the simplex.domains repository root, as compose.yaml does: the page's fonts and images live there.
 
 FROM node:24-bookworm AS contracts
-ARG ENS_CONTRACTS_COMMIT=ebf76989ec5cab1c7dd49085b4c18faf303657d0
+ARG ENS_CONTRACTS_COMMIT=a46cdead88097d424142317567962a15fb0f40f4
 WORKDIR /src/ens-contracts
-RUN git clone https://github.com/simplex-network/ens-contracts.git . \
+RUN git clone https://github.com/evgeny-simplex/ens-contracts.git . \
  && git checkout "$ENS_CONTRACTS_COMMIT"
 RUN npx --yes pnpm@9 install --frozen-lockfile --ignore-scripts && npx hardhat compile
 
