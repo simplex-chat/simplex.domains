@@ -392,9 +392,9 @@ export function methodRadios(chosen: api.Method, unavailable: api.Method[], disa
     e.preventDefault()
   }
   const radios = METHODS.map((m) => {
-    const [on, off] = [m === chosen, unavailable.includes(m)]
-    const radio = el("div", { class: "method", role: "radio", "data-method": m, "data-focus": `method-${m}`, "aria-checked": String(on), "aria-disabled": off || disabled ? "true" : undefined,
-      tabindex: on ? "0" : "-1", onclick: () => choose(m), onkeydown: (e: Event) => keyed(e as KeyboardEvent, m) },
+    const off = unavailable.includes(m)
+    const radio = el("div", { class: "method", role: "radio", "data-method": m, "data-focus": `method-${m}`, "aria-checked": String(m === chosen && !off), "aria-disabled": off || disabled ? "true" : undefined,
+      tabindex: m === chosen ? "0" : "-1", onclick: () => choose(m), onkeydown: (e: Event) => keyed(e as KeyboardEvent, m) },
     methodMark(m), el("b", {}, methodName(m)))
     return off ? withTip(radio, `method-${m}-tip`, `${unavailableNow(m)}.`) : radio
   })

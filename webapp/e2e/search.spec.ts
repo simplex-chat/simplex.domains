@@ -164,6 +164,7 @@ test("Check your order follows the methods the service lists while it is open: w
   await search(page, uniqueLabel("none"))
   await toReview(page)
   for (const name of ["Card", "Bitcoin", "Monero"]) await expect(page.getByRole("radio", { name })).toHaveAttribute("aria-disabled", "true")
+  await expect(page.getByRole("radio", { checked: true }), "the buyer's method, disabled, is not drawn chosen").toHaveCount(0)
   await expect(onStep(page).locator(".line")).toHaveCount(0)
   await expect(payButton(page)).toHaveAccessibleName(/^Pay \$\d+$/)
   await expect(payButton(page)).toBeDisabled()

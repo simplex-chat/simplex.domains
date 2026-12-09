@@ -2720,6 +2720,7 @@ screen(3246, "presale-queue-method-off", async (r) => {
   await r.page.reload()
   await heading(r.page, QUEUE_HEADING)
   await expect(r.page.getByRole("radio", { name: "Bitcoin" })).toHaveAttribute("aria-disabled", "true")
+  await expect(r.page.getByRole("radio", { name: "Bitcoin" })).toHaveAttribute("aria-checked", "false")
 })
 screen(3248, "order-card-form-failed-method-off", async (r) => {
   await startOrder(r.page, r.id, { method: "card" })
