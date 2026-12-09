@@ -822,6 +822,7 @@ a[aria-disabled="true"] { opacity: .6; cursor: default; }
   .screen-body:has(> .stripe) > .name-check { padding-block: 5px; line-height: 1.4; }
   /* the name-is-yours screen tighter, so Edit links fits its frame under a name of 63 m letters, the widest */
   .screen-body:has(> .yours-edit) { --body-gap: 12px; }
+  .screen-head:has(h1 .nt:not(.whole)) + .screen-body:has(> .yours-edit) { --body-gap: 6px; }
   /* a QR is for another device; a phone opens its wallet from the link under the address */
   .qr-grid { grid-template-columns: minmax(0, 1fr); }
   .qr-grid > .qr { display: none; }
