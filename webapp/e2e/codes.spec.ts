@@ -984,7 +984,7 @@ test("the registering page's clock tells the time left from the commit's wait", 
   }, registrationId))
   await page.reload()
   await expect(page.locator(".countdown b")).toHaveText(/^3:[12]\d$/)
-  await expect(page.locator(".countdown + .keep-note")).toHaveText("Keep the page open until the name is registered.")
+  await expect(page.locator(".screen-head .lead")).toHaveText("Keep this page open until the name is registered.")
   await page.unrouteAll({ behavior: "ignoreErrors" })
 })
 
