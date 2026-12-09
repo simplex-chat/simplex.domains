@@ -298,7 +298,7 @@ function buildCommunity(s: CheckoutState): HTMLElement {
 function buildReview(s: CheckoutState, signal: AbortSignal): HTMLElement {
   const c = s.checkout
   const blocked = blockedBy(s)
-  // the other way to pay, under the methods; the invoice's page says to keep it open
+  // the other way to pay ends the note under the methods
   const eth = el("a", { class: "nowrap", href: DAPP_URL, target: "_blank", rel: "noopener" }, "Pay with ETH")
   return screen({ title: "Check your order", back: checkoutUrl(c.community ? "community" : "code"), action: payButton(s, blocked !== null) },
     el("div", { class: "review" }, orderCard(c, s.codesOnly),
@@ -306,7 +306,7 @@ function buildReview(s: CheckoutState, signal: AbortSignal): HTMLElement {
         : line("bad", "alert", `${c.codeError} Pay for the name here, or `, el("a", { href: CODE_URL }, "check another code"), "."),
       !paid(s) ? null : blocked ? waitingNotice(blocked) : methodsBlock(s),
       codeBlock(s),
-      !paid(s) || blocked ? null : el("div", { class: "notes" }, el("p", {}, eth))),
+      !paid(s) || blocked ? null : el("div", { class: "notes" }, el("p", {}, "Keep this page open after paying. ", eth, "."))),
     payNote(s, blocked !== null, signal),
     agreement(s))
 }
