@@ -734,8 +734,11 @@ export async function invoiceOrderAs(owner: Address, command: Record<string, unk
   return invoiceOrder(order, method, command, declaration)
 }
 
+// the service's column holds 32 bits
+const LAST_DECLARATION = 2147483647
+
 function declarationOf(v: unknown): number {
-  if (!Number.isInteger(v) || (v as number) < 1) throw badRequest()
+  if (!Number.isInteger(v) || (v as number) < 1 || (v as number) > LAST_DECLARATION) throw badRequest()
   return v as number
 }
 
