@@ -51,6 +51,7 @@ describe.skipIf(!DIR)("the names page reads the service's recorded answers", () 
     expect(configOf(fixture("config").body)?.names?.codesOnly).toBe(false)
     expect(configOf(fixture("config-codes-only").body)?.names?.codesOnly).toBe(true)
     expect(configOf(fixture("config").body)?.names?.methods).toEqual(["card", "btc", "xmr"])
+    expect(configOf(fixture("config").body)?.stripePublishableKey).toBe("pk_test_names")
   })
 
   it.each([
