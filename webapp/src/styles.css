@@ -482,7 +482,7 @@ html.dark .cd-big { color: oklch(0.97 0.014 260); }
 .tipped > .tip { position: absolute; bottom: calc(100% + 6px); left: 50%; z-index: 1; width: max-content; max-width: min(300px, calc(100vw - 48px)); padding: 8px 12px;
   border-radius: 10px; background: var(--ink); color: var(--surface); font-size: var(--fs-small); font-weight: 500; line-height: 1.4; text-align: center;
   white-space: normal; transform: translateX(-50%); pointer-events: none; visibility: hidden; opacity: 0; transition: opacity var(--fast), visibility var(--fast); }
-.tipped:hover > .tip { visibility: visible; opacity: 1; }
+.tipped:is(:hover, .tapped) > .tip { visibility: visible; opacity: 1; }
 .pay-with, .code-entry, .link-fields, .forget { --block-gap: 12px; display: grid; gap: var(--block-gap); }
 /* an empty verdict or note stays in the accessibility tree, so its next words are announced; in a column, unlike a grid,
    its negative margin takes back the gap */

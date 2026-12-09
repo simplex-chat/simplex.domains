@@ -179,6 +179,22 @@ test("Check your order follows the methods the service lists while it is open: w
   await expect(page.getByRole("radio", { name: "Bitcoin" }), "the buyer's method, which was not listed").toHaveAttribute("aria-checked", "true")
 })
 
+test.describe("on a touch screen", () => {
+  test.use({ hasTouch: true })
+
+  test("a tap on the disabled Pay or on a disabled method shows its tooltip, and a tap elsewhere hides it", async ({ page }) => {
+    await withMethods(page, () => [])
+    await search(page, uniqueLabel("tap"))
+    await toReview(page)
+    await payButton(page).tap({ force: true })
+    await expect(page.getByRole("tooltip")).toHaveText("Payments are unavailable right now. Please try again in a few minutes.")
+    await page.getByRole("radio", { name: "Bitcoin" }).tap({ force: true })
+    await expect(page.getByRole("tooltip")).toHaveText("Bitcoin is unavailable right now.")
+    await onStep(page).getByRole("heading", { name: "Check your order" }).tap()
+    await expect(page.getByRole("tooltip")).toHaveCount(0)
+  })
+})
+
 test("a name registered by someone else while its order is checked says so at Pay", async ({ page, request }) => {
   const label = uniqueLabel("gone")
   await search(page, label)

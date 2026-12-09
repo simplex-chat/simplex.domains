@@ -118,6 +118,14 @@ async function cameraPage({ baseURL, id, now }: Reach, grant: boolean): Promise<
   return context.newPage()
 }
 
+async function touchPage({ browser, baseURL, id, now }: Reach): Promise<Page> {
+  const context = await browser.newContext({ baseURL, viewport: SIZES[1][1], hasTouch: true, reducedMotion: "reduce", timezoneId: "UTC", locale: "en-US" })
+  opened.push(context)
+  await context.clock.install({ time: now * 1000 })
+  await context.addInitScript(seedPageRandom, `${id} touch`)
+  return context.newPage()
+}
+
 const label = (id: string) => id
 const shown = (page: Page, text: string | RegExp) => expect(onStep(page).getByText(text).first()).toBeVisible({ timeout: REGISTRATION_MS })
 const heading = (page: Page, name: string | RegExp) => expect(onStep(page).getByRole("heading", { name })).toBeVisible({ timeout: REGISTRATION_MS })
@@ -2735,4 +2743,13 @@ screen(3252, "checkout-review-methods-none-tip", async (r) => {
   await toReview(r.page)
   await expect(payButton(r.page)).toBeDisabled()
 }, { sizes: ["desktop"], before: "desktop", hover: payButton })
+screen(3254, "checkout-review-methods-none-tapped", async (r) => {
+  const phone = await touchPage(r)
+  await withMethods(phone, () => [])
+  await search(phone, r.id)
+  await toReview(phone)
+  await payButton(phone).tap({ force: true })
+  await expect(phone.getByRole("tooltip")).toBeVisible()
+  return phone
+}, { sizes: ["phone"] })
 
