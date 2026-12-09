@@ -374,8 +374,8 @@ export function orderCardOf(o: CardOrder): HTMLElement {
   return el("section", { class: "card order" },
     el("div", { class: "row" }, rowName(o.label, o.tld, o.community, "community"), side),
     el("div", { class: "table" },
-      row("Term", term(o.years, o.termStart, now)),
-      row("Registered until", dateOf(termEnd(o.years, o.termStart, now))),
+      row("Name active for", term(o.years, o.termStart, now)),
+      row("until", dateOf(termEnd(o.years, o.termStart, now))),
       o.total === null ? el("div", { class: "trow total" }, el("span", {}, "Free SimpleX name")) : row("Total", o.total, "total"),
       o.hint === null ? null : el("p", { class: "hint" }, o.hint)))
 }
@@ -838,7 +838,7 @@ function closedAction(s: OrderState, closed: ClosedCase): HTMLButtonElement {
   if (codesOnly()) return codeAction()
   if (closed === "paid-late") return btn("Search a name", "quiet", () => go(searchLink("")))
   if (closed === "cancelled") {
-    const again = setAction(btn("Order the name again", "", () => void orderAgain(record)), s.busy === "reorder", s.hold !== null)
+    const again = setAction(btn("Order again", "", () => void orderAgain(record)), s.busy === "reorder", s.hold !== null)
     again.dataset.focus = "reorder"
     return again
   }
@@ -1016,7 +1016,7 @@ function reorder(): void {
 
 function buildPriceChanged({ record, invoice, price }: OrderState): HTMLElement {
   const { label } = record!
-  return outcome({ tone: "warn", icon: "alert", title: "The price changed", text: ["The price of ", nameText(label, readSite().tld), ` changed to ${dollars(price!)}.`],
+  return outcome({ tone: "warn", icon: "alert", title: "The price changed", text: `The total for this order changed to ${dollars(price!)}.`,
     action: btn("Search again", "", () => go(searchLink(label))), reference: invoice!.invoiceId })
 }
 
@@ -1089,7 +1089,7 @@ async function orderFailed(e: unknown, gen: number, record: store.OrderRecord, m
   if (e instanceof api.ApiError && e.code === "provider_unavailable") {
     return dispatch({ type: "reorder-failed", note: waiting ? warning(`${methodName(method)} is unavailable right now. Please choose another way to pay.`)
       : { tone: "warn", icon: "alert", title: `${methodName(method)} is unavailable right now`,
-        text: "Please ", link: { text: "order the name again", href: searchLink(record.label), after: " to pay another way." } } })
+        text: "Please ", link: { text: "order again", href: searchLink(record.label), after: " to pay another way." } } })
   }
   if (holdOn(e, LIMITED_LEAD, gen)) return
   dispatch({ type: "reorder-failed", note: waiting ? warning("The payment method was not changed. Please try again in a moment.")
@@ -1217,7 +1217,7 @@ function buildRegistered(s: OrderState): HTMLElement {
   // the code's QR is under everything, there only while the code is shown
   const qr = el("div", { class: "code-qr" })
   const { tld } = readSite()
-  return screen({ title: [label ? gradName(label, tld) : "The name", " is\u00a0yours"], lead: registeredLead(view) },
+  return screen({ title: [label ? gradName(label, tld) : "The name", " is\u00a0registered"], lead: registeredLead(view) },
     code ? [el("div", { class: "card use" }, el("h2", {}, "Use your name in the app"),
       el("p", {}, "In SimpleX, open Your SimpleX address, tap Set SimpleX name and enter ", nameText(label ?? "", tld, "."), " For a channel, set it in the channel's profile.")),
     el("p", { class: "note center" }, NAME_CODE_NOTE),

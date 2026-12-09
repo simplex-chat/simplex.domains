@@ -85,8 +85,8 @@ export function saleWords(sale: Sale | undefined): SaleWords | null {
   if (!sale || !presaleStarted(sale) || (sale.open && sale.waiting === 0)) return null
   const left = sale.opensAt - serviceSeconds()
   const rest = sale.waiting > 0 ? ` · ${waitingText(sale.waiting)}` : ""
-  if (sale.open) return { lead: "The sale is open", time: "", rest }
-  return left > 0 ? { lead: "The sale opens in ", time: longClock(left), rest } : { lead: "The sale is opening…", time: "", rest }
+  if (sale.open) return { lead: "Registration is open", time: "", rest }
+  return left > 0 ? { lead: "Registration opens in ", time: longClock(left), rest } : { lead: "Registration is opening…", time: "", rest }
 }
 
 const say = (node: HTMLElement, text: string) => { if (node.textContent !== text) node.textContent = text }

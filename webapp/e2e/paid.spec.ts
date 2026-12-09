@@ -306,7 +306,7 @@ test("a purchase walks the steps a buyer expects, and the links set before payin
   await expect(step.locator(".screen-body > .review + [role=status] + .mid")).toHaveCount(1)
   await expect(step.locator(".card.order .name")).toHaveText(`${label}.simplex`)
   // the term holds the free days until the paid years start, which are folded into it
-  await expect(step.locator(".card.order .trow")).toHaveText([/^Term2 years and (\d{2,} days|1 day)Early adopter bonus: your 2 years start on 1\u00a0January 2027\.$/, /^Registered until31\u00a0December 2028$/, /^Total\$\d+$/])
+  await expect(step.locator(".card.order .trow")).toHaveText([/^Name active for2 years and (\d{2,} days|1 day)Early adopter bonus: your 2 years start on 1\u00a0January 2027\.$/, /^until31\u00a0December 2028$/, /^Total\$\d+$/])
   // each link as the chat it opens, read only
   await expect(step.locator(".card.order .chat")).toHaveCount(2)
   await expect(step.getByRole("button", { name: "Contact F1Y8m3, contact address" })).toBeVisible()
@@ -496,7 +496,7 @@ test("a term that has started has no free days, so no bonus or hint, which come 
   const startAt = (at: number) => page.evaluate(([key, start]) => sessionStorage.setItem(key as string, JSON.stringify({ ...JSON.parse(sessionStorage.getItem(key as string)!), termStart: start })), [CHECKOUT_KEY, at])
   await startAt(Math.floor(Date.now() / 1000) - 86400)
   await page.reload()
-  await expect(onStep(page).locator(".trow").first()).toHaveText("Term2 years")
+  await expect(onStep(page).locator(".trow").first()).toHaveText("Name active for2 years")
   await expect(bonusOf(page)).toHaveCount(0)
   await expect(onStep(page).locator("[role=tooltip]")).toHaveCount(0)
   await startAt(termStart)
@@ -851,7 +851,7 @@ test("a cancelled invoice leads back to its name to order again, and expired inv
 
   // ordering again opens Check your order with the same name code, saved already; nothing is ordered until Pay
   const ownerCode = await orderOwnerCode(page, invoiceId)
-  await page.getByRole("button", { name: "Order the name again" }).click()
+  await page.getByRole("button", { name: "Order again" }).click()
   await expect(onStep(page).getByRole("heading", { name: "Check your order" })).toBeVisible()
   expect(await checkoutOwnerCode(page), "the same name code").toBe(ownerCode)
   expect(cancels).toHaveLength(1)

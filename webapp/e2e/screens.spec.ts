@@ -456,7 +456,7 @@ screen(150, "home-available-code-short", async (r) => {
 screen(162, "home-available-terms-unreadable", async ({ page, request, id }) => {
   await control(request, "general-terms", { link: UNREADABLE_TERMS })
   await search(page, id)
-  await shown(page, "Names can't be ordered right now.")
+  await shown(page, "Names can't be registered right now.")
 })
 screen(164, "home-own-unpaid-order", async ({ page, id }) => {
   await startOrder(page, id, { method: "btc" })
@@ -619,7 +619,7 @@ screen(218, "home-select-code-short", async (r) => {
 })
 screen(220, "home-select-paid-other-price", async (r) => {
   await selectTo(r, `${r.id}-from`, "hsdear7")
-  await shown(r.page, "Your payment covers names at $100 for 2 years.")
+  await shown(r.page, "Your payment covers $100 for 2 years.")
 })
 const selectReview = async (r: Reach) => {
   await selectPaid(r, `${r.id}-from`)
@@ -698,7 +698,7 @@ screen(268, "home-select-terms-unreadable", async (r) => {
   await selectPaid(r, `${r.id}-from`)
   await control(r.request, "general-terms", { link: UNREADABLE_TERMS })
   await searchHere(r.page, r.id)
-  await shown(r.page, "Names can't be ordered right now.")
+  await shown(r.page, "Names can't be registered right now.")
 })
 
 // --- checkout
@@ -1175,9 +1175,9 @@ screen(1224, "checkout-status-failed-retrying", async (r) => {
   await press(r.page, "Try again")
   await expect(onStep(r.page).getByRole("button", { name: "Try again" })).toHaveAttribute("aria-busy", "true")
 })
-screen(1226, "checkout-status-unavailable", (r) => refusedOrder(r, () => control(r.request, "general-terms", { link: UNREADABLE_TERMS }), "Names can't be ordered right now"))
+screen(1226, "checkout-status-unavailable", (r) => refusedOrder(r, () => control(r.request, "general-terms", { link: UNREADABLE_TERMS }), "Names can't be registered right now"))
 screen(1228, "checkout-status-unavailable-retrying", async (r) => {
-  await refusedOrder(r, () => control(r.request, "general-terms", { link: UNREADABLE_TERMS }), "Names can't be ordered right now")
+  await refusedOrder(r, () => control(r.request, "general-terms", { link: UNREADABLE_TERMS }), "Names can't be registered right now")
   await r.page.route(NAMES, onCommand("order", held))
   await press(r.page, "Try again")
   await expect(onStep(r.page).getByRole("button", { name: "Try again" })).toHaveAttribute("aria-busy", "true")
@@ -1773,7 +1773,7 @@ screen(2244, "order-reorder-name-unchecked", async ({ page, id }) => {
   await press(page, "Cancel this invoice")
   await heading(page, "Invoice closed")
   await page.route("**/api/name/**", (route) => answer(route, 503, "unavailable"))
-  await press(page, "Order the name again")
+  await press(page, "Order again")
   await shown(page, "A new invoice was not created.")
 })
 screen(2246, "order-price-changed", async (r) => {
@@ -2385,7 +2385,7 @@ screen(3130, "names-edit-expired-from", async (r) => {
 })
 screen(3132, "names-edit-expired-taken", async (r) => {
   await editFaked(r, { phase: registeredPhase(r.now - 100 * 86400) }, (order) => registeredFor(order, r.now + YEAR_S, OTHER_OWNER))
-  await shown(r.page, "This name has another owner")
+  await shown(r.page, "This name was registered by someone else")
 })
 screen(3133, "names-edit-ended", async (r) => {
   const { registrationId } = await codeOrder(r, r.id)
@@ -2397,7 +2397,7 @@ screen(3133, "names-edit-ended", async (r) => {
 screen(3134, "names-edit-other-owner", async (r) => {
   const expiresAt = START_S + 2 * YEAR_S
   await editFaked(r, { phase: registeredPhase(expiresAt) }, (order) => registeredFor(order, expiresAt, OTHER_OWNER))
-  await shown(r.page, "This name has another owner")
+  await shown(r.page, "This name is controlled by another key")
 })
 screen(3136, "names-edit-elsewhere", async (r) => {
   const registrationId = await registered(r, r.id)
@@ -2576,7 +2576,7 @@ screen(3200, "landing", async ({ page }) => {
   await page.goto("/")
   await expect(page.locator("body > main > .launch")).toBeVisible()
 })
-for (const [slot, panel, title] of [[3202, "invest", "Invest to claim your name before the sale"], [3204, "trademarks", "Own a trademark?"],
+for (const [slot, panel, title] of [[3202, "invest", "Invest to claim your name before launch"], [3204, "trademarks", "Own a trademark?"],
   [3208, "updates", "Get launch updates"]] as const) {
   screen(slot, `landing-${panel}`, async ({ page }) => {
     await page.goto(`/#${panel}`)
@@ -2626,7 +2626,7 @@ screen(3216, "presale-queue-opening", async (r) => {
   await queued(r)
   await presale(r, -60, false)
   await r.page.reload()
-  await shown(r.page, "The sale is opening…")
+  await shown(r.page, "Registration is opening…")
 })
 screen(3218, "presale-queue-closed", async (r) => {
   await queued(r)

@@ -4,7 +4,7 @@ import { onStep, test } from "./helpers.ts"
 const TWO_DAYS_BEFORE = Date.UTC(2026, 11, 10, 17, 59, 58)
 const LAUNCH = "body > main > .launch"
 const PANELS = [
-  ["invest", "Invest to claim your name before the sale"],
+  ["invest", "Invest to claim your name before launch"],
   ["trademarks", "Own a trademark?"],
   ["updates", "Get launch updates"],
 ] as const

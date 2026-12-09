@@ -571,7 +571,7 @@ export const answersReserved = (page: Page, label: string) =>
   page.route(`**/api/name/${hex(labelHash(label))}*`, (route) => route.fulfill({ json: { found: { type: "reserved" } } }))
 
 export async function waitRegistered(page: Page, label: string): Promise<void> {
-  await expect(page.getByRole("heading", { name: `${label}.simplex is yours` })).toBeVisible({ timeout: REGISTRATION_MS })
+  await expect(page.getByRole("heading", { name: `${label}.simplex is registered` })).toBeVisible({ timeout: REGISTRATION_MS })
 }
 
 export const CHAIN = { resolver: "0x8A791620dd6260079BF849Dc5567aDC3F2FdC318", sponsor: "0x0B306BF915C4d645ff596e518fAf3F9669b97016", chainId: 31337, tld: "simplex" }

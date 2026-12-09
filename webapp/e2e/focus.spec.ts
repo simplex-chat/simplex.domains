@@ -163,7 +163,7 @@ test("a registration's stages are said as each is reached, not each second of th
   await search(page, uniqueLabel("stages"))
   await toReview(page)
   await onStep(page).getByRole("button", { name: "Register with your code" }).click()
-  await expect(page.getByRole("heading", { name: /is yours$/ })).toBeVisible({ timeout: REGISTRATION_MS })
+  await expect(page.getByRole("heading", { name: /is registered$/ })).toBeVisible({ timeout: REGISTRATION_MS })
   const stages = (await said(page)).filter((t) => ["Committing", "Waiting", "Registering"].includes(t))
   expect(stages.filter((t) => t === "Waiting"), "the wait said once").toHaveLength(1)
   expect(stages).toContain("Committing")

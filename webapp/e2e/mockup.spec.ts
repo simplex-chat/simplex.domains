@@ -202,7 +202,7 @@ test("a heading's name too long for a line at the heading's size draws it smalle
     const order = await keepOrder(page, `reg-h${i}`, null, label)
     await page.route(NAMES, onCommand("readRegistration", (route) => route.fulfill({ json: registrationView(order, { phase: registeredPhase(EXPIRES_AT), commitTx: "0x02", registerTx: "0x03" }) }), `reg-h${i}`))
     await page.goto(`/?registration=reg-h${i}`)
-    const heading = page.getByRole("heading", { name: `${label}.simplex is yours` })
+    const heading = page.getByRole("heading", { name: `${label}.simplex is registered` })
     await expect(heading).toBeVisible()
     for (const [j, size] of [LAPTOP, PHONE].entries()) {
       await page.setViewportSize(size)

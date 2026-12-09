@@ -793,7 +793,7 @@ test(`the name-is-yours screen fits both windows for a name of ${MAX_LABEL_LENGT
   const label = "m".repeat(MAX_LABEL_LENGTH)
   const { registrationId } = await fakeRegisteredName(page, label, { contact: contactLink("Y1"), channel: "" })
   await page.goto(`/?registration=${registrationId}`)
-  await expect(page.getByRole("heading", { name: `${label}.simplex is yours` })).toBeVisible()
+  await expect(page.getByRole("heading", { name: `${label}.simplex is registered` })).toBeVisible()
   await expect(onStep(page).getByRole("button", { name: "Edit links" })).toBeVisible()
   await fitsWindow(page, `long-${MAX_LABEL_LENGTH}-m-registered`)
 })

@@ -279,7 +279,7 @@ function buildCommunity(s: CheckoutState): HTMLElement {
   const text = !read ? el("p", { class: "note center" }, "Loading the terms…")
     : read.text === null ? line("bad", "alert", CANT_SHOW)
     : [termsText(read.text), commitLink(c.terms, c.chain.chainId)]
-  return screen({ title: "Community terms", lead: [nameText(c.label, c.chain.tld), " is a community name. Its owner accepts these conditions."], back: checkoutUrl("code"),
+  return screen({ title: "Community terms", lead: [nameText(c.label, c.chain.tld), " is a community name. Whoever registers it accepts these conditions."], back: checkoutUrl("code"),
     action: continueButton(() => go(checkoutUrl("review")), !c.accepted) },
     c.termsChanged ? termsChangedLine("continue") : null,
     text,
@@ -295,7 +295,7 @@ function buildReview(s: CheckoutState, signal: AbortSignal): HTMLElement {
   return screen({ title: "Check your order", back: checkoutUrl(c.community ? "community" : "code"), action: payButton(s, blocked !== null) },
     el("div", { class: "review" }, orderCard(c, s.codesOnly),
       !c.codeError ? null : c.order ? line("bad", "alert", c.codeError) : s.codesOnly ? line("bad", "alert", `${c.codeError} Enter another code.`)
-        : line("bad", "alert", `${c.codeError} Pay for the name here, or `, el("a", { href: CODE_URL }, "check another code"), "."),
+        : line("bad", "alert", `${c.codeError} Pay here, or `, el("a", { href: CODE_URL }, "check another code"), "."),
       !paid ? null : blocked ? waitingNotice(blocked) : methodsBlock(s),
       codeBlock(s),
       !paid || blocked ? null : el("div", { class: "notes" }, el("p", {}, "After paying, keep this page open until the name is registered. ", eth))),
@@ -305,7 +305,7 @@ function buildReview(s: CheckoutState, signal: AbortSignal): HTMLElement {
 
 function buildPriceChanged({ checkout: c }: CheckoutState): HTMLElement {
   return outcome({ tone: "warn", icon: "alert", title: "The price changed",
-    text: ["The price of ", nameText(c.label, c.chain.tld), ` changed to ${dollars(c.price)}.`],
+    text: `The total for this order changed to ${dollars(c.price)}.`,
     action: btn("Search again", "", () => go(searchLink(c.label, c.order?.registrationId))) })
 }
 
