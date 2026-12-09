@@ -515,6 +515,18 @@ test.describe(() => {
     await fitsWindow(page, "o8-too-many", frames)
     oneFrame(frames)
   })
+
+  // its letters, measured at the phone heading's smaller size and scaled up, fit the line, and at the heading's own size do not
+  test("a taken order's name a hair too wide for a phone's heading line is drawn whole on one line", async ({ page }) => {
+    await page.setViewportSize(FIT_SIZES[1])
+    const order = await keepOrder(page, "reg-hair", "inv-hair", "fitbalmxfoot656p")
+    const invoice = { ...invoiceOf(order, "paid", { phase: { type: "taken" }, commitTx: "0x02", balance: { amount: 10000, refunded: 0 } }), invoiceId: "inv-hair" }
+    await page.route(NAMES, onCommand("readInvoice", (route) => route.fulfill({ json: invoice }), "inv-hair"))
+    await page.route(NAMES, onCommand("readRegistration", (route) => route.fulfill({ json: invoice.registration }), "reg-hair"))
+    await page.goto("/?order=inv-hair")
+    await expect(onStep(page).getByRole("heading", { name: /^fitbalmxfoot656p\.simplex is no longer available$/ })).toBeVisible()
+    await expect.poll(() => brokenNames(page)).toEqual([])
+  })
 })
 
 test(`Edit links fits both windows with its answer, for a name of ${MAX_LABEL_LENGTH} wide letters`, async ({ page }) => {

@@ -125,15 +125,23 @@ function lettersWidth(name: Element): number {
 const WHOLE = "whole"
 
 // Marks each name in a row or a heading that fits its line whole; a heading's at the heading's own size, which styles.css
-// draws smaller for a name that does not.
+// draws smaller for a name that does not, measured with the heading set to that size, as letters do not widen in step with
+// their size.
 export function fitNames(root: Element): void {
   for (const name of root.querySelectorAll(".row > .name, h1 .nt")) {
-    const line = name.closest(".row, h1")!
+    const line = name.closest<HTMLElement>(".row, h1")!
     const style = getComputedStyle(line)
     const room = line.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight)
-    const scale = line.tagName === "H1" ? parseFloat(getComputedStyle(line.closest(".screen")!).getPropertyValue("--fs-h1")) / parseFloat(getComputedStyle(name).fontSize) : 1
-    name.classList.toggle(WHOLE, lettersWidth(name) * scale <= room)
+    name.classList.toggle(WHOLE, (line.tagName === "H1" ? atHeadingSize(line, () => lettersWidth(name)) : lettersWidth(name)) <= room)
   }
+}
+
+function atHeadingSize(heading: HTMLElement, measure: () => number): number {
+  const drawn = heading.style.fontSize
+  heading.style.fontSize = getComputedStyle(heading.closest(".screen")!).getPropertyValue("--fs-h1")
+  const width = measure()
+  heading.style.fontSize = drawn
+  return width
 }
 
 export function liveRegion(cls?: string): HTMLDivElement {
