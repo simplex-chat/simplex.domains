@@ -9,7 +9,7 @@ The page talks only to the names service under `/api`, at the origin its build n
 - `src/crypto/`: owner and prepaid codes, the wallet, the request key and its binding, the commitment and the signed messages, the sealed order.
 - `src/flow.ts`: building an order, revealing it, a name selected for an order whose name was taken first, finding a name code's order, link edits.
 - `src/api.ts`, `src/store.ts`, `src/session.ts`: the service's API, what this browser keeps, and the tab's checkout and active prepaid code.
-- `src/config.ts`: what differs between deployments, the service's mode, `open` or `codes` (`src/mode.ts`, see Codes only), and the Stripe publishable key, read from `GET /api/config` before the page draws; `index.html` preloads it while the modules load.
+- `src/config.ts`: what differs between deployments, the service's mode, `open` or `codes` (`src/mode.ts`, see Codes only), the Stripe publishable key and the payment methods whose provider is configured, read from `GET /api/config` before the page draws; `index.html` preloads it while the modules load.
 - `src/screens/`: each view's state and the reducer that moves it, with no clock, DOM, storage or network.
 - `src/views/`: `shell.ts`, the frame between `index.html`'s header and its invest note and footer (`draw` puts a screen in, `kept` keeps a node a reader types into across redraws, `screen` and `outcome` build the two kinds of screen, `asStep` gives a screen the steps' frame); `chrome.ts`, the phone's menu and the header's active code; and the views: `countdown.ts` (the home: the time left to the sale, and its panels at `#invest`, `#trademarks` and `#updates`; `#testing`, linked by released apps, opens the home), `search.ts` (the search, at `/register`), `checkout.ts` (the Links, name code, Community terms and Check your order steps), `order.ts` (payment, registration and every ending) and `names.ts` (Your names, Check your code and Edit links). `chats.ts` draws the chats a name opens, as the app's default pictures, and their popup after the app's connection alert; `links.ts` holds the link field that the Links step and Edit links share; `codes.ts` the code field of Check your code and of Check your order.
 - `src/stripe.ts`: Stripe's Payment Element, mounted when the page carries a publishable key.
@@ -167,6 +167,13 @@ Until the full launch, names are registered only with prepaid codes. The page is
 ## Presale
 
 With `[names] sale_start` set, `GET /api/config` answers `names.sale`: `presaleAt`, `opensAt`, `open` and the count of waiting orders, `waiting`. The page reads it again every minute while the tab is in view (`followSale` in `src/main.ts`).
+
+`GET /api/config` answers `names.methods`, the payment methods whose provider is configured; the page reads it
+at load (`loadConfig` in `src/config.ts`) and offers every method when it is absent. A method not listed is disabled
+and never drawn chosen, and Pay uses the buyer's method or the next listed one; with none listed, Pay is off. A closed
+invoice that offers a new one says when its method is not listed, with Get a new invoice off. A disabled method or
+coin link shows a tooltip on hover, tap or keyboard focus, and a disabled Pay or Get a new invoice on hover or tap
+(`withTip` and `tippedAction` in `src/dom.ts`, `pointerdown` in `src/main.ts`).
 
 - Before `presaleAt` the page is in `codes` mode, unless the tab holds a testing token; the home is the countdown.
 - From `presaleAt` the home is the search, with the landing's headline, and under the space for the search's answer the landing's countdown to `opensAt` with the count of waiting orders, its room kept while none wait. The countdown fills the space down to the invest note: its digits scale with the window's height, and in a short window it is one line. At `opensAt` it leaves the home; the headline and the search stay in place. On every other page a line under the header gives the time to `opensAt` and the count of waiting orders; once the sale is open, it shows while orders wait.

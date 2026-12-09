@@ -1,15 +1,15 @@
 // The checkout's steps: the links the name opens, its name code, a community name's community terms, and Check your order
 // with how it pays, and Pay.
 import * as api from "../api.ts"
-import { refreshSale } from "../config.ts"
-import { alertBox, announce, btn, codeDisplay, el, line, link, nameText, setAction } from "../dom.ts"
+import { loadedSite, refreshSale } from "../config.ts"
+import { alertBox, announce, btn, codeDisplay, el, line, link, nameText, setAction, tippedAction } from "../dom.ts"
 import * as flow from "../flow.ts"
 import { dollars, methodName } from "../format.ts"
 import type { Method } from "../icons.ts"
 import type { LinkKind } from "../names.ts"
 import { RETRY_MS } from "../screens/order.ts"
 import {
-  awaitsCode, changeOf, codeEntry, type CheckoutEvent, type CheckoutKind, type CheckoutState, initialState, reduce, screenOf, stepFor, type WaitingOrder,
+  awaitsCode, changeOf, codeEntry, type CheckoutEvent, type CheckoutKind, type CheckoutState, initialState, METHODS, methodToPay, openMethods, payingMethod, reduce, screenOf, stepFor, usableMethods, type WaitingOrder,
 } from "../screens/checkout.ts"
 import { CODES_ONLY, codesOnly } from "../mode.ts"
 import { type CheckoutStep, checkoutUrl, CODE_URL, NAMES_URL, SEARCH_URL } from "../screens/routes.ts"
@@ -36,8 +36,13 @@ const SENT_FRESH_MS = 600_000
 const years = (c: session.Checkout) => api.termYears(c.community, c.code?.years ?? c.years)
 // a card order waiting for Stripe holds a second paid order; an order with a code, or with a taken order's payment, is no second charge, so it holds none
 const blockedBy = ({ checkout, waiting, codesOnly }: CheckoutState) => checkout.code || checkout.order || codesOnly ? null : waiting
-const payLabel = (c: session.Checkout, codesOnly: boolean) => c.code || c.order?.method === "code" || codeEntry(c, codesOnly) === "field" ? "Register with your code"
-  : c.order ? "Register with your payment" : `Pay ${dollars(c.price)} with ${methodName(c.method)}`
+const paid = ({ checkout: c, codesOnly }: CheckoutState) => !(c.code || c.order || codeEntry(c, codesOnly) === "field")
+const methodless = (s: CheckoutState) => paid(s) && usableMethods(s.open, s.checkout).length === 0
+const payLabel = (s: CheckoutState) => {
+  const c = s.checkout
+  return c.code || c.order?.method === "code" || codeEntry(c, s.codesOnly) === "field" ? "Register with your code"
+    : c.order ? "Register with your payment" : methodless(s) ? `Pay ${dollars(c.price)}` : `Pay ${dollars(c.price)} with ${methodName(payingMethod(s))}`
+}
 
 function waitingCardOrder(): WaitingOrder | null {
   const order = store.orders().find((o) => o.method === "card" && o.cardSubmittedAt && o.invoiceId)
@@ -59,7 +64,7 @@ export function checkoutPage(asked: CheckoutStep): void {
   // a name code that already has an order, as one ordered again, is no pending code
   if (c.ownerCode && !store.orders().some((o) => o.ownerCode === c.ownerCode)) store.addPending({ ownerCode: c.ownerCode, label: c.label, tld: c.chain.tld, createdAt: new Date().toISOString() })
   if (!isRedraw() || shown === null || state.checkout.label !== c.label) {
-    state = initialState(c, step, codesOnly())
+    state = initialState(c, step, codesOnly(), openMethods(loadedSite()))
     shown = null
   }
   pageRoute = currentRoute()
@@ -172,16 +177,18 @@ function locked<T extends HTMLElement>(node: T, sending: boolean): T {
 }
 
 function chooseMethod(m: Method): void {
-  if (state.sending || m === state.checkout.unavailable || !act({ type: "method-chosen", method: m })) return
+  if (state.sending || !usableMethods(state.open, state.checkout).includes(m) || !act({ type: "method-chosen", method: m })) return
   focusOn(`method-${m}`)
 }
 
-function methodsBlock({ checkout: c, openOrder: order, sending }: CheckoutState): HTMLElement {
+function methodsBlock(s: CheckoutState): HTMLElement {
+  const { checkout: c, openOrder: order, sending } = s
+  const usable = usableMethods(s.open, c)
   return el("section", { class: "pay-with" },
     order ? el("p", { class: "note other-order" }, "Another order is open. ",
       el("a", { class: "nowrap", href: store.invoiceUrl(order.invoiceId) }, "Open that order")) : null,
     c.unavailable ? line("warn", "alert", `${methodName(c.unavailable)} is unavailable right now. Please choose another way to pay.`) : null,
-    methodRadios(c.method, c.unavailable, sending, chooseMethod))
+    methodRadios(payingMethod(s), METHODS.filter((m) => !usable.includes(m)), sending, chooseMethod))
 }
 
 const HAVE_CODE = "have-code"
@@ -204,10 +211,11 @@ const waitingNotice = (blocked: WaitingOrder) => el("section", { class: "pay-wit
 
 const actionLabel = (text: string, s: CheckoutState) => s.sending && !s.busy ? "Sending your order…" : text
 
-function payButton(s: CheckoutState, blocked: boolean): HTMLButtonElement {
-  const pay = btn(actionLabel(payLabel(s.checkout, s.codesOnly), s), "", () => void submitOrder())
+function payButton(s: CheckoutState, blocked: boolean): HTMLElement {
+  const pay = btn(actionLabel(payLabel(s), s), "", () => void submitOrder())
   pay.dataset.focus = "pay"
-  return setAction(pay, s.busy, blocked || s.sending || s.hold !== null || !ticked(s.checkout) || awaitsCode(s.checkout, s.codesOnly))
+  setAction(pay, s.busy, blocked || s.sending || s.hold !== null || !ticked(s.checkout) || awaitsCode(s.checkout, s.codesOnly) || methodless(s))
+  return methodless(s) ? tippedAction(pay, "pay-tip", "Payments are unavailable right now. Please try again in a few minutes.") : pay
 }
 
 function agreement({ checkout: c, sending }: CheckoutState): HTMLElement | null {
@@ -290,16 +298,15 @@ function buildCommunity(s: CheckoutState): HTMLElement {
 function buildReview(s: CheckoutState, signal: AbortSignal): HTMLElement {
   const c = s.checkout
   const blocked = blockedBy(s)
-  const paid = !(c.code || c.order || codeEntry(c, s.codesOnly) === "field")
   // the other way to pay ends the note under the methods
   const eth = el("a", { class: "nowrap", href: DAPP_URL, target: "_blank", rel: "noopener" }, "Pay with ETH")
   return screen({ title: "Check your order", back: checkoutUrl(c.community ? "community" : "code"), action: payButton(s, blocked !== null) },
     el("div", { class: "review" }, orderCard(c, s.codesOnly),
       !c.codeError ? null : c.order ? line("bad", "alert", c.codeError) : s.codesOnly ? line("bad", "alert", `${c.codeError} Enter another code.`)
         : line("bad", "alert", `${c.codeError} Pay for the name here, or `, el("a", { href: CODE_URL }, "check another code"), "."),
-      !paid ? null : blocked ? waitingNotice(blocked) : methodsBlock(s),
+      !paid(s) ? null : blocked ? waitingNotice(blocked) : methodsBlock(s),
       codeBlock(s),
-      !paid || blocked ? null : el("div", { class: "notes" }, el("p", {}, "Keep this page open after paying. ", eth, "."))),
+      !paid(s) || blocked ? null : el("div", { class: "notes" }, el("p", {}, "Keep this page open after paying. ", eth, "."))),
     payNote(s, blocked !== null, signal),
     agreement(s))
 }
@@ -397,7 +404,7 @@ async function sendOrder(): Promise<void> {
     if (location.hash.startsWith("#/checkout")) goFrom(c.searchAt, search, url)
     else go(url)
   }
-  const method = c.method
+  const method = methodToPay(c, usableMethods(state.open, c))
   const chosen = c.code ? "code" : c.order?.method ?? method
   const draft: flow.Draft = { label: c.label, links, chain: c.chain, years: years(c), termStart: c.termStart, ownerCode: c.ownerCode!, terms, method: chosen }
   const of = JSON.stringify([draft, c.code?.display ?? method, c.price])

@@ -105,6 +105,12 @@ function start(): void {
     e.preventDefault()
     e.stopImmediatePropagation()
   }, true)
+  document.addEventListener("pointerdown", (e) => {
+    if (e.pointerType === "mouse") return
+    const tapped = (e.target as Element | null)?.closest(".tipped")
+    document.querySelectorAll(".tipped.tapped").forEach((shown) => { if (shown !== tapped) shown.classList.remove("tapped") })
+    tapped?.classList.add("tapped")
+  })
   document.addEventListener("keydown", (e) => {
     if (e.key !== " " || !(e.target instanceof Element) || !e.target.matches('a[role="button"]')) return
     e.preventDefault()
