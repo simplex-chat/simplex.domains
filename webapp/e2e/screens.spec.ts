@@ -48,9 +48,10 @@ interface ScreenOptions {
   before?: Size
   covers?: string[]
   timeout?: number
+  hover?: (page: Page) => Locator
 }
 
-function screen(slot: number, id: string, reach: (r: Reach) => Promise<Page | void>, { sizes = ["desktop", "phone"], before, timeout }: ScreenOptions = {}): void {
+function screen(slot: number, id: string, reach: (r: Reach) => Promise<Page | void>, { sizes = ["desktop", "phone"], before, timeout, hover }: ScreenOptions = {}): void {
   test(id, async ({ page, request, browser, baseURL }) => {
     if (timeout) test.setTimeout(timeout)
     const now = START_S + slot * STEP_S
@@ -65,7 +66,10 @@ function screen(slot: number, id: string, reach: (r: Reach) => Promise<Page | vo
       await Promise.all([...document.fonts].map((f) => f.load().catch(() => undefined)))
       return [...document.fonts].filter((f) => !f.family.includes("fallback") && f.status !== "loaded").map((f) => `${f.family} ${f.weight}`)
     }), { message: "the page's fonts" }).toEqual([])
-    await shown.mouse.move(0, 0)
+    if (hover) {
+      await hover(shown).hover({ force: true })
+      await expect(shown.getByRole("tooltip")).toBeVisible()
+    } else await shown.mouse.move(0, 0)
     for (const [size, viewport] of SIZES.filter(([size]) => sizes.includes(size))) {
       await shown.setViewportSize(viewport)
       await expect.soft(shown).toHaveScreenshot(`${id}-${size}.png`, { fullPage: true, mask: countdowns(shown), stylePath: FLAT_BACKGROUND })
@@ -2721,4 +2725,14 @@ screen(3248, "order-card-form-failed-method-off", async (r) => {
   await heading(r.page, "Card payment not confirmed")
   await expect(onStep(r.page).getByRole("button", { name: "Pay with Monero" })).toHaveAttribute("aria-disabled", "true")
 })
+screen(3250, "checkout-review-method-off-tip", async (r) => {
+  await withMethods(r.page, () => ["card", "xmr"])
+  await review(r)
+}, { sizes: ["desktop"], before: "desktop", hover: (page) => page.getByRole("radio", { name: "Bitcoin" }) })
+screen(3252, "checkout-review-methods-none-tip", async (r) => {
+  await withMethods(r.page, () => [])
+  await search(r.page, r.id)
+  await toReview(r.page)
+  await expect(payButton(r.page)).toBeDisabled()
+}, { sizes: ["desktop"], before: "desktop", hover: payButton })
 
