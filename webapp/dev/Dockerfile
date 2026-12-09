@@ -1,9 +1,9 @@
 # syntax=docker/dockerfile:1
-# The names webapp with its whole dev backend: a local chain with the PR #51 contracts and the mock names service.
+# The names webapp with its whole dev backend: a local chain with the contracts at ENS_CONTRACTS_COMMIT and the mock names service.
 # Built from the simplex.domains repository root, as compose.yaml does: the page's fonts and images live there.
 
 FROM node:24-bookworm AS contracts
-ARG ENS_CONTRACTS_COMMIT=a46cdead88097d424142317567962a15fb0f40f4
+ARG ENS_CONTRACTS_COMMIT=4ef222f375a645b8ea61a8cc9f772a64d0c51984
 WORKDIR /src/ens-contracts
 RUN git clone https://github.com/evgeny-simplex/ens-contracts.git . \
  && git checkout "$ENS_CONTRACTS_COMMIT"
