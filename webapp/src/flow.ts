@@ -135,10 +135,10 @@ export async function revealOrder(view: api.RegistrationView, record: store.Orde
 }
 
 // A name selected for an order whose name was taken first, built on the same wallet so the same code owns it.
-export async function selectName(record: store.OrderRecord, draft: Draft, built: BuiltOrder, declaration: number): Promise<api.RegistrationView> {
+export async function selectName(record: store.OrderRecord, draft: Draft, built: BuiltOrder): Promise<api.RegistrationView> {
   const { label, links, terms } = draft
   const { labelHash: lh, length, duration, commitment, sealed, reveal } = built.request
-  const view = await api.selectName(signerOf(record.ownerCode), record.registrationId, { labelHash: lh, length, duration, commitment, sealed, terms, reveal }, declaration, draft.chain.chainId)
+  const view = await api.selectName(signerOf(record.ownerCode), record.registrationId, { labelHash: lh, length, duration, commitment, sealed, terms, reveal }, draft.chain.chainId)
   store.saveOrder({ ...record, label, ...links, paid: view.price, request: built.request, terms })
   return view
 }

@@ -31,8 +31,8 @@ async function refusal(name: string, send: () => Promise<unknown>): Promise<api.
 
 const HASH = `0x${"ab".repeat(32)}`
 const LABEL = "alicebakery"
-const VIEW_FIELDS = ["balance", "commitTx", "commitment", "community", "declaration", "disputeDays", "duration", "id", "label", "labelHash", "latePayment", "owner", "payment", "phase",
-  "price", "registerTx", "sealed", "terms", "version", "years"]
+const VIEW_FIELDS = ["balance", "commitTx", "commitment", "community", "disputeDays", "duration", "id", "label", "labelHash", "latePayment", "owner", "payment", "phase", "price",
+  "registerTx", "sealed", "terms", "version", "years"]
 
 describe.skipIf(!DIR)("the names page reads the service's recorded answers", () => {
   afterEach(() => vi.unstubAllGlobals())
@@ -150,7 +150,7 @@ describe.skipIf(!DIR)("the names page reads the service's recorded answers", () 
   })
 
   it("reads a code order refused for changed terms with the terms and the community entry now", async () => {
-    const e = await refusal("register-terms-changed", () => api.registerWithCode(SIGNER, order, "code", 1, chainId()))
+    const e = await refusal("register-terms-changed", () => api.registerWithCode(SIGNER, order, "code", chainId()))
     expect(e).toBeInstanceOf(api.TermsChanged)
     expect((e as api.TermsChanged).community).not.toBeNull()
   })
@@ -158,17 +158,17 @@ describe.skipIf(!DIR)("the names page reads the service's recorded answers", () 
   it.each([
     ["register-code-reserved", "code_reserved"], ["register-name-taken", "name_taken"], ["register-terms-unavailable", "terms_unavailable"],
   ])("reads the code order refusal %s as %s", async (name, code) => {
-    expect((await refusal(name, () => api.registerWithCode(SIGNER, order, "code", 1, chainId()))).code).toBe(code)
+    expect((await refusal(name, () => api.registerWithCode(SIGNER, order, "code", chainId()))).code).toBe(code)
   })
 
   it.each([
     ["select-registration-changed", "registration_changed"], ["select-code-expired", "code_expired"], ["select-code-invalid", "code_invalid"],
   ])("reads the selection refusal %s as %s", async (name, code) => {
-    expect((await refusal(name, () => api.selectName(SIGNER, "r1", order, 1, chainId()))).code).toBe(code)
+    expect((await refusal(name, () => api.selectName(SIGNER, "r1", order, chainId()))).code).toBe(code)
   })
 
   it("reads the order a selection met changed with the fields the mock's view has", async () => {
-    const e = await refusal("select-registration-changed", () => api.selectName(SIGNER, "r1", order, 1, chainId()))
+    const e = await refusal("select-registration-changed", () => api.selectName(SIGNER, "r1", order, chainId()))
     expect(Object.keys(e.body.registration as object).sort()).toEqual(VIEW_FIELDS)
   })
 
@@ -211,7 +211,7 @@ describe.skipIf(!DIR)("the names page reads the service's recorded answers", () 
 
   it("reads a name invoice for Bitcoin with its order's view, as made and as read again", async () => {
     answering("invoice-view-btc")
-    const ordered = await api.createOrder(SIGNER, order, "btc", 10000, 1, chainId())
+    const ordered = await api.createOrder(SIGNER, order, "btc", 10000, chainId())
     if (ordered.type !== "invoice") throw new Error("the order waits without an invoice")
     const made = ordered.invoice
     expect([made.status, made.cryptoCurrency, made.registration.phase]).toEqual(["open", "btc", { type: "unpaid" }])
@@ -231,7 +231,7 @@ describe.skipIf(!DIR)("the names page reads the service's recorded answers", () 
   })
 
   it("reads a selection of a name at another price with that name's price", async () => {
-    const e = await refusal("select-catalog-changed", () => api.selectName(SIGNER, "r1", order, 1, chainId()))
+    const e = await refusal("select-catalog-changed", () => api.selectName(SIGNER, "r1", order, chainId()))
     expect([e.code, e.body.price]).toEqual(["catalog_changed", 20000])
   })
 })

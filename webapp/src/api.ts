@@ -226,7 +226,6 @@ export interface RegistrationView {
   registerTx: string | null
   community: Community | null
   terms: AgreedTerms
-  declaration?: number | null
 }
 
 export const FAIL_REASONS = ["registryRefused", "signatureRefused", "monthEnded", "unread"] as const
@@ -314,12 +313,12 @@ export interface RequestKey { privateKey: Uint8Array; binding: string }
 export type Signer = () => RequestKey
 
 type NameCommand =
-  | { type: "order"; order: OrderFields; method: Method; price: number; reveal: RevealBody; declaration?: number }
-  | { type: "codeOrder"; order: OrderFields; code: string; reveal: RevealBody; declaration: number }
+  | { type: "order"; order: OrderFields; method: Method; price: number; reveal: RevealBody }
+  | { type: "codeOrder"; order: OrderFields; code: string; reveal: RevealBody }
   | { type: "find" }
   | { type: "readRegistration"; registrationId: string; seenVersion?: number }
   | { type: "readInvoice"; invoiceId: string; wait?: string; seenVersion?: number; seenPaid?: string; seenFull?: boolean }
-  | { type: "selectName"; registrationId: string; order: OrderFields; reveal: RevealBody; declaration: number }
+  | { type: "selectName"; registrationId: string; order: OrderFields; reveal: RevealBody }
   | { type: "reveal"; registrationId: string; reveal: RevealBody }
   | { type: "retry"; registrationId: string }
   | { type: "cancel"; invoiceId: string }
@@ -482,7 +481,7 @@ const isPhase = (v: unknown) => isObject(v) && PHASES.includes(v.type as Phase) 
 const isRegistration = (v: unknown) => isObject(v) && isText(v.id) && Number.isInteger(v.version) && isPhase(v.phase) && isText(v.labelHash)
   && nullable(v.label, isText) && isText(v.owner) && isText(v.commitment) && isText(v.sealed) && isCount(v.years) && isCount(v.duration) && isAmount(v.price)
   && isPayment(v.payment) && nullable(v.balance, isBalance) && nullable(v.latePayment, (l) => LATE_WAITS.includes(l as LateWait))
-  && nullable(v.commitTx, isText) && nullable(v.registerTx, isText) && isCommunity(v.community) && isAgreedTerms(v.terms) && optional(v.declaration, (d) => nullable(d, isCount))
+  && nullable(v.commitTx, isText) && nullable(v.registerTx, isText) && isCommunity(v.community) && isAgreedTerms(v.terms)
 const isInvoice = (v: unknown) => isObject(v) && isText(v.invoiceId) && ["open", "paid", "expired"].includes(v.status as string) && isAmount(v.amount)
   && isText(v.currency) && isText(v.expiresAt) && isRegistration(v.registration) && optional(v.amountPaid, isAmount)
   && optional(v.cryptoAmountPaid, isDecimal) && optional(v.cryptoAmountDue, isDue) && optional(v.cryptoAmount, isDecimal)
@@ -558,13 +557,13 @@ export type Ordered = { type: "invoice"; invoice: InvoiceView } | { type: "waiti
 // the testing token, and the time from which test orders get invoices, at once without one
 export interface Testing { token: string; opensAt?: number }
 
-export const createOrder = (signer: Signer, order: SentOrder, method: Method, price: number, declaration: number | undefined, chainId: number, testing: Testing | null = null) =>
-  checked<Record<string, unknown>>(signingTerms(names(signer, { type: "order", order: orderFields(order), method, price, reveal: order.reveal, declaration,
+export const createOrder = (signer: Signer, order: SentOrder, method: Method, price: number, chainId: number, testing: Testing | null = null) =>
+  checked<Record<string, unknown>>(signingTerms(names(signer, { type: "order", order: orderFields(order), method, price, reveal: order.reveal,
     ...(testing ? { testingToken: testing.token, ...(testing.opensAt === undefined ? {} : { testingOpensAt: testing.opensAt }) } : {}) }), chainId),
     (a) => isInvoice(a) || (isText(a.registrationId) && Object.keys(a).length === 1))
     .then((a): Ordered => isInvoice(a) ? { type: "invoice", invoice: clampDue(a as unknown as InvoiceView) } : { type: "waiting", registrationId: a.registrationId as string })
-export const registerWithCode = (signer: Signer, order: SentOrder, code: string, declaration: number, chainId: number) =>
-  checked<{ registrationId: string }>(signingTerms(names(signer, { type: "codeOrder", order: orderFields(order), code, reveal: order.reveal, declaration }), chainId), (a) => isText(a.registrationId))
+export const registerWithCode = (signer: Signer, order: SentOrder, code: string, chainId: number) =>
+  checked<{ registrationId: string }>(signingTerms(names(signer, { type: "codeOrder", order: orderFields(order), code, reveal: order.reveal }), chainId), (a) => isText(a.registrationId))
 
 export type ToSignRead = Extract<ToSign, { type: "read" }>
 export const signFor = (labelHash: string, owner: string) =>
@@ -590,8 +589,8 @@ export function readRegistration(signer: Signer, registrationId: string, seenVer
 
 export const reveal = (signer: Signer, registrationId: string, body: RevealBody) =>
   names<Record<string, never>>(signer, { type: "reveal", registrationId, reveal: body })
-export const selectName = (signer: Signer, registrationId: string, body: Omit<SentOrder, "owner">, declaration: number, chainId: number) =>
-  checked<RegistrationView>(signingTerms(names(signer, { type: "selectName", registrationId, order: orderFields(body), reveal: body.reveal, declaration }), chainId), isRegistration)
+export const selectName = (signer: Signer, registrationId: string, body: Omit<SentOrder, "owner">, chainId: number) =>
+  checked<RegistrationView>(signingTerms(names(signer, { type: "selectName", registrationId, order: orderFields(body), reveal: body.reveal }), chainId), isRegistration)
 export const retry = (signer: Signer, registrationId: string) => checked<RegistrationView>(names(signer, { type: "retry", registrationId }), isRegistration)
 const isFound = (r: unknown) => isObject(r) && isText(r.registrationId) && nullable(r.invoiceId, isText) && PHASES.includes(r.phase as Phase) && isText(r.createdAt)
   && isText(r.labelHash) && isText(r.sealed)

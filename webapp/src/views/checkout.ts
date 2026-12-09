@@ -25,7 +25,7 @@ import { holdEnd, holdEnder, holdFrom, holding, holdNotice, tabHold } from "./ho
 import { methodRadios, openedInstead, orderCardOf, REFUSED_LINK, REPLACE_LINK } from "./order.ts"
 import { readOrder } from "./search.ts"
 import { loadNextRouteAfresh } from "./served-mode.ts"
-import { CANT_SHOW, commitLink, communityCheck, DECLARATION_VERSION, declarationCheck, NO_ORDERS, termsChangedLine, termsCheck, termsText } from "./terms.ts"
+import { CANT_SHOW, commitLink, communityCheck, NO_ORDERS, termsChangedLine, termsCheck, termsText } from "./terms.ts"
 
 const CHECKOUT_NOTE = "checkout-note"
 const SAVED_LABEL = "I have saved my name code"
@@ -207,16 +207,14 @@ const actionLabel = (text: string, s: CheckoutState) => s.sending && !s.busy ? "
 function payButton(s: CheckoutState, blocked: boolean): HTMLButtonElement {
   const pay = btn(actionLabel(payLabel(s.checkout, s.codesOnly), s), "", () => void submitOrder())
   pay.dataset.focus = "pay"
-  return setAction(pay, s.busy, blocked || s.sending || s.hold !== null || !ticked(s.checkout) || !s.checkout.declared || awaitsCode(s.checkout, s.codesOnly))
+  return setAction(pay, s.busy, blocked || s.sending || s.hold !== null || !ticked(s.checkout) || awaitsCode(s.checkout, s.codesOnly))
 }
 
-function agreement({ checkout: c, sending }: CheckoutState): HTMLElement {
+function agreement({ checkout: c, sending }: CheckoutState): HTMLElement | null {
+  if (c.community) return null
   const agree = (agreed: boolean) => { if (!state.sending && !act({ type: "agreed", agreed })) refresh() }
-  const declare = (declared: boolean) => { if (!state.sending && !act({ type: "declared", declared })) refresh() }
-  const terms = c.community ? null
-    : termsCheck({ terms: c.terms, community: c.community, agreed: c.agreed, changed: false, label: c.label, tld: c.chain.tld, chainId: c.chain.chainId, disabled: sending }, agree)
-  return el("div", { class: "mid" }, el("div", { class: "above" }, terms && c.termsChanged ? termsChangedLine("pay") : null),
-    el("div", { class: "checks" }, terms, declarationCheck(c.declared === true, sending, declare)))
+  return el("div", { class: "mid" }, el("div", { class: "above" }, c.termsChanged ? termsChangedLine("pay") : null),
+    termsCheck({ terms: c.terms, community: c.community, agreed: c.agreed, changed: false, label: c.label, tld: c.chain.tld, chainId: c.chain.chainId, disabled: sending }, agree))
 }
 
 function payNote(s: CheckoutState, blocked: boolean, signal: AbortSignal): HTMLElement {
@@ -412,7 +410,7 @@ async function sendOrder(): Promise<void> {
         const taken = store.orderByRegistration(c.order.registrationId)
         if (!taken) return done(NAMES_URL)
         try {
-          await flow.selectName(taken, draft, built, DECLARATION_VERSION)
+          await flow.selectName(taken, draft, built)
         } catch (e) {
           const read = await readOrder(taken)
           if (!read || api.selectable(read.view)) throw e
@@ -420,13 +418,13 @@ async function sendOrder(): Promise<void> {
         return done(store.orderUrl(taken))
       }
       if (c.code) {
-        const res = await api.registerWithCode(flow.signerOf(draft.ownerCode), built.request, c.code.display, DECLARATION_VERSION, c.chain.chainId)
+        const res = await api.registerWithCode(flow.signerOf(draft.ownerCode), built.request, c.code.display, c.chain.chainId)
         // the code is the order's now, so this tab registers no other name with it
         session.dropActiveCode(c.code.display)
         store.saveOrder({ ...flow.recordFor(draft, built, "code", 0, { registrationId: res.registrationId, invoiceId: null }), years: c.code.years, prepaidCode: c.code.display })
         return done(store.orderUrl({ invoiceId: null, registrationId: res.registrationId }))
       }
-      const res = await api.createOrder(flow.signerOf(draft.ownerCode), built.request, method, c.price, DECLARATION_VERSION, c.chain.chainId, session.testing())
+      const res = await api.createOrder(flow.signerOf(draft.ownerCode), built.request, method, c.price, c.chain.chainId, session.testing())
       const ids = res.type === "invoice" ? { registrationId: res.invoice.registration.id, invoiceId: res.invoice.invoiceId } : { registrationId: res.registrationId, invoiceId: null }
       const paidBy = res.type === "invoice" ? flow.paidWith(res.invoice) : { method, paid: c.price }
       store.saveOrder({ ...flow.recordFor(draft, built, paidBy.method, paidBy.paid, ids), years: c.years })

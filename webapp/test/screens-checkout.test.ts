@@ -88,7 +88,6 @@ describe("changeOf", () => {
     expect(changeOf(s, { type: "link-set", kind: "channel", link: CHANNEL })).toEqual({ channel: CHANNEL })
     expect(changeOf(s, { type: "saved", saved: false })).toEqual({ saved: false })
     expect(changeOf(s, { type: "agreed", agreed: true })).toEqual({ agreed: true })
-    expect(changeOf(s, { type: "declared", declared: true })).toEqual({ declared: true })
     expect(changeOf(s, { type: "method-chosen", method: "xmr" })).toEqual({ method: "xmr" })
     expect(changeOf(s, { type: "order-refused", reason: "code", error: "This code was already used." })).toEqual({ code: null, codeError: "This code was already used." })
     expect(changeOf(s, { type: "price-changed", price: 2500 })).toEqual({ price: 2500 })
@@ -143,12 +142,6 @@ describe("reduce", () => {
     const ticked = reduce(review, { type: "agreed", agreed: true })
     expect(ticked).toEqual({ ...review, checkout: { ...review.checkout, agreed: true } })
     expect(reduce(ticked, { type: "agreed", agreed: false })).toEqual(review)
-  })
-  it("declared ticks and unticks the box of the sanctions restrictions, which lets the buyer send the order", () => {
-    const review = STATES.review
-    const ticked = reduce(review, { type: "declared", declared: true })
-    expect(ticked).toEqual({ ...review, checkout: { ...review.checkout, declared: true } })
-    expect(reduce(ticked, { type: "declared", declared: false }).checkout.declared).toBe(false)
   })
   it("accepted ticks and unticks a community name's own box, which lets the buyer go on to the review", () => {
     const community = STATES.community
