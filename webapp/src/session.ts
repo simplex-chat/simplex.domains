@@ -30,7 +30,6 @@ export interface Checkout {
   agreed: boolean
   // the buyer ticked, on its own step, that they accept a community name's community terms, which the review waits for
   accepted?: boolean
-  declared?: boolean
   termsChanged?: boolean
   // the history entry of the search the checkout started from
   searchAt: number

@@ -6,7 +6,7 @@ import { LINK_MAX_BYTES } from "../src/names.ts"
 import { CARD_FORM_TIMEOUT_MS } from "../src/stripe.ts"
 import {
   addNameCode, blockTimeOf, chainExpiry, channelLink, CHECKOUT_KEY, checkoutOwnerCode, CODE_HEADING, codeField, commandIn, contactLink, enterCodeFromOrder, control, fakeRegisteredName, fillLinks, FIT_SIZES, LINKS_HEADING, MOCK, mockRegistration, NAMES, onCommand, onStep, oracleQuote, payButton, plainRead, previewsShown, REGISTRATION_MS,
-  offCentre, orderOwnerCode, qrText, registeredAnswer, registrationOf, restoreOrder, SAVED, AGREE, agreeToTerms, DECLARE, declare, savedToReview, search, searchName, shot, shownCode, SLOW_FETCH_MS, startOrder, test, TERMS, toCodeStep, toFullReview, toReview, uniqueLabel, waitRegistered, withStripeKey, AVAILABLE_BRIEF, TAKEN_BRIEF,
+  offCentre, orderOwnerCode, qrText, registeredAnswer, registrationOf, restoreOrder, SAVED, AGREE, agreeToTerms, savedToReview, search, searchName, shot, shownCode, SLOW_FETCH_MS, startOrder, test, TERMS, toCodeStep, toFullReview, toReview, uniqueLabel, waitRegistered, withStripeKey, AVAILABLE_BRIEF, TAKEN_BRIEF,
 } from "./helpers.ts"
 
 // the card form these tests pay with is the dev server's stand-in; a production build loads Stripe's own
@@ -319,20 +319,14 @@ test("a purchase walks the steps a buyer expects, and the links set before payin
   await expect(dapp).toHaveAttribute("href", "https://app.simplex.domains")
   await expect(step.locator(".notes")).toHaveText("Pay with ETH")
   await expect(step.locator(".actions-row .alt")).toHaveCount(0)
-  // the two boxes to tick, the terms and the sanctions restrictions, hold Pay until both are ticked; the terms' link opens them beside the order, and
-  // "sanctions" opens the restrictions in a dialog
-  await expect(step.getByRole("checkbox")).toHaveCount(2)
+  // the one box to tick, the terms, holds Pay until it is ticked; its link opens the terms beside the order
+  await expect(step.getByRole("checkbox")).toHaveCount(1)
   const terms = step.getByRole("checkbox", { name: AGREE })
-  const declared = step.getByRole("checkbox", { name: DECLARE })
   await expect(terms).not.toBeChecked()
-  await expect(declared).not.toBeChecked()
   await expect(payButton(page), "Pay waits for the terms").toBeDisabled()
   await expect(step.getByRole("link", { name: "SimpleX Names Conditions of Use" })).toHaveAttribute("href", TERMS.link.slice(0, TERMS.link.indexOf("#")))
   await expect(step.getByRole("link", { name: "SimpleX Names Conditions of Use" })).toHaveAttribute("target", "_blank")
-  await expect(step.getByRole("button", { name: "sanctions", exact: true })).toHaveAttribute("aria-haspopup", "dialog")
-  await step.locator(".check.terms", { has: page.getByRole("checkbox", { name: AGREE }) }).locator(".box").click()
-  await expect(payButton(page), "Pay waits for the sanctions restrictions").toBeDisabled()
-  await declare(page)
+  await agreeToTerms(page)
   await expect(payButton(page)).toBeEnabled()
 
   // Back walks the steps in reverse, the box still ticked and the links kept
@@ -346,7 +340,6 @@ test("a purchase walks the steps a buyer expects, and the links set before payin
   await step.getByRole("button", { name: "Continue" }).click()
   await expect(step.getByRole("heading", { name: "Check your order" })).toBeFocused()
   await expect(step.getByRole("checkbox", { name: AGREE }), "the terms stay agreed to").toBeChecked()
-  await expect(step.getByRole("checkbox", { name: DECLARE }), "the sanctions restrictions stay confirmed").toBeChecked()
 
   await payButton(page).click()
   await page.waitForURL(/\?order=/)
@@ -354,7 +347,6 @@ test("a purchase walks the steps a buyer expects, and the links set before payin
   // under the payment's details, to keep the page open after paying
   await expect(onStep(page).locator(".card.pay + .keep-note")).toHaveText(KEEP_OPEN)
   const invoiceId = new URL(page.url()).searchParams.get("order")!
-  expect((await (await request.get(`${MOCK}/api/invoice/${invoiceId}`)).json()).registration.declaration, "the order stores the version confirmed").toBe(1)
   await control(request, `settle/${invoiceId}`)
   await expect(page.getByRole("heading", { name: `Registering ${label}.simplex` })).toBeVisible({ timeout: REGISTRATION_MS })
   await expect(page.getByTestId("owner-code"), "the code was saved before paying").toHaveCount(0)
@@ -690,23 +682,6 @@ test("Check your order asked for before the name code is saved opens the name co
   await page.goto("/#/checkout")
   await expect(onStep(page).getByRole("heading", { name: CODE_HEADING })).toBeVisible()
   expect(new URL(page.url()).hash).toBe("#/checkout/code")
-})
-
-test("the box's word sanctions opens the sanctions restrictions with their version in a dialog, which closes back to the box as it was", async ({ page }) => {
-  await search(page, uniqueLabel("restrict"))
-  await toReview(page, false)
-  const sanctions = onStep(page).getByRole("button", { name: "sanctions", exact: true })
-  await sanctions.click()
-  const dialog = page.getByRole("dialog", { name: "Sanctions restrictions" })
-  await expect(dialog).toBeVisible()
-  await expect(dialog.getByText("Version 1", { exact: true })).toBeVisible()
-  await expect(dialog.locator(".restricted li")).toHaveCount(5)
-  await expect(dialog.locator(".restricted li").first()).toHaveText("anyone located in North Korea, Crimea (including Sevastopol), or the Donetsk or Luhansk regions of Ukraine;")
-  await dialog.getByRole("button", { name: "Close" }).click()
-  await expect(dialog).toHaveCount(0)
-  await expect(sanctions, "the focus back on the word that opened it").toBeFocused()
-  await expect(onStep(page).getByRole("checkbox", { name: DECLARE }), "the word's click ticks nothing").not.toBeChecked()
-  await expect(payButton(page)).toBeDisabled()
 })
 
 test("Continue on the links step waits for a link being checked, and takes focus to one refused", async ({ page }) => {

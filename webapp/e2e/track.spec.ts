@@ -109,8 +109,8 @@ async function fitsWindow(page: Page, name: string, frames?: Record<string, Fram
   await shot(page, `names-u1-${name}`)
 }
 
-// The card page's actions follow Stripe's form, and Check your order's its content, either of which may be taller than
-// the room it holds, so only their heading and Back stand where every step's do; cardFits checks the card page's actions.
+// The card page's actions follow Stripe's form, which may be taller than the room it holds, so only its heading and
+// Back stand where every step's do; cardFits checks its actions.
 function headOnly(frames: Record<string, Frame[]>, name: string): void {
   for (const frame of frames[name]) Object.assign(frame, { actions: null, button: null, link: null })
 }
@@ -498,8 +498,7 @@ test.describe(() => {
     await page.route(NAMES, unavailable)
     await payButton(page).click()
     await expect(onStep(page).getByText("Card is unavailable right now. Please choose another way to pay.")).toBeVisible()
-    await fitsWindow(page, "o6-review-code-and-method-refused", frames, true)
-    headOnly(frames, "o6-review-code-and-method-refused")
+    await fitsWindow(page, "o6-review-code-and-method-refused", frames)
     await page.unroute(NAMES, unavailable)
     const priced = onCommand("order", (route) => route.fulfill({ status: 409, json: { type: "catalog_changed", price: 12345 } }))
     await page.route(NAMES, priced)

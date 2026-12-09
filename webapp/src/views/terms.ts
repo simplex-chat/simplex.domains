@@ -3,39 +3,6 @@ import { el, icon, line, nameText, nameTitle } from "../dom.ts"
 import { blocksOf, spansOf } from "../markdown.ts"
 import { POPUP_TITLE, showPopup } from "./shell.ts"
 
-// The sanctions restrictions a buyer confirms do not apply, the one copy of their text; the version is sent with each order.
-export const RESTRICTIONS = {
-  version: 1,
-  title: "Sanctions restrictions",
-  intro: "You confirm that these restrictions do not apply to you by ticking the box when you buy or register a name.",
-  lead: "SimpleX names cannot be bought or registered by:",
-  restricted: [
-    "anyone located in North Korea, Crimea (including Sevastopol), or the Donetsk or Luhansk regions of Ukraine;",
-    "Russian and Belarusian nationals and residents, unless they are also Swiss, EEA or UK nationals or hold a Swiss, EEA or UK residence permit;",
-    "anyone buying or registering a name for the government of Iran, Cuba, North Korea, Russia or Belarus, or for the Cuban Communist Party;",
-    "Cuban government and Communist Party officials;",
-    "anyone on a sanctions list, or buying or registering a name for someone who is.",
-  ],
-} as const
-export const DECLARATION_VERSION = RESTRICTIONS.version
-const RESTRICTIONS_KEY = "restrictions"
-
-function showRestrictions(): void {
-  showPopup(RESTRICTIONS_KEY, [
-    el("h2", { id: POPUP_TITLE }, RESTRICTIONS.title),
-    el("span", { class: "soft" }, `Version ${RESTRICTIONS.version}`),
-    el("div", { class: "terms-text" }, el("p", {}, RESTRICTIONS.intro), el("p", {}, RESTRICTIONS.lead),
-      el("ul", { class: "restricted" }, RESTRICTIONS.restricted.map((text) => el("li", {}, text)))),
-  ], null)
-}
-
-export function declarationCheck(declared: boolean, disabled: boolean, declare: (declared: boolean) => void): HTMLLabelElement {
-  const box = el("input", { type: "checkbox", checked: declared, disabled, "data-focus": "declared" })
-  box.addEventListener("change", () => declare(box.checked))
-  const restrictions = el("button", { class: "text-link", type: "button", "aria-haspopup": "dialog", "data-focus": RESTRICTIONS_KEY, onclick: showRestrictions }, "sanctions")
-  return el("label", { class: "check terms" }, box, el("span", { class: "box" }), el("span", {}, "I confirm that ", restrictions, " don't apply to me."))
-}
-
 const TERMS_CHANGED = "The Names Conditions changed. Please accept them to continue."
 const INFO_KEY = "community-info"
 const TERMS_KEY = "community-terms"

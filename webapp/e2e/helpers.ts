@@ -355,7 +355,6 @@ export const SAVED = "I have saved my name code"
 export const AGREE = /^I accept the SimpleX Names Conditions of Use/
 export const COMMUNITY_HEADING = "Community terms"
 export const ACCEPT = /^I accept the Names Conditions/
-export const DECLARE = /^I confirm that sanctions don't apply to me/
 
 // An available name's Register, then Skip for now, up to the name code step, which makes the code.
 export async function toCodeStep(page: Page): Promise<void> {
@@ -365,8 +364,8 @@ export async function toCodeStep(page: Page): Promise<void> {
   await expect(onStep(page).getByRole("heading", { name: CODE_HEADING })).toBeVisible()
 }
 
-// On from the name code step, its box ticked, to Check your order, through a community name's terms step, accepted, with a
-// plain name's terms agreed to and the box of the sanctions restrictions ticked unless `agree` is false.
+// On from the name code step, its box ticked, to Check your order, through a community name's terms step, accepted, or a
+// plain name's terms agreed to unless `agree` is false.
 export async function savedToReview(page: Page, agree = true): Promise<void> {
   const box = onStep(page).getByRole("checkbox", { name: SAVED })
   // a code step gone back to keeps its box ticked
@@ -379,9 +378,7 @@ export async function savedToReview(page: Page, agree = true): Promise<void> {
   const listed = await community.isVisible()
   if (listed) await acceptCommunityTerms(page)
   await expect(review).toBeVisible()
-  if (!agree) return
-  if (listed) await declare(page)
-  else await agreeToTerms(page)
+  if (agree && !listed) await agreeToTerms(page)
 }
 
 // A community name's terms step: its text shown, its box ticked, and Continue.
@@ -391,14 +388,10 @@ export async function acceptCommunityTerms(page: Page): Promise<void> {
   await onStep(page).getByRole("button", { name: "Continue" }).click()
 }
 
-// The general terms' box ticked, which a plain name's order waits for, or a community name's own box in its place, and on
-// Check your order the box of the sanctions restrictions.
+// The general terms' box ticked, which a plain name's order waits for, or a community name's own box in its place.
 export async function agreeToTerms(page: Page): Promise<void> {
   await tick(page, await onStep(page).getByRole("checkbox", { name: ACCEPT }).count() ? ACCEPT : AGREE)
-  if (await onStep(page).getByRole("checkbox", { name: DECLARE }).count()) await declare(page)
 }
-
-export const declare = (page: Page) => tick(page, DECLARE)
 
 // A terms box ticked, pressed on its square, as its words hold links; a box gone back to keeps its tick.
 async function tick(page: Page, name: RegExp): Promise<void> {

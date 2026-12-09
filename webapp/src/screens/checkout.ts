@@ -35,7 +35,6 @@ export type CheckoutEvent =
   | { type: "saved"; saved: boolean }
   | { type: "agreed"; agreed: boolean }
   | { type: "accepted"; accepted: boolean }
-  | { type: "declared"; declared: boolean }
   | { type: "community-read"; hash: string; text: string | null }
   | { type: "method-chosen"; method: Method }
   | { type: "methods-read"; open: Method[] }
@@ -70,7 +69,6 @@ export function changeOf({ checkout, codesOnly, open }: CheckoutState, e: Checko
     case "saved": return { saved: e.saved }
     case "agreed": return { agreed: e.agreed, termsChanged: undefined }
     case "accepted": return { accepted: e.accepted }
-    case "declared": return { declared: e.declared }
     case "method-chosen": return e.method === checkout.method || !usableMethods(open, checkout).includes(e.method) ? null : { method: e.method }
     case "methods-read": return checkout.unavailable && e.open.includes(checkout.unavailable) ? { unavailable: undefined } : null
     // the field stays open once it took a code, as it is open in codes-only mode only while no code pays
@@ -95,7 +93,6 @@ export function reduce(s: CheckoutState, e: CheckoutEvent): CheckoutState {
     case "saved":
     case "agreed":
     case "accepted":
-    case "declared":
     case "method-chosen":
     case "code-heard": return change ? { ...s, checkout } : s
     case "methods-read": return { ...s, checkout, open: e.open }
