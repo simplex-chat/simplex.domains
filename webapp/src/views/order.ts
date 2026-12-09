@@ -460,7 +460,7 @@ function buildWaiting(s: OrderState, signal: AbortSignal): HTMLElement {
         total: dollars(s.view!.price), hint: null }),
       method && el("section", { class: "pay-with" }, methodRadios(method, off, disabled, choose)),
       el("div", { class: "queue" }, el("p", { class: "queue-place" }, phase.type === "waiting" ? `Your order: ${phase.place} of ${phase.waiting}` : "The invoice is being prepared"), el("p", {}, ...parts),
-        el("p", { class: "lead" }, "Please keep this page open, the invoice will be shown here."))),
+        keepNote("Keep the page open until the invoice is shown."))),
     actionNote(s, signal),
     referenceLine(s.view!.id))
 }
@@ -503,8 +503,8 @@ function orderLine(s: OrderState): Kid[] {
   return [label ? nameText(label, readSite().tld) : UNKNOWN_NAME, SEP, ...termLine(s)]
 }
 
-// under the action of each screen that takes the payment
-const keepNote = () => el("span", { class: "note keep-note" }, "Keep the page open until the name is registered.")
+// under the action of each screen that takes the payment, and under the status of the queue and of the registration
+const keepNote = (text = "Keep the page open until the name is registered.") => el("span", { class: "note keep-note" }, text)
 
 const TICKER: Record<"btc" | "xmr", string> = { btc: "BTC", xmr: "XMR" }
 const WALLET = "Open in wallet"
@@ -1200,10 +1200,11 @@ function buildRegistering(s: OrderState, signal: AbortSignal): HTMLElement {
     else say(note, WAIT_NOTE)
   }
   onTheSecond(() => waitLeft(view), tick, signal)
-  return screen({ title: headingOf(s), lead: "Keep this page open until the name is registered.", action: refused ? btn("Try again", "", tryAgain) : null },
+  return screen({ title: headingOf(s), action: refused ? btn("Try again", "", tryAgain) : null },
     steps,
     // the note keeps the height of its longest words, so the page keeps still as they change
     el("div", { class: "countdown" }, clockNode, el("p", {}, note, el("span", { class: "sizer", "aria-hidden": "true" }, STALL_NOTE))),
+    keepNote(),
     refused ? alertBox("danger", "alert", "The name could not be signed", "Please try again.") : null,
     referenceLine(s.invoice?.invoiceId ?? view.id),
     termsAskedAgain(s) ? agreement(s, "reveal") : null)

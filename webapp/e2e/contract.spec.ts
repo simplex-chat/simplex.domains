@@ -255,7 +255,7 @@ test("an order refuses a wrong signer, a stale timestamp, free days off the term
   expect(Math.abs(request.duration - q.years * YEAR_S - (TERM_START - request.timestamp))).toBeLessThanOrEqual(1)
 })
 
-test("an order, a code order and a selection of a name without the version of the sanctions restrictions, or with 0, are refused before any is placed; with it, the order's view answers it", async ({ request }) => {
+test("an order, a code order and a selection of a name without the version of the sanctions restrictions, with 0 or with 2^31, are refused before any is placed; with it, the order's view answers it", async ({ request }) => {
   const label = uniqueLabel("cd")
   const draft = await draftOf(label)
   const q = await quote(label)
@@ -264,7 +264,7 @@ test("an order, a code order and a selection of a name without the version of th
   const signer = flow.signerOf(draft.ownerCode)
   const { chainId } = readSite()
   const refused = { status: 400, json: { type: "bad_request" } }
-  for (const declaration of [undefined, 0]) {
+  for (const declaration of [undefined, 0, 2147483648]) {
     expect(await call("POST", "/api/invoice", { ...invoiceBody(built.request, "btc", q.price), declaration }), `an invoice order with ${declaration}`).toEqual(refused)
     expect(await call("POST", "/api/name/register", { ...codeBody(built.request, code), declaration }), `a code order with ${declaration}`).toEqual(refused)
     await expect(api.createOrder(signer, built.request, "btc", q.price, declaration, chainId), `an order with ${declaration}`).rejects.toMatchObject({ code: "bad_request" })
@@ -281,7 +281,7 @@ test("an order, a code order and a selection of a name without the version of th
   const { request: selection } = await flow.orderRequest({ label: to, links: NO_LINKS, chain: flow.chainOf(readSite()), years: api.termYears(next.community, record.years),
     termStart: readSite().termStart, ownerCode: record.ownerCode, terms: api.currentTerms(next), method: record.method })
   const owner = flow.signerOf(record.ownerCode)
-  for (const declaration of [undefined, 0]) {
+  for (const declaration of [undefined, 0, 2147483648]) {
     await expect(api.selectName(owner, taken.id, selection, declaration as number, chainId), `a selection with ${declaration}`).rejects.toMatchObject({ code: "bad_request" })
   }
   expect((await viewOf(taken.id)).phase.type).toBe("taken")
