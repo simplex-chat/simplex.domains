@@ -673,16 +673,16 @@ export function trademarksPage(): void {
 }
 
 const CANCEL_FORM = [
-  `To SimpleX Chat Ltd, 20-22 Wenlock Road, London N1 7GU, United Kingdom, ${CONTACT_EMAIL}:`,
-  "I hereby give notice that I cancel my contract for the supply of the following service: name resolution of ________.simplex,",
-  "Ordered on ________,",
-  "Name of consumer,",
-  "Address of consumer,",
-  "Date",
+  `To: SimpleX Chat Ltd, 20-22 Wenlock Road, London N1 7GU, United Kingdom, ${CONTACT_EMAIL}`,
+  "I want to cancel the name resolution service for: ________.simplex",
+  "Ordered on: ________",
+  "Your name: ________",
+  "Your address: ________",
+  "Date: ________",
 ]
 
 export function cancelPage(): void {
   const mail = `mailto:${CONTACT_EMAIL}?subject=Cancellation&body=${encodeURIComponent(CANCEL_FORM.join("\r\n"))}`
-  draw("cancel", () => screen({ title: "Cancellation form", action: el("a", { class: "btn", href: mail }, "Send by email") },
+  draw("cancel", () => screen({ title: "Cancel name resolution", lead: "Fill in the form and send it by email.", action: el("a", { class: "btn", href: mail }, "Send by email") },
     CANCEL_FORM.map((text) => el("p", {}, text))))
 }

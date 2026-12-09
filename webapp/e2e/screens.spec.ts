@@ -2674,6 +2674,6 @@ screen(3227, "presale-home-opening", async (r) => {
 })
 screen(3228, "cancel-form", async ({ page }) => {
   await page.goto("/cancel")
-  await heading(page, "Cancellation form")
+  await heading(page, "Cancel name resolution")
 })
 
