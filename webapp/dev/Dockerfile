@@ -3,7 +3,7 @@
 # Built from the simplex.domains repository root, as compose.yaml does: the page's fonts and images live there.
 
 FROM node:24-bookworm AS contracts
-ARG ENS_CONTRACTS_COMMIT=4e4199d54a27c467f2d912a69c069821c28704fc
+ARG ENS_CONTRACTS_COMMIT=1c7fbc6919ad08923b7322ee594172bc4352d21b
 WORKDIR /src/ens-contracts
 RUN git clone https://github.com/evgeny-simplex/ens-contracts.git . \
  && git checkout "$ENS_CONTRACTS_COMMIT"
