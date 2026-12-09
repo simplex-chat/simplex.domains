@@ -2,7 +2,7 @@
 // with how it pays, and Pay.
 import * as api from "../api.ts"
 import { loadedSite, refreshSale, watchMethods } from "../config.ts"
-import { alertBox, announce, btn, codeDisplay, el, line, link, nameText, setAction, withTip } from "../dom.ts"
+import { alertBox, announce, btn, codeDisplay, el, line, link, nameText, setAction, tippedAction } from "../dom.ts"
 import * as flow from "../flow.ts"
 import { dollars, methodName } from "../format.ts"
 import type { Method } from "../icons.ts"
@@ -217,11 +217,11 @@ const waitingNotice = (blocked: WaitingOrder) => el("section", { class: "pay-wit
 
 const actionLabel = (text: string, s: CheckoutState) => s.sending && !s.busy ? "Sending your order…" : text
 
-function payButton(s: CheckoutState, blocked: boolean): HTMLButtonElement {
+function payButton(s: CheckoutState, blocked: boolean): HTMLElement {
   const pay = btn(actionLabel(payLabel(s), s), "", () => void submitOrder())
   pay.dataset.focus = "pay"
   setAction(pay, s.busy, blocked || s.sending || s.hold !== null || !ticked(s.checkout) || !s.checkout.declared || awaitsCode(s.checkout, s.codesOnly) || methodless(s))
-  return methodless(s) ? withTip(pay, "pay-tip", "Payments are unavailable right now. Please try again in a few minutes.") : pay
+  return methodless(s) ? tippedAction(pay, "pay-tip", "Payments are unavailable right now. Please try again in a few minutes.") : pay
 }
 
 function agreement({ checkout: c, sending }: CheckoutState): HTMLElement {

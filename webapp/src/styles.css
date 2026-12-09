@@ -364,10 +364,10 @@ html.dark .cd-big { color: oklch(0.97 0.014 260); }
 .screen-body { --body-gap: 14px; display: grid; grid-template-columns: minmax(0, 1fr); align-content: start; gap: var(--body-gap); }
 /* the main button centred, its text-link alternative under it */
 .actions-row { display: flex; flex-direction: column; align-items: center; gap: 10px; }
-.actions-row > .btn { flex-shrink: 0; min-width: 280px; }
+.actions-row > :is(.btn, .tip-slot) { flex-shrink: 0; min-width: 280px; }
 .actions-row > .alt { order: 1; font-size: 15px; text-align: center; }
 /* with no main button, the link keeps the place it has under one */
-.actions-row:not(:has(> .btn)) { padding-top: calc(var(--control-h) + 10px); }
+.actions-row:not(:has(> :is(.btn, .tip-slot))) { padding-top: calc(var(--control-h) + 10px); }
 .note.reading { text-align: center; }
 .end-links { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 10px; font-size: 15px; }
 
@@ -482,7 +482,11 @@ html.dark .cd-big { color: oklch(0.97 0.014 260); }
 .tipped > .tip { position: absolute; bottom: calc(100% + 6px); left: 50%; z-index: 1; width: max-content; max-width: min(300px, calc(100vw - 48px)); padding: 8px 12px;
   border-radius: 10px; background: var(--ink); color: var(--surface); font-size: var(--fs-small); font-weight: 500; line-height: 1.4; text-align: center;
   white-space: normal; transform: translateX(-50%); pointer-events: none; visibility: hidden; opacity: 0; transition: opacity var(--fast), visibility var(--fast); }
-.tipped:is(:hover, .tapped) > .tip { visibility: visible; opacity: 1; }
+.methods > .tipped:first-child > .tip { left: 0; transform: none; }
+.methods > .tipped:last-child > .tip { left: auto; right: 0; transform: none; }
+.tip-slot { display: flex; flex-direction: column; }
+.tip-slot > .btn:disabled { pointer-events: none; }
+.tipped:is(:hover, :focus-visible, .tapped) > .tip { visibility: visible; opacity: 1; }
 .pay-with, .code-entry, .link-fields, .forget { --block-gap: 12px; display: grid; gap: var(--block-gap); }
 /* an empty verdict or note stays in the accessibility tree, so its next words are announced; in a column, unlike a grid,
    its negative margin takes back the gap */
@@ -802,7 +806,7 @@ a[aria-disabled="true"] { opacity: .6; cursor: default; }
   .screen-head .lead { grid-row: 3; }
   .screen-head:has(h1 .nt:not(.whole)) { --fs-h1: 22px; }
   .invest { padding-bottom: 20px; }
-  .actions-row > .btn { width: 100%; min-width: 0; }
+  .actions-row > :is(.btn, .tip-slot) { width: 100%; min-width: 0; }
   .home { --room: 178px; padding-top: 48px; }
   .home .cd-clock { --cd-fixed: 91px; }
   .search { margin-top: 28px; }

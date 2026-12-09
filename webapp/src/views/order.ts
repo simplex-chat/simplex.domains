@@ -1,7 +1,7 @@
 // An order's page (?order=<invoice>) or a code registration's (?registration=<id>): payment, registration, and every ending.
 import * as api from "../api.ts"
 import { loadedSite, namesSite, readSite, refreshSale, saleOf, watchMethods } from "../config.ts"
-import { alertBox, announce, btn, codeDisplay, copyButton, el, gradName, icon, type Kid, link, nameCodeQr, nameText, refill, setAction, type Tone, waitOut, withTip } from "../dom.ts"
+import { alertBox, announce, btn, codeDisplay, copyButton, el, gradName, icon, type Kid, link, nameCodeQr, nameText, refill, setAction, tippedAction, type Tone, waitOut, withTip } from "../dom.ts"
 import * as flow from "../flow.ts"
 import { bonusDays, bonusHint, clock, dateOf, dollars, freeDays, methodName, SEP, termEnd, timeOf } from "../format.ts"
 import { methodMark } from "../icons.ts"
@@ -868,7 +868,7 @@ function closedWords(closed: Exclude<ClosedCase, "reversed">, inv: api.InvoiceVi
 }
 
 // a new invoice is a new order of this order's name code, which only the browser holding it can make
-function closedAction(s: OrderState, closed: ClosedCase): HTMLButtonElement {
+function closedAction(s: OrderState, closed: ClosedCase): HTMLElement {
   const record = s.record!
   if (record.replacedBy) return btn("Open the new invoice", "quiet", () => go(record.replacedBy!))
   if (codesOnly()) return codeAction()
@@ -902,13 +902,12 @@ async function orderAgain(record: store.OrderRecord): Promise<void> {
   go(checkoutUrl("review"))
 }
 
-function newInvoiceButton(s: OrderState, cls: string, get: () => void): HTMLButtonElement {
+function newInvoiceButton(s: OrderState, cls: string, get: () => void): HTMLElement {
   const method = newMethodOf(s)
   const off = offMethods().includes(method)
   const again = setAction(btn("Get a new invoice", cls, get), s.busy === "reorder", s.hold !== null || unagreed(s) || off)
-  if (off) withTip(again, "reorder-tip", `${unavailableNow(method)}.`)
   again.dataset.focus = "reorder"
-  return again
+  return off ? tippedAction(again, "reorder-tip", `${unavailableNow(method)}.`) : again
 }
 
 // A card never submitted is on this screen only because its form failed to load.
@@ -936,7 +935,7 @@ function coinLinks(s: OrderState): HTMLElement {
 }
 
 // Once the service has seen a card payment, entering the card again could charge twice.
-function cardAction(s: OrderState, formFailed: boolean): HTMLButtonElement | null {
+function cardAction(s: OrderState, formFailed: boolean): HTMLElement | null {
   if (formFailed) return codesOnly() ? codeAction() : newInvoiceButton(s, "", () => void reorderAfterCancel())
   return s.invoice!.amountPaid ? null : btn("Enter the card again", "", enterCardAgain)
 }
@@ -1302,7 +1301,7 @@ const REFUND = "refund"
 // A name is selected for a taken code order, or a taken paid order whose payment is kept, and a closed one is given a new invoice for its own
 // name by `same`; support refunds the payment kept. Only the browser holding the code asks for either. Otherwise another
 // name is searched as usual.
-function balanceActions({ view, invoice, record }: OrderState, same?: HTMLButtonElement): { action: HTMLButtonElement; alt: HTMLElement | null } {
+function balanceActions({ view, invoice, record }: OrderState, same?: HTMLElement): { action: HTMLElement; alt: HTMLElement | null } {
   const kept = same !== undefined || api.paymentKept(view!)
   const another = () => go(searchLink("", api.selectable(view!) ? view!.id : undefined))
   const refund = record && kept ? link("Get a refund", () => showRefund(invoice?.invoiceId ?? view!.id, REFUND)) : null

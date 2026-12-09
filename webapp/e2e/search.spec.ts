@@ -170,6 +170,11 @@ test("Check your order follows the methods the service lists while it is open: w
   await expect(payButton(page)).toBeDisabled()
   await payButton(page).hover({ force: true })
   await expect(page.getByRole("tooltip")).toHaveText("Payments are unavailable right now. Please try again in a few minutes.")
+  await page.mouse.move(0, 0)
+  await page.getByRole("radio", { name: "Bitcoin" }).focus()
+  await page.keyboard.press("Shift+Tab")
+  await page.keyboard.press("Tab")
+  await expect(page.getByRole("tooltip"), "the buyer's method, focused from the keyboard").toHaveText("Bitcoin is unavailable right now.")
   methods = ["card"]
   await page.clock.runFor(30_000)
   await expect(page.getByRole("radio", { name: "Card" })).toHaveAttribute("aria-checked", "true")

@@ -145,11 +145,18 @@ export function disabled<T extends HTMLElement>(node: T): T {
   return node
 }
 
+const tipOf = (id: string, text: string) => el("span", { class: "tip", id, role: "tooltip" }, text)
+
 export function withTip<T extends HTMLElement>(node: T, id: string, text: string): T {
   node.classList.add("tipped")
   node.setAttribute("aria-describedby", id)
-  node.append(el("span", { class: "tip", id, role: "tooltip" }, text))
+  node.append(tipOf(id, text))
   return node
+}
+
+export function tippedAction(button: HTMLButtonElement, id: string, text: string): HTMLElement {
+  button.setAttribute("aria-describedby", id)
+  return el("span", { class: "tipped tip-slot" }, button, tipOf(id, text))
 }
 
 export function setAction(button: HTMLButtonElement, busy: boolean, held: boolean): HTMLButtonElement {

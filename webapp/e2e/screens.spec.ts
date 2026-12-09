@@ -72,6 +72,7 @@ function screen(slot: number, id: string, reach: (r: Reach) => Promise<Page | vo
     } else await shown.mouse.move(0, 0)
     for (const [size, viewport] of SIZES.filter(([size]) => sizes.includes(size))) {
       await shown.setViewportSize(viewport)
+      expect.soft(await shown.evaluate(() => document.scrollingElement!.scrollWidth), `${id}-${size}: the page no wider than the window`).toBeLessThanOrEqual(viewport.width)
       await expect.soft(shown).toHaveScreenshot(`${id}-${size}.png`, { fullPage: true, mask: countdowns(shown), stylePath: FLAT_BACKGROUND })
     }
   })
@@ -2751,6 +2752,15 @@ screen(3254, "checkout-review-methods-none-tapped", async (r) => {
   await toReview(phone)
   await payButton(phone).tap({ force: true })
   await expect(phone.getByRole("tooltip")).toBeVisible()
+  return phone
+}, { sizes: ["phone"] })
+screen(3256, "checkout-review-monero-off-tapped", async (r) => {
+  const phone = await touchPage(r)
+  await withMethods(phone, () => ["card", "btc"])
+  await search(phone, r.id)
+  await toReview(phone)
+  await phone.getByRole("radio", { name: "Monero" }).tap({ force: true })
+  await expect(phone.getByRole("tooltip")).toHaveText("Monero is unavailable right now.")
   return phone
 }, { sizes: ["phone"] })
 
