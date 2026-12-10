@@ -58,7 +58,7 @@ const PAYMENT_CALL = /^POST \/api\/names order$/
 async function noPaymentUi(page: Page): Promise<void> {
   const main = page.locator("body > main")
   await expect(main.getByRole("radio")).toHaveCount(0)
-  await expect(main.getByRole("button", { name: /^Pay |^Get a new invoice$|^Order the name again$/ })).toHaveCount(0)
+  await expect(main.getByRole("button", { name: /^Pay |^Get a new invoice$|^Order again$/ })).toHaveCount(0)
   await expect(main.getByRole("link", { name: /^Pay with / })).toHaveCount(0)
   await expect(main.getByRole("button", { name: /^Pay with / })).toHaveCount(0)
 }

@@ -13,7 +13,7 @@
 @font-face { font-family: "Manrope fallback"; src: local("Arial"), local("Liberation Sans"); font-weight: 400 500; size-adjust: 105.3%; ascent-override: 101.2%; descent-override: 28.5%; line-gap-override: 0%; }
 @font-face { font-family: "Manrope fallback"; src: local("Arial Bold"), local("Arial-BoldMT"), local("Liberation Sans Bold"); font-weight: 600 700; size-adjust: 100.8%; ascent-override: 105.8%; descent-override: 29.8%; line-gap-override: 0%; }
 @font-face { font-family: "GT-Walsheim fallback"; src: local("Arial Bold"), local("Arial-BoldMT"), local("Liberation Sans Bold"); size-adjust: 100.5%; ascent-override: 89.5%; descent-override: 24.4%; line-gap-override: 0%; }
-/* simplex.domains' tokens (landing index.html:30-83); status colours from the badges webapp (public/styles.css:33-45, 97-105) */
+/* simplex.domains' tokens; status colours from the badges webapp (public/styles.css:33-45, 97-105) */
 /* The theme's colours are typed, so a switch of theme eases them rather than cutting from one to the other. */
 @property --ink { syntax: "<color>"; inherits: true; initial-value: #0D1B3A; }
 @property --ink-soft { syntax: "<color>"; inherits: true; initial-value: #0D1B3A; }
@@ -844,6 +844,8 @@ a[aria-disabled="true"] { opacity: .6; cursor: default; }
   .screen-body:has(> .stripe) > .name-check { padding-block: 5px; line-height: 1.4; }
   /* the name-is-yours screen tighter, so Edit links fits its frame under a name of 63 m letters, the widest */
   .screen-body:has(> .yours-edit) { --body-gap: 12px; }
+  .screen-head:has(h1 .nt:not(.whole)) + .screen-body:has(> .yours-edit) { --body-gap: 6px; }
+  .screen:has(> .screen-head h1 .nt:not(.whole)):has(> .screen-body > .yours-edit) { --row-gap: 8px; }
   /* a QR is for another device; a phone opens its wallet from the link under the address */
   .qr-grid { grid-template-columns: minmax(0, 1fr); }
   .qr-grid > .qr { display: none; }

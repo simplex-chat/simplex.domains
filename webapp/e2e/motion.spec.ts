@@ -60,7 +60,7 @@ test("Back is in the window and reached by the keyboard on every screen that has
     await backReady(page, heading)
   }
   await page.goto(`/?order=${invoiceId}`)
-  await expect(page.getByRole("heading", { name: /is\s+yours/ })).toBeVisible({ timeout: 120_000 })
+  await expect(page.getByRole("heading", { name: /is\s+registered/ })).toBeVisible({ timeout: 120_000 })
   await page.goto(`/#/edit/${registrationId}`)
   await expect(onStep(page).getByRole("heading", { name: "Edit links" })).toBeVisible()
   await backReady(page, "Edit links")

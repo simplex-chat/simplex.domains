@@ -20,7 +20,7 @@ const ACCEPT_WORDS = "I accept the Names Conditions and will use this name to be
 const PLAIN_WORDS = "I accept the SimpleX Names Conditions of Use."
 const TERMS_CHANGED = "The Names Conditions changed. Please accept them to continue."
 // what the popup says of every community name after what the name is for
-const POPUP_END = "Its owner agrees to use it to benefit this community, not as the brand of one person or business."
+const POPUP_END = "Whoever controls it agrees to use it to benefit this community, not as the brand of one person or business."
 // what the tests put a name on the list for
 const LISTED_FOR = "test bakers"
 const MARKER = "Community name: about it"
@@ -231,10 +231,10 @@ test("a name whose terms can't be read now can't be ordered: its search says so,
   await control(request, "general-terms", { link: `http://127.0.0.1:8098/terms/${missing}.md#sha256=${missing}` })
   try {
     await payButton(page).click()
-    await expect(onStep(page).getByRole("heading", { name: "Names can't be ordered right now" })).toBeVisible()
+    await expect(onStep(page).getByRole("heading", { name: "Names can't be registered right now" })).toBeVisible()
     await expect(onStep(page).getByText("Please try again later.", { exact: false })).toBeVisible()
     await search(page, uniqueLabel("cu"))
-    await expect(onStep(page).locator(".answer .line", { hasText: "Names can't be ordered right now. Please try again later." })).toBeVisible()
+    await expect(onStep(page).locator(".answer .line", { hasText: "Names can't be registered right now. Please try again later." })).toBeVisible()
     await expect(onStep(page).getByRole("button", { name: "Register" })).toBeDisabled()
   } finally {
     await control(request, "general-terms", { text: null })

@@ -49,8 +49,8 @@ export function clock(secondsLeft: () => number, startsAt: () => number, signal:
   const timer = setInterval(tick, 1000)
   signal.addEventListener("abort", () => clearInterval(timer))
   return el("div", { class: "cd-clock" },
-    el("p", { class: "cd-saleline" }, "Sale starts on ", when, ", in"),
-    el("div", { class: "cd-count", "aria-label": "Time until the public sale" },
+    el("p", { class: "cd-saleline" }, "Registration opens on ", when, ", in"),
+    el("div", { class: "cd-count", "aria-label": "Time until launch" },
       group(days, daysLabel), sep(), group(hours, el("span", { class: "cd-lbl" }, "hrs")), sep(),
       group(minutes, el("span", { class: "cd-lbl" }, "min")), sep(), group(secs, el("span", { class: "cd-lbl" }, "sec"))))
 }
@@ -88,8 +88,8 @@ const panelLink = (href: string, text: string) => outside(href, "cd-panel-link",
 function panelKids(panel: Panel, source: string): Kid[] {
   switch (panel) {
     case "invest":
-      return [heading("Invest to claim your name before the sale"),
-        el("p", {}, "If you invest $500 or more in the SimpleX Chat crowdfunding, you will receive ", el("strong", {}, "a free SimpleX domain as a perk"), ", and will be able to register it before the sale starts."),
+      return [heading("Invest to claim your name before launch"),
+        el("p", {}, "If you invest $500 or more in the SimpleX Chat crowdfunding, you will receive ", el("strong", {}, "a free SimpleX domain as a perk"), ", and will be able to register it before launch."),
         el("p", {}, "You will control this name with your own key, and can point it to your channel, business or contact address in SimpleX Network."),
         el("div", { class: "cd-eyebrow" }, "Free SimpleX domain registration period"),
         el("div", { class: "cd-terms" },
@@ -98,7 +98,7 @@ function panelKids(panel: Panel, source: string): Kid[] {
         cta(wefunder(source), "Learn more on Wefunder")]
     case "trademarks":
       return [heading("Own a trademark?"),
-        el("p", {}, "You can reserve the matching SimpleX domain before the sale starts. Email us at ", el("a", { href: `mailto:${CONTACT_EMAIL}` }, CONTACT_EMAIL),
+        el("p", {}, "You can reserve the matching SimpleX domain before launch. Email us at ", el("a", { href: `mailto:${CONTACT_EMAIL}` }, CONTACT_EMAIL),
           " or ", outside(SIMPLEX_SUPPORT, "", "connect in the SimpleX Chat app"), ".")]
     case "updates":
       return [heading("Get launch updates"),

@@ -484,7 +484,7 @@ function checkAction({ verdict, restore }: typeof check): HTMLElement {
   return find
 }
 
-const checkLead = () => ["A code from SimpleX lets you register a free name.", el("br"), "A name code brings a name you own ", el("span", { class: "nowrap" }, "to this browser.")]
+const checkLead = () => ["A code from SimpleX lets you register a free name.", el("br"), "A name code brings a name you registered ", el("span", { class: "nowrap" }, "to this browser.")]
 
 function buildCheck(c: typeof check, signal: AbortSignal): HTMLElement {
   const refusal = c.restore.refusal && REFUSALS[c.restore.refusal]
@@ -564,7 +564,7 @@ function buildExpired(s: EditState): HTMLElement {
   const { view, answer, now } = s.read!
   const expiresAt = api.expiresAtOf(view)
   return editNotice(s, registrableAgain(expiresAt, answer, now).when === "taken"
-    ? alertBox("info", "clock", "This name has another owner", ranOut(expiresAt))
+    ? alertBox("info", "clock", "This name was registered by someone else", ranOut(expiresAt))
     : alertBox("info", "clock", "This name has expired", "Renewal is not implemented yet."))
 }
 
@@ -660,16 +660,16 @@ const EDIT_BUILDERS: Record<EditKind, Builder<EditState>> = {
   "edit-unreadable": buildUnreadable,
   "edit-expired": buildExpired,
   "edit-ended": notice("alert", "The registration was cancelled", "Its payment was disputed or refunded. Please contact support."),
-  "edit-in-app": notice("key", "This name has another owner", "Its links cannot be edited here."),
+  "edit-in-app": notice("key", "This name is controlled by another key", "Its links cannot be edited here."),
   "edit-elsewhere": notice("link", "This name's links are kept by another resolver", "They cannot be edited here."),
   "edit-not-registered": notice("clock", "The name is not registered yet", "The links can be edited once the name is registered."),
   edit: buildEditForm,
 }
 
 export function trademarksPage(): void {
-  draw("trademarks", () => screen({ title: "Trademark owners", lead: "Some names are reserved and cannot be bought.", back: SEARCH_URL },
+  draw("trademarks", () => screen({ title: "Trademark owners", lead: "Some names are reserved and cannot be registered.", back: SEARCH_URL },
     el("p", {}, "If you own a trademark and want the matching name reserved for you, write to ", el("a", { href: `mailto:${CONTACT_EMAIL}` }, CONTACT_EMAIL),
-      " with the name and proof that you own the mark. A reserved name can only be registered by the SimpleX team for its owner.")))
+      " with the name and proof that you own the mark. A reserved name can only be registered by the SimpleX team for the trademark owner.")))
 }
 
 const CANCEL_FORM = [

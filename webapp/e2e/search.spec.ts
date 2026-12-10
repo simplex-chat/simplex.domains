@@ -258,7 +258,7 @@ test("a new invoice for a method that is unavailable says so and offers another 
   await control(request, "search", { invoiceError: "provider_unavailable" })
   await page.getByRole("button", { name: "Get a new invoice" }).click()
   await expect(page.getByText("Bitcoin is unavailable right now", { exact: true })).toBeVisible()
-  await page.getByRole("link", { name: "order the name again" }).click()
+  await page.getByRole("link", { name: "order again" }).click()
   await expect(page.getByLabel("Name", { exact: true })).toHaveValue(label)
   // the expired order's name code orders the name again, saved already
   await onStep(page).getByRole("button", { name: "Register" }).click()
@@ -282,7 +282,7 @@ test("a closed invoice whose method the service does not list says so when it op
   methods = ["card", "xmr"]
   await page.reload()
   await expect(page.getByText("Bitcoin is unavailable right now", { exact: true })).toBeVisible()
-  await expect(page.getByRole("link", { name: "order the name again" })).toBeVisible()
+  await expect(page.getByRole("link", { name: "order again" })).toBeVisible()
   await expect(again).toBeDisabled()
   await again.hover({ force: true })
   await expect(page.getByRole("tooltip")).toHaveText("Bitcoin is unavailable right now.")

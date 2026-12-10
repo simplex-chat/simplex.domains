@@ -27,7 +27,6 @@ import { NO_ORDERS, rowName } from "./terms.ts"
 // word joiners keep "a–z" and "0–9" whole: a line may otherwise break after their dash
 const RANGES = "a\u2060–\u2060z, 0\u2060–\u20609"
 
-// the landing's words (simplex.domains index.html:287-288)
 const HEADLINE = "Your SimpleX domain"
 const SUB = "One name for your public channel and contact address"
 
@@ -276,7 +275,7 @@ function presaleClock(signal: AbortSignal): HTMLElement | null {
   const words = el("span", {})
   const waiting = el("p", { class: "cd-waiting" }, count, words)
   const block = clock(left, () => opensAt() * 1000, signal)
-  block.append(el("p", { class: "cd-line" }, "The sale opens in ", time), waiting)
+  block.append(el("p", { class: "cd-line" }, "Registration opens in ", time), waiting)
   const tick = () => {
     const now = saleOf(loadedSite())
     const n = now?.waiting ?? 0
@@ -349,7 +348,7 @@ function availableAnswer(s: SearchState, label: string, answer: flow.Available, 
   return [
     el("div", { class: "card row buy" }, rowName(label, readSite().tld, answer.community, "community"), el("div", { class: "offer" }, el("span", { class: "deal" }, deal), button)),
     !free && short ? el("p", { class: "hint" }, `${letters(label.length)}. ${useCodeFor(short.minLength)}.`) : null,
-    unpaid ? el("p", { class: "hint" }, `Your payment covers names at ${dollars(unpaid.paid)} for ${unpaid.years} years.`) : null,
+    unpaid ? el("p", { class: "hint" }, `Your payment covers ${dollars(unpaid.paid)} for ${unpaid.years} years.`) : null,
     own ? line("", "info", "You already have an order for this name. ", el("a", { class: "nowrap", href: own }, "Open that order")) : null,
     orderable ? null : line("warn", "alert", `${NO_ORDERS}. Please try again later.`),
     own || !s.hold ? null : holdNotice(s.hold, signal),
