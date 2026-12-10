@@ -44,7 +44,7 @@ npx playwright install chromium firefox webkit
 
 The backend needs two things outside this repo:
 
-1. The contracts: [ens-contracts](https://github.com/simplex-network/ens-contracts) at f404e32 (simplex-mainnet-v2.2, which mainnet runs), compiled:
+1. The contracts: [ens-contracts](https://github.com/simplex-network/ens-contracts) at f404e32 (simplex-mainnet-v2.2, on mainnet since 2026-12-10), compiled:
 
    ```
    git clone https://github.com/simplex-network/ens-contracts.git && cd ens-contracts
