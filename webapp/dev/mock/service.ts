@@ -1774,7 +1774,7 @@ export const modeNow = () => ({ mode: control.mode })
 export const siteConfig = (): { stripePublishableKey: null; names: NamesSite } => ({
   stripePublishableKey: null,
   names: { codesOnly: control.mode === "codes", chainId: deployment.chainId, resolver: deployment.resolver, sponsor: deployment.sponsor, tld: deployment.tld, termStart: TERM_START_S,
-    ...(control.sale ? { sale: saleView(control.sale) } : {}) },
+    ...(control.sale ? { sale: saleView(control.sale) } : {}), methods: ["card", "btc", "xmr"] },
 })
 
 export async function controlClock(body: Record<string, unknown>): Promise<Record<string, unknown>> {

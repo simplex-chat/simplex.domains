@@ -2,6 +2,7 @@ import { readFileSync } from "node:fs"
 import { afterEach, describe, expect, it, vi } from "vitest"
 import { CONFIG_PATH, configOf, loadConfig, readConfig } from "../src/config.ts"
 import { codesOnly, pageMode, setPageMode } from "../src/mode.ts"
+import { openMethods } from "../src/screens/checkout.ts"
 import { publishableKey, setPublishableKey } from "../src/stripe.ts"
 
 const INDEX = readFileSync(new URL("../index.html", import.meta.url), "utf8")
@@ -34,9 +35,19 @@ describe("configOf", () => {
     expect(configOf("<!doctype html>")).toBeNull()
     expect(configOf({ type: "not_found" })).toBeNull()
     expect(configOf({ stripePublishableKey: null })).toBeNull()
-    for (const change of [{ codesOnly: "no" }, { chainId: -1 }, { chainId: "1" }, { resolver: 1 }, { sponsor: null }, { tld: undefined }, { termStart: 1.5 }]) {
+    for (const change of [{ codesOnly: "no" }, { chainId: -1 }, { chainId: "1" }, { resolver: 1 }, { sponsor: null }, { tld: undefined }, { termStart: 1.5 }, { methods: "btc" }, { methods: [1] }]) {
       expect(configOf({ stripePublishableKey: null, names: { ...NAMES, ...change } }), JSON.stringify(change)).toBeNull()
     }
+  })
+})
+
+describe("the payment methods", () => {
+  it("takes the methods the service lists, in the page's order, unknown ones left out, and every method from a service without the list", () => {
+    expect(configOf({ stripePublishableKey: null, names: { ...NAMES, methods: ["xmr", "card", "ln"] } })!.names!.methods).toEqual(["card", "xmr"])
+    expect(openMethods(configOf({ stripePublishableKey: null, names: { ...NAMES, methods: ["xmr", "card", "ln"] } })!.names)).toEqual(["card", "xmr"])
+    expect(openMethods(configOf({ stripePublishableKey: null, names: { ...NAMES, methods: [] } })!.names)).toEqual([])
+    expect(openMethods(configOf({ stripePublishableKey: null, names: NAMES })!.names)).toEqual(["card", "btc", "xmr"])
+    expect(openMethods(null)).toEqual(["card", "btc", "xmr"])
   })
 })
 

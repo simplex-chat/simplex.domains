@@ -10,7 +10,7 @@ import {
   addNameCode, agreeToTerms, answersReserved, CHAIN, channelLink, CHECKOUT_KEY, checkoutOwnerCode, CODE_HEADING, codeField, COMMUNITY_HEADING, contactLink, contractsOwnerLists, control, fillLinks,
   commandOf, keepOrder, type KeptOrder, LINKS_HEADING, MOCK, mockRegistration, NAMES, newClient, okPreview, onCommand, onStep, ownerSetsResolver, ownerSetsText, payButton, plainRead, previewsShown, registeredAnswer, registeredPhase,
   REGISTRATION_MS, registrationOf, registrationView, SAVED,
-  savedToReview, search, searchName, selectedToReview, shownCode, startOrder, takenOrder, test, toCodeStep, toFullReview, toReview, useCode, waitRegistered, withStripeKey,
+  savedToReview, search, searchName, selectedToReview, shownCode, startOrder, takenOrder, test, toCodeStep, toFullReview, toReview, useCode, waitRegistered, withMethods, withStripeKey,
 } from "./helpers.ts"
 
 const START_S = Date.UTC(2026, 10, 2, 8) / 1000
@@ -48,9 +48,10 @@ interface ScreenOptions {
   before?: Size
   covers?: string[]
   timeout?: number
+  hover?: (page: Page) => Locator
 }
 
-function screen(slot: number, id: string, reach: (r: Reach) => Promise<Page | void>, { sizes = ["desktop", "phone"], before, timeout }: ScreenOptions = {}): void {
+function screen(slot: number, id: string, reach: (r: Reach) => Promise<Page | void>, { sizes = ["desktop", "phone"], before, timeout, hover }: ScreenOptions = {}): void {
   test(id, async ({ page, request, browser, baseURL }) => {
     if (timeout) test.setTimeout(timeout)
     const now = START_S + slot * STEP_S
@@ -65,9 +66,13 @@ function screen(slot: number, id: string, reach: (r: Reach) => Promise<Page | vo
       await Promise.all([...document.fonts].map((f) => f.load().catch(() => undefined)))
       return [...document.fonts].filter((f) => !f.family.includes("fallback") && f.status !== "loaded").map((f) => `${f.family} ${f.weight}`)
     }), { message: "the page's fonts" }).toEqual([])
-    await shown.mouse.move(0, 0)
+    if (hover) {
+      await hover(shown).hover({ force: true })
+      await expect(shown.getByRole("tooltip")).toBeVisible()
+    } else await shown.mouse.move(0, 0)
     for (const [size, viewport] of SIZES.filter(([size]) => sizes.includes(size))) {
       await shown.setViewportSize(viewport)
+      expect.soft(await shown.evaluate(() => document.scrollingElement!.scrollWidth), `${id}-${size}: the page no wider than the window`).toBeLessThanOrEqual(viewport.width)
       await expect.soft(shown).toHaveScreenshot(`${id}-${size}.png`, { fullPage: true, mask: countdowns(shown), stylePath: FLAT_BACKGROUND })
     }
   })
@@ -111,6 +116,14 @@ async function cameraPage({ baseURL, id, now }: Reach, grant: boolean): Promise<
   if (grant) await context.grantPermissions(["camera"])
   await context.clock.install({ time: now * 1000 })
   await context.addInitScript(seedPageRandom, `${id} camera`)
+  return context.newPage()
+}
+
+async function touchPage({ browser, baseURL, id, now }: Reach): Promise<Page> {
+  const context = await browser.newContext({ baseURL, viewport: SIZES[1][1], hasTouch: true, reducedMotion: "reduce", timezoneId: "UTC", locale: "en-US" })
+  opened.push(context)
+  await context.clock.install({ time: now * 1000 })
+  await context.addInitScript(seedPageRandom, `${id} touch`)
   return context.newPage()
 }
 
@@ -799,7 +812,7 @@ screen(1076, "checkout-review-method-unavailable", async (r) => {
   await review(r)
   await control(r.request, "search", { invoiceError: "provider_unavailable" })
   await payButton(r.page).click()
-  await shown(r.page, "is unavailable right now")
+  await shown(r.page, "is unavailable right now. Please choose another way to pay.")
 })
 screen(1078, "checkout-review-hold", async (r) => {
   await review(r)
@@ -2676,4 +2689,71 @@ screen(3228, "cancel-form", async ({ page }) => {
   await page.goto("/cancel")
   await heading(page, "Cancel name resolution")
 })
+screen(3240, "checkout-review-method-off", async (r) => {
+  await withMethods(r.page, () => ["card", "xmr"])
+  await review(r)
+  await expect(r.page.getByRole("radio", { name: "Bitcoin" })).toHaveAttribute("aria-disabled", "true")
+})
+screen(3242, "checkout-review-methods-none", async (r) => {
+  await withMethods(r.page, () => [])
+  await search(r.page, r.id)
+  await toReview(r.page)
+  await expect(r.page.getByRole("radio", { name: "Card" })).toHaveAttribute("aria-disabled", "true")
+  await expect(payButton(r.page)).toBeDisabled()
+})
+screen(3244, "order-closed-method-off", async (r) => {
+  await closed(r)
+  await withMethods(r.page, () => ["card", "xmr"])
+  await r.page.reload()
+  await expect(onStep(r.page).getByText("Bitcoin is unavailable right now", { exact: true })).toBeVisible()
+  await expect(onStep(r.page).getByRole("button", { name: "Get a new invoice" })).toBeDisabled()
+})
+screen(3246, "presale-queue-method-off", async (r) => {
+  await queued(r)
+  await withMethods(r.page, () => ["card", "xmr"])
+  await r.page.reload()
+  await heading(r.page, QUEUE_HEADING)
+  await expect(r.page.getByRole("radio", { name: "Bitcoin" })).toHaveAttribute("aria-disabled", "true")
+  await expect(r.page.getByRole("radio", { name: "Bitcoin" })).toHaveAttribute("aria-checked", "false")
+})
+screen(3248, "order-card-form-failed-method-off", async (r) => {
+  await startOrder(r.page, r.id, { method: "card" })
+  await r.page.route((url) => url.pathname === "/api/config", async (route) => {
+    const res = await route.fetch()
+    const body = await res.json()
+    await route.fulfill({ response: res, json: { ...body, names: { ...body.names, stripePublishableKey: "pk_test_e2e", methods: ["card", "btc"] } } })
+  })
+  await r.page.route("https://js.stripe.com/**", (route) => route.abort())
+  await r.page.reload()
+  await heading(r.page, "Card payment not confirmed")
+  await expect(onStep(r.page).getByRole("button", { name: "Pay with Monero" })).toHaveAttribute("aria-disabled", "true")
+})
+screen(3250, "checkout-review-method-off-tip", async (r) => {
+  await withMethods(r.page, () => ["card", "xmr"])
+  await review(r)
+}, { sizes: ["desktop"], before: "desktop", hover: (page) => page.getByRole("radio", { name: "Bitcoin" }) })
+screen(3252, "checkout-review-methods-none-tip", async (r) => {
+  await withMethods(r.page, () => [])
+  await search(r.page, r.id)
+  await toReview(r.page)
+  await expect(payButton(r.page)).toBeDisabled()
+}, { sizes: ["desktop"], before: "desktop", hover: payButton })
+screen(3254, "checkout-review-methods-none-tapped", async (r) => {
+  const phone = await touchPage(r)
+  await withMethods(phone, () => [])
+  await search(phone, r.id)
+  await toReview(phone)
+  await payButton(phone).tap({ force: true })
+  await expect(phone.getByRole("tooltip")).toBeVisible()
+  return phone
+}, { sizes: ["phone"] })
+screen(3256, "checkout-review-monero-off-tapped", async (r) => {
+  const phone = await touchPage(r)
+  await withMethods(phone, () => ["card", "btc"])
+  await search(phone, r.id)
+  await toReview(phone)
+  await phone.getByRole("radio", { name: "Monero" }).tap({ force: true })
+  await expect(phone.getByRole("tooltip")).toHaveText("Monero is unavailable right now.")
+  return phone
+}, { sizes: ["phone"] })
 
