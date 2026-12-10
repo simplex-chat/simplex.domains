@@ -342,6 +342,12 @@ html.dark .cd-big { color: oklch(0.97 0.014 260); }
 .screen.step:has(> .screen-body > .stripe) { height: auto; grid-template-rows: auto; }
 /* a step grows under its content to hold a name code's QR, shown under everything */
 .screen.step:has(> .screen-body > .code-qr svg) { height: auto; min-height: calc(var(--step-h) + var(--screen-top)); }
+/* Check your order and a crypto payment grow under content that does not fit their frame */
+.screen.step:is(:has(> .screen-body > .mid > .above), :has(> .screen-body > .card.pay)) { height: auto; min-height: calc(var(--step-h) + var(--screen-top)); }
+/* a crypto payment's content fits down to the frame's foot, or down to 12 px above its link; its empty status takes no room */
+.screen.step:has(> .screen-body > .card.pay) > .screen-body { margin-bottom: calc(-1 * var(--body-gap)); }
+.screen.step:has(> .screen-body > .card.pay):has(> .actions-row) > .screen-body {
+  margin-bottom: calc(12px - var(--body-gap) - var(--row-gap) - var(--control-h) - 10px); }
 .screen-head { display: grid; grid-template-columns: var(--back-w) minmax(0, 1fr) var(--back-w); row-gap: 10px; }
 .screen-head h1 { grid-area: 1 / 2; text-align: center; }
 /* Back's word 12 px under the heading's top, its tap area 40 px tall */
@@ -358,10 +364,10 @@ html.dark .cd-big { color: oklch(0.97 0.014 260); }
 .screen-body { --body-gap: 14px; display: grid; grid-template-columns: minmax(0, 1fr); align-content: start; gap: var(--body-gap); }
 /* the main button centred, its text-link alternative under it */
 .actions-row { display: flex; flex-direction: column; align-items: center; gap: 10px; }
-.actions-row > .btn { flex-shrink: 0; min-width: 280px; }
+.actions-row > :is(.btn, .tip-slot) { flex-shrink: 0; min-width: 280px; }
 .actions-row > .alt { order: 1; font-size: 15px; text-align: center; }
 /* with no main button, the link keeps the place it has under one */
-.actions-row:not(:has(> .btn)) { padding-top: calc(var(--control-h) + 10px); }
+.actions-row:not(:has(> :is(.btn, .tip-slot))) { padding-top: calc(var(--control-h) + 10px); }
 .note.reading { text-align: center; }
 .end-links { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 10px; font-size: 15px; }
 
@@ -472,6 +478,15 @@ html.dark .cd-big { color: oklch(0.97 0.014 260); }
   border-radius: 10px; background: var(--ink); color: var(--surface); font-size: var(--fs-small); font-weight: 500; line-height: 1.4; text-align: left;
   white-space: normal; visibility: hidden; opacity: 0; transition: opacity var(--fast), visibility var(--fast); }
 .bonus:is(:hover, :focus-within):not(.hushed) > .tip { visibility: visible; opacity: 1; }
+.tipped { position: relative; }
+.tipped > .tip { position: absolute; bottom: calc(100% + 6px); left: 50%; z-index: 1; width: max-content; max-width: min(300px, calc(100vw - 48px)); padding: 8px 12px;
+  border-radius: 10px; background: var(--ink); color: var(--surface); font-size: var(--fs-small); font-weight: 500; line-height: 1.4; text-align: center;
+  white-space: normal; transform: translateX(-50%); pointer-events: none; visibility: hidden; opacity: 0; transition: opacity var(--fast), visibility var(--fast); }
+.methods > .tipped:first-child > .tip { left: 0; transform: none; }
+.methods > .tipped:last-child > .tip { left: auto; right: 0; transform: none; }
+.tip-slot { display: flex; flex-direction: column; }
+.tip-slot > .btn:disabled { pointer-events: none; }
+.tipped:is(:hover, :focus-visible, .tapped) > .tip { visibility: visible; opacity: 1; }
 .pay-with, .code-entry, .link-fields, .forget { --block-gap: 12px; display: grid; gap: var(--block-gap); }
 /* an empty verdict or note stays in the accessibility tree, so its next words are announced; in a column, unlike a grid,
    its negative margin takes back the gap */
@@ -602,7 +617,9 @@ html:not(.theming) .notice.name-check { transition: background-color 200ms, bord
 .stripe { border-radius: 16px; }
 /* the card page is drawn tighter, so its notice and Stripe's form fit above Pay, and Stripe's note goes under Cancel */
 .screen-body:has(> .stripe) { gap: 10px; }
-.actions-row .stripe-note { display: block; margin-top: 4px; font-size: 13px; line-height: 1.3; white-space: normal; text-wrap: balance; }
+.actions-row .stripe-note, .keep-note { display: block; margin-top: 4px; font-size: 13px; line-height: 1.3; white-space: normal; text-wrap: balance; }
+/* a crypto payment's note under its details, as the card page's under Pay */
+.screen-body > .keep-note { margin-top: 0; text-align: center; }
 /* Edit links' count of edits left: one line under Save, held while empty, its longest "You can edit links again on 29 September 2027." */
 .actions-row:has(.edit-count) { container-type: inline-size; }
 .actions-row .edit-count { min-height: 1lh; font-size: min(var(--fs-small), 100cqi / 26); white-space: nowrap; }
@@ -668,6 +685,11 @@ html:not(.theming) .notice.name-check { transition: background-color 200ms, bord
 .mid { flex: 1; display: grid; grid-template-rows: 1fr auto 1fr; place-items: center; margin-block: calc(-1 * var(--body-gap)) calc(-1 * var(--row-gap)); }
 .mid > .check { grid-row: 2; }
 .mid > .line { grid-row: 1; align-self: end; margin-bottom: 6px; }
+/* Check your order's box, drawn as the grid above draws it; a step whose box would overlap Pay grows by the overlap */
+.mid:has(> .above) { display: flex; flex-direction: column; }
+.mid > .above { flex: 1; display: flex; flex-direction: column; justify-content: flex-end; align-items: center; }
+.mid:has(> .above)::after { content: ""; flex: 1; }
+.above > .line { margin-bottom: 6px; }
 /* an empty status keeps the room it had in an order page's grid */
 .screen-body:has(> .mid):not(:has(> .review)) > [role="status"]:empty { margin-top: 0; }
 .check.terms { align-items: flex-start; font-size: var(--fs-small); font-weight: 500; line-height: 1.45; }
@@ -779,7 +801,7 @@ a[aria-disabled="true"] { opacity: .6; cursor: default; }
   .screen-head .lead { grid-row: 3; }
   .screen-head:has(h1 .nt:not(.whole)) { --fs-h1: 22px; }
   .invest { padding-bottom: 20px; }
-  .actions-row > .btn { width: 100%; min-width: 0; }
+  .actions-row > :is(.btn, .tip-slot) { width: 100%; min-width: 0; }
   .home { --room: 178px; padding-top: 48px; }
   .home .cd-clock { --cd-fixed: 91px; }
   .search { margin-top: 28px; }

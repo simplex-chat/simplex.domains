@@ -11,6 +11,8 @@ import {
 
 // the card form these tests pay with is the dev server's stand-in; a production build loads Stripe's own
 const STAND_IN_ONLY = "needs the dev server's card stand-in"
+// the note under a payment's action
+const KEEP_OPEN = "Keep the page open until the name is registered."
 // a production build's service worker answers the page's requests past Playwright's routes, in WebKit
 test.use({ serviceWorkers: "block" })
 
@@ -315,7 +317,7 @@ test("a purchase walks the steps a buyer expects, and the links set before payin
   // the ETH link ends the note under the methods, and nothing sits under Pay
   const dapp = step.locator(".notes").getByRole("link", { name: "Pay with ETH" })
   await expect(dapp).toHaveAttribute("href", "https://app.simplex.domains")
-  await expect(step.locator(".notes")).toHaveText("After paying, keep this page open until the name is registered. Pay with ETH")
+  await expect(step.locator(".notes")).toHaveText("Keep this page open after paying. Pay with ETH.")
   await expect(step.locator(".actions-row .alt")).toHaveCount(0)
   // the one box to tick, the terms, holds Pay until it is ticked; its link opens the terms beside the order
   await expect(step.getByRole("checkbox")).toHaveCount(1)
@@ -342,6 +344,8 @@ test("a purchase walks the steps a buyer expects, and the links set before payin
   await payButton(page).click()
   await page.waitForURL(/\?order=/)
   await expect(page.getByRole("heading", { name: "Pay with Bitcoin" })).toBeVisible()
+  // under the payment's details, to keep the page open after paying
+  await expect(onStep(page).locator(".card.pay + .keep-note")).toHaveText(KEEP_OPEN)
   const invoiceId = new URL(page.url()).searchParams.get("order")!
   await control(request, `settle/${invoiceId}`)
   await expect(page.getByRole("heading", { name: `Registering ${label}.simplex` })).toBeVisible({ timeout: REGISTRATION_MS })
@@ -772,6 +776,8 @@ test("a card order waits for Stripe, blocks a second card order meanwhile, then 
   await expect(onStep(page).locator(".screen-head .lead")).toContainText(/\u00b7 \$\d+ \/ 2 years$/)
   await expect(onStep(page).getByRole("button", { name: /^Pay \$\d+$/ })).toBeVisible()
   await expect(onStep(page).getByText("The card form is provided by Stripe. Your card will be charged only when you press Pay.")).toBeVisible()
+  // under Stripe's note, to keep the page open after paying
+  await expect(onStep(page).locator(".actions-row .stripe-note + .keep-note")).toHaveText(KEEP_OPEN)
   // the development stand-in says what it is, and the invoice can be cancelled from the form as from a crypto invoice
   await expect(onStep(page).locator(".stripe > .label")).toHaveText("Test card form: no Stripe key is set, so Pay simulates a payment.")
   await expect(onStep(page).getByRole("button", { name: "Cancel this invoice" })).toBeVisible()

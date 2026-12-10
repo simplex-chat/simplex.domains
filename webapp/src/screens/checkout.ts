@@ -1,4 +1,5 @@
 import type { Community, Method, Terms } from "../api.ts"
+import type { NamesSite } from "../config.ts"
 import type { LinkKind } from "../names.ts"
 import type { AppliedCode, Checkout } from "../session.ts"
 import { type Hold, NO_LEAD } from "./hold.ts"
@@ -25,6 +26,7 @@ export interface CheckoutState {
   refusal: Refusal | null
   // the community terms' text read for their step, by their hash; null when it cannot be shown
   communityText: { hash: string; text: string | null } | null
+  open: Method[]
 }
 
 export type CheckoutEvent =
@@ -47,22 +49,31 @@ export type CheckoutEvent =
   | { type: "hold-started"; until: number }
   | { type: "hold-ended" }
 
-export function initialState(checkout: Checkout, step: CheckoutStep, codesOnly: boolean): CheckoutState {
-  return { step, checkout, codesOnly, sending: false, busy: false, waiting: null, openOrder: null, hold: null, refusal: null, communityText: null }
+export function initialState(checkout: Checkout, step: CheckoutStep, codesOnly: boolean, open: Method[] = METHODS): CheckoutState {
+  return { step, checkout, codesOnly, sending: false, busy: false, waiting: null, openOrder: null, hold: null, refusal: null, communityText: null, open }
 }
 
-export function changeOf({ checkout, codesOnly }: CheckoutState, e: CheckoutEvent): Partial<Checkout> | null {
+export const openMethods = (names: NamesSite | null): Method[] => names?.methods ?? METHODS
+
+export const usableMethods = (open: Method[], c: Checkout) => open.filter((m) => m !== c.unavailable)
+
+export const methodToPay = (c: Checkout, usable: Method[]): Method =>
+  usable.includes(c.method) ? c.method : [FALLBACK_METHOD[c.method], ...METHODS].find((m) => usable.includes(m)) ?? c.method
+
+export const payingMethod = ({ open, checkout }: CheckoutState) => methodToPay(checkout, usableMethods(open, checkout))
+
+export function changeOf({ checkout, codesOnly, open }: CheckoutState, e: CheckoutEvent): Partial<Checkout> | null {
   switch (e.type) {
     case "link-set": return e.kind === "contact" ? { contact: e.link } : { channel: e.link }
     case "saved": return { saved: e.saved }
     case "agreed": return { agreed: e.agreed, termsChanged: undefined }
     case "accepted": return { accepted: e.accepted }
-    case "method-chosen": return e.method === checkout.method || e.method === checkout.unavailable ? null : { method: e.method }
+    case "method-chosen": return e.method === checkout.method || !usableMethods(open, checkout).includes(e.method) ? null : { method: e.method }
     // the field stays open once it took a code, as it is open in codes-only mode only while no code pays
     case "code-heard": return codeEntry(checkout, codesOnly) === "field" && JSON.stringify(e.code) !== JSON.stringify(checkout.code) ? { code: e.code, codeError: undefined, codeHere: true } : null
     case "order-refused":
       if (e.reason === "code") return { code: null, codeError: e.error, codeHere: undefined }
-      return e.reason === "method" ? { unavailable: checkout.method, method: FALLBACK_METHOD[checkout.method] } : null
+      return e.reason === "method" ? { unavailable: methodToPay(checkout, usableMethods(open, checkout)) } : null
     case "price-changed": return { price: e.price }
     case "terms-changed": return { terms: e.terms, community: e.community, agreed: false, accepted: false, termsChanged: true }
     default: return null
