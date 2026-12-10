@@ -1,4 +1,4 @@
-// Deploys the .simplex contracts (ens-contracts PR #51) to a running local node for the names webapp,
+// Deploys the .simplex contracts (ens-contracts simplex-mainnet-v2.2) to a running local node for the names webapp,
 // with the controller and the name policy behind their proxies and the other contracts deployed directly, and seeds names in every state search can answer.
 import { readFileSync, writeFileSync } from "node:fs"
 import { join } from "node:path"
@@ -17,13 +17,13 @@ const RPC_URL = process.env.RPC_URL ?? "http://127.0.0.1:8545"
 const ENS_CONTRACTS_DIR = process.env.ENS_CONTRACTS_DIR
 const OUT = process.env.LOCAL_CHAIN_OUT ?? new URL("./local-chain.json", import.meta.url).pathname
 const TLD = process.env.SIMPLEX_TLD ?? "simplex"
-// the PR's deploy scripts use 60 s; tests shorten it to keep runs quick
+// ens-contracts' deploy scripts use 60 s; tests shorten it to keep runs quick
 const MIN_COMMITMENT_AGE = BigInt(process.env.MIN_COMMITMENT_AGE ?? "60")
 const MAX_COMMITMENT_AGE = 86400n
 const MIN_CHAR_LENGTH = 6
 // the DNS label limit in bytes
 const MAX_LABEL_LENGTH = 63n
-// Chainlink's 8 decimals; 1e8 makes 1 attoUSD cost 1 wei, as in the PR's fixture
+// Chainlink's 8 decimals; 1e8 makes 1 attoUSD cost 1 wei, as in ens-contracts' fixture
 const FEED_DECIMALS = 8
 const FEED_PRICE = 100_000_000n
 // the launch prices in cents a year (owner, 2026-10-21): $100, $200 and $400 for 2 years at 8 or more, 7 and 6 letters
