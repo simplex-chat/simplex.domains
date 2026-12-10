@@ -1,4 +1,4 @@
-import { expect, type Locator, type Page, type Route } from "@playwright/test"
+import { expect, type Locator, type Page, type Response, type Route } from "@playwright/test"
 import { walletOf } from "../src/flow.ts"
 import { checksumAddress } from "../src/crypto/wallet.ts"
 import { dateOf } from "../src/format.ts"
@@ -37,6 +37,17 @@ const drawnFill = (stage: Locator) => stage.evaluate((node) => {
   return stops ? parseFloat(stops[1]) / 100 : null
 })
 
+const WAIT_LEFT_S = 3
+const FILL_ORDERS = 3
+
+const phaseOf = async (r: Response) => {
+  const body = await r.json().catch(() => null) as { phase?: { type: string; revealAfter?: number }; registration?: { phase?: { type: string; revealAfter?: number } } } | null
+  return body?.registration?.phase ?? body?.phase
+}
+
+const committedWaitLeft = (page: Page) => page.waitForResponse(async (r) => r.url().endsWith("/api/names") && (await phaseOf(r))?.type === "committed", { timeout: REGISTRATION_MS })
+  .then(async (r) => (await phaseOf(r))!.revealAfter! - Math.floor(Date.parse(r.headers()["date"]!) / 1000))
+
 test("the wait's line fills as the wait goes, and is full when it ends", async ({ page, request }) => {
   // each wait stage drawn, as it is first attached: whether its fill is set before it can paint
   await page.addInitScript(() => {
@@ -50,10 +61,15 @@ test("the wait's line fills as the wait goes, and is full when it ends", async (
       }
     }).observe(document, { childList: true, subtree: true })
   })
-  const { invoiceId } = await startOrder(page, uniqueLabel("fill"), { method: "btc" })
-  await control(request, `settle/${invoiceId}`)
   const wait = page.locator("body > main .stage", { hasText: "Waiting" })
-  await expect(wait).toHaveClass(/\bactive\b/, { timeout: REGISTRATION_MS })
+  for (let orders = 1; ; orders++) {
+    const { invoiceId } = await startOrder(page, uniqueLabel("fill"), { method: "btc" })
+    const left = committedWaitLeft(page)
+    await control(request, `settle/${invoiceId}`)
+    await expect(wait).toHaveClass(/\bactive\b/, { timeout: REGISTRATION_MS })
+    if (await left >= WAIT_LEFT_S) break
+    expect(orders, `no order's commit reached the page with ${WAIT_LEFT_S} s of its wait left in ${FILL_ORDERS} orders`).toBeLessThan(FILL_ORDERS)
+  }
   const filled = () => drawnFill(wait)
   const first = (await filled())!
   expect(first, "the line starts short of full").toBeLessThan(1)
