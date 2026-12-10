@@ -98,7 +98,7 @@ test("a prepaid code from Check your code shows a name as Free and registers it 
   await toReview(page)
   await expect(total(page)).toHaveText(FREE_TOTAL)
   // no row nor note words the code as a payment
-  await expect(page.locator(".card.order .trow")).toHaveText([/^Term5 years and (\d{2,} days|1 day)Early adopter bonus: your 5 years start on 1\u00a0January 2027\.$/, /^Registered until/, FREE_TOTAL])
+  await expect(page.locator(".card.order .trow")).toHaveText([/^Name active for5 years and (\d{2,} days|1 day)Early adopter bonus: your 5 years start on 1\u00a0January 2027\.$/, /^until/, FREE_TOTAL])
   await expect(onStep(page).locator(".notes")).toHaveCount(0)
   await expect(page.getByRole("radio")).toHaveCount(0)
   await shot(page, "K3-checkout-covered")
@@ -199,7 +199,7 @@ test("a prepaid code for 5 years registers a community name for its 2 years and 
   await search(page, label)
   await expect(page.locator(".answer .row .deal")).toHaveText("Free / 2 years")
   await toReview(page)
-  await expect(page.locator(".card.order .trow").first()).toHaveText(/^Term2 years and /)
+  await expect(page.locator(".card.order .trow").first()).toHaveText(/^Name active for2 years and /)
   await expect(page.locator(".card.order .hint")).toHaveText("A community name is registered for 2 years, not your code's 5.")
   await onStep(page).getByRole("button", { name: REGISTER_WITH_CODE }).click()
   await page.waitForURL(/\?registration=/)
@@ -565,7 +565,7 @@ test("a code the service refuses as the order is sent says why on the review, wh
   await expect(total(page)).toHaveText(FREE_TOTAL)
   await page.route(NAMES, onCommand("codeOrder", (route) => route.fulfill({ status: 409, json: { type: "code_used" } })))
   await onStep(page).getByRole("button", { name: REGISTER_WITH_CODE }).click()
-  await expect(page.getByText("This code was already used. Pay for the name here, or check another code.")).toBeVisible()
+  await expect(page.getByText("This code was already used. Pay here, or check another code.")).toBeVisible()
   await expect(total(page)).not.toHaveText(FREE_TOTAL)
   await expect(page.getByRole("radio")).toHaveCount(3)
   await expect(payButton(page)).toHaveText(/^Pay \$[\d.,]+ with Bitcoin/)
@@ -609,7 +609,7 @@ test("Check your code tells a prepaid code, a name code and anything else apart,
   await codeField(page).fill(code)
   await expect(verdict).toHaveText("Use this code to register a free name with 8 or more letters, for 2 years.")
   await expect(onStep(page).getByText("Search for a name; it shows as Free.")).toBeVisible()
-  await expect(onStep(page).locator(".lead")).toHaveText("A code from SimpleX lets you register a free name.A name code brings a name you own to this browser.")
+  await expect(onStep(page).locator(".lead")).toHaveText("A code from SimpleX lets you register a free name.A name code brings a name you registered to this browser.")
   await shot(page, "K1-code-valid")
   await find.click()
   const short = uniqueLabel("k7").slice(0, 7)
@@ -993,7 +993,7 @@ test("a device clock three minutes slow signs as soon as the service allows", as
   const { code } = await control(request, "code", { minLength: 6 }) as { code: string }
   const label = uniqueLabel("skew")
   await payWithCode(page, label, code)
-  await expect(page.getByRole("heading", { name: `${label}.simplex is yours` })).toBeVisible({ timeout: 60_000 })
+  await expect(page.getByRole("heading", { name: `${label}.simplex is registered` })).toBeVisible({ timeout: 60_000 })
 })
 
 test("a name code added on a fresh page works at once with the device clock 15 minutes off", async ({ page, browser }) => {
@@ -1193,7 +1193,7 @@ for (const length of [6, MAX_LABEL_LENGTH]) {
     const { registrationId, ownerCode } = await fakeRegisteredName(page, label, { contact: "", channel: "" })
     await page.goto(`/?registration=${registrationId}`)
     const step = onStep(page)
-    await expect(step.getByRole("heading", { name: `${label}.simplex is yours` })).toBeVisible()
+    await expect(step.getByRole("heading", { name: `${label}.simplex is registered` })).toBeVisible()
     const qr = step.getByRole("img", { name: CODE_QR })
     for (const size of FIT_SIZES) {
       const where = `${size.width}x${size.height}`

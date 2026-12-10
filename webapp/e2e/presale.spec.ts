@@ -52,7 +52,7 @@ test("a presale order waits in the queue with its place, and its payment opens o
   await setSale(request, HOUR)
   await search(page, uniqueLabel("pq"))
   await payIntoQueue(page)
-  await expect(page.locator(".sale-line")).toHaveText(/^The sale opens in \d\d:\d\d:\d\d/)
+  await expect(page.locator(".sale-line")).toHaveText(/^Registration opens in \d\d:\d\d:\d\d/)
   await shot(page, "presale-queue")
   await setSale(request, -1)
   await page.waitForURL(/\?order=/, { timeout: INVOICE_MS })
@@ -108,7 +108,7 @@ test("before the presale a search is by code only, and a testing link opens the 
   await page.getByLabel("Name", { exact: true }).fill(uniqueLabel("tq"))
   await page.getByLabel("Name", { exact: true }).press("Enter")
   await payIntoQueue(page)
-  await expect(onStep(page).getByText(/^The sale opens in \d\d:\d\d:\d\d\.$/)).toBeVisible()
+  await expect(onStep(page).getByText(/^Registration opens in \d\d:\d\d:\d\d\.$/)).toBeVisible()
   await page.waitForURL(/\?order=/, { timeout: 45_000 + INVOICE_MS })
 })
 

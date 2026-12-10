@@ -254,7 +254,7 @@ test("a name of another price than a taken order's cannot be registered for it, 
     await page.getByLabel("Name", { exact: true }).press("Enter")
     await expect(page.locator(".answer .deal"), "a name of another price shows its price").toHaveText(`${price} / 2 years`)
     await expect(register).toBeDisabled()
-    await expect(page.locator(".answer .hint")).toHaveText("Your payment covers names at $200 for 2 years.")
+    await expect(page.locator(".answer .hint")).toHaveText("Your payment covers $200 for 2 years.")
   }
   await page.getByLabel("Name", { exact: true }).fill(sevenLetters())
   await page.getByLabel("Name", { exact: true }).press("Enter")

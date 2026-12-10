@@ -11,13 +11,105 @@ The page talks only to the names service under `/api`, at the origin its build n
 - `src/api.ts`, `src/store.ts`, `src/session.ts`: the service's API, what this browser keeps, and the tab's checkout and active prepaid code.
 - `src/config.ts`: what differs between deployments, the service's mode, `open` or `codes` (`src/mode.ts`, see Codes only), the Stripe publishable key and the payment methods whose provider is configured, read from `GET /api/config` before the page draws; `index.html` preloads it while the modules load.
 - `src/screens/`: each view's state and the reducer that moves it, with no clock, DOM, storage or network.
-- `src/views/`: `shell.ts`, the frame between `index.html`'s header and its invest note and footer (`draw` puts a screen in, `kept` keeps a node a reader types into across redraws, `screen` and `outcome` build the two kinds of screen, `asStep` gives a screen the steps' frame); `chrome.ts`, the phone's menu and the header's active code; and the views: `countdown.ts` (the home: the time left to the sale, and its panels at `#invest`, `#trademarks` and `#updates`; `#testing`, linked by released apps, opens the home), `search.ts` (the search, at `/register`), `checkout.ts` (the Links, name code, Community terms and Check your order steps), `order.ts` (payment, registration and every ending) and `names.ts` (Your names, Check your code and Edit links). `chats.ts` draws the chats a name opens, as the app's default pictures, and their popup after the app's connection alert; `links.ts` holds the link field that the Links step and Edit links share; `codes.ts` the code field of Check your code and of Check your order.
+- `src/views/`: `shell.ts`, the frame between `index.html`'s header and its invest note and footer (`draw` puts a screen in, `kept` keeps a node a reader types into across redraws, `screen` and `outcome` build the two kinds of screen, `asStep` gives a screen the steps' frame); `chrome.ts`, the phone's menu and the header's active code; and the views: `countdown.ts` (the home: the time left to the sale, and its panels at `#invest`, `#trademarks` and `#updates`; `#testing`, linked by released apps, opens the home), `search.ts` (the search, at `/register`), `checkout.ts` (the Links, name code, Community terms and Check your order steps), `order.ts` (payment, registration and every ending) and `names.ts` (Your names, Check your code, Edit links, and the cancellation form at `/cancel`, which no page links to). `chats.ts` draws the chats a name opens, as the app's default pictures, and their popup after the app's connection alert; `links.ts` holds the link field that the Links step and Edit links share; `codes.ts` the code field of Check your code and of Check your order.
 - `src/stripe.ts`: Stripe's Payment Element, mounted when the page carries a publishable key.
 - `src/scan.ts` and `src/views/scan.ts`: a phone's camera reading a link's QR code into the Link field, by the browser's `BarcodeDetector` where it reads QR codes, otherwise by jsQR (Apache-2.0), which is served from the page's own origin and runs only when it first reads a frame; the service worker caches it with the rest of the build, so a page opened before a deploy still reads codes after it. The scan button shows only on a phone with a camera; a camera refused or missing says so, and Paste stays.
 - `dev/`: the local chain deployment, its dummy terms (`dev/fixtures/terms/`), the server of their texts, the mock service and `start.sh`.
 - `test/`: unit tests (vitest). `e2e/`: browser tests (Playwright) against the dev backend.
 
-The window holds the header, the screen and the invest note; the footer is below the fold, as on the badges store. The home holds the window alone, with its own links in place of the invest note and the footer. The purchase steps (search, Links, name code, Community terms for a community name, Check your order, payment) follow one another. Each step, and each screen like one (an order's outcome, Check your code, Edit links), is a frame of one height, 540 px on a laptop and 640 px on a phone, as the mockup draws it, so Back, the heading, the main button and the link under it stand at the same place on every step, for a name of any length; a step without a main button keeps its link at the link's place, and on a laptop a step's last link stays at least 48 px above the invest note. Check your order centres its box between the order and the main button, and a notice of changed terms takes the room above it; when the box would overlap the main button, as with too many attempts, the step grows below its frame by the overlap. A crypto payment keeps its content at least 12 px above its link, or within its frame when it has no link, and grows below its frame otherwise, as a part-paid Monero payment does for a long name on a phone; what follows the content moves down with it. The payment screens, Pay with Bitcoin, Pay with Monero and Pay by card, ask to keep the page open until the name is registered: the card page under Stripe's note under Pay, a crypto payment under its details. The content runs down from under the heading, so nothing above a change moves. The search keeps its answer's room from the start, so its headline and field never move. A plain name's order waits for its buyer to agree to the general terms on Check your order, whose words link the terms' page at the commit the name policy links; a community name's order waits for its buyer to accept its community terms, which include the general terms, on their own step, which shows their text as the service fetches it by the name policy's link and, for a link to git.simplex.chat or GitHub, links that commit's page. While the terms of a name's kind cannot be read, its search answer says that names can't be ordered right now. A community name is registered for 2 years, even with a code for more, which Check your order then says. Check your order shows a code field only in codes-only mode. A pay page checks its name as it opens and every 5 minutes; when someone has registered it meanwhile, its note turns red and the payment's details are turned off. The page signs each order's registration over the dispute days of its payment, by its own table: 120 for a card, and 14 for Bitcoin, Monero or a prepaid code. An order is signed so when it is placed, a closed order's new invoice over the days of that invoice's payment, and a name selected for a taken order over the days of the order's payment. A registration signed again later, by the order's page or by Continue, is signed over the days of the payment in this browser's record of the order. In a record made in this browser, the payment is kept when the order is reopened with its code. In a record of an order made in another browser, the payment is the one the service reported. A service that expects other days refuses the signature: Check your order then says, for an order or a selection, that the order could not be placed, a closed order's page says so of its new invoice, the order's page says, after three refusals, that the name could not be signed, and Continue says that it did not work. Once the order is ended in the service's view, which the service sets at its hourly check of the chain, or at its check of a mined register when the name was unregistered before the register was confirmed, the order's page says so: at once while it follows the registration, and when it is next opened once it has stopped reading a registered order. Your names marks its row Cancelled, and Edit links says that the registration was cancelled. Until that check, Your names shows a name unregistered on chain with its expiry date and the Name code button alone, and Edit links says that the name could not be loaded now and reads it again every 5 seconds. A prepaid code entered in Check your code registers the names the tab finds for free until it is taken off in the header; a name code entered there finds its orders and adds them to Your names, or, reached from an order's page, opens that order when it is one of them, else the order it found. Every screen replaces the whole page between the header and the invest note and rises into place (220 ms); the old screen goes at once, so two never show together. What a step adds, such as a search's answer, a notice or a link's profile, fades in (180 ms); a change of theme eases its colours (200 ms). A reader who asks for reduced motion gets none of it.
+## Screens
+
+Layout and frames:
+
+- The window holds the header, the screen and the invest note.
+- The footer is below the fold, as on the badges store.
+- The home holds the window alone, with its own links in place of the invest note and the footer.
+- The purchase steps follow one another: search, Links, name code, Community terms for a community name,
+  Check your order, and payment.
+- Each step is a frame of one height, as the mockup draws it: 540 px on a laptop and 640 px on a phone.
+- Each screen like a step has the same frame: an order's outcome, Check your code and Edit links.
+- So Back, the heading, the main button and the link under it stand at the same place on every step,
+  for a name of any length.
+- A step without a main button keeps its link at the link's place.
+- On a laptop, a step's last link stays at least 48 px above the invest note.
+- The content runs down from under the heading, so nothing above a change moves.
+- The search keeps its answer's room from the start, so its headline and field never move.
+
+Check your order and the payment screens:
+
+- Check your order centres its box between the order and the main button.
+- A notice of changed terms takes the room above the box.
+- When the box would overlap the main button, as with too many attempts, the step grows below its frame
+  by the overlap.
+- A crypto payment keeps its content at least 12 px above its link, or within its frame when it has no link.
+- Otherwise the crypto payment grows below its frame, as a part-paid Monero payment does for a long name
+  on a phone. What follows the content moves down with it.
+- Pay with Bitcoin, Pay with Monero and Pay by card ask to keep the page open until the name is registered.
+- The card page shows this request under Stripe's note under Pay; a crypto payment shows it under its details.
+
+Terms:
+
+- A plain name's order waits for its buyer to agree to the general terms on Check your order.
+- The words of that agreement link the terms' page at the commit that the name policy links.
+- A community name's order waits for its buyer to accept its community terms on their own step.
+- The community terms include the general terms.
+- That step shows their text as the service fetches it by the name policy's link.
+- For a link to git.simplex.chat or GitHub, that step links the commit's page.
+- While the terms of a name's kind cannot be read, its search answer says that names can't be registered
+  right now.
+
+Codes:
+
+- A community name is registered for 2 years, the years the service gives community names, even with a code
+  for more. Check your order then says so.
+- Check your order shows a code field only in codes-only mode.
+- A prepaid code entered in Check your code registers the names the tab finds for free, until it is taken
+  off in the header.
+- A name code entered in Check your code finds its orders and adds them to Your names.
+- Reached from an order's page, Check your code opens that order when it is one of the name code's orders,
+  else the order it found.
+
+Payment, and signing over the dispute days:
+
+- A pay page checks its name as it opens and every 5 minutes.
+- When someone has registered the name meanwhile, the note turns red and the payment's details are turned off.
+- The page signs each order's registration over the dispute days of its payment, by its own table:
+  120 for a card, and 14 for Bitcoin, Monero or a prepaid code.
+- An order is signed so when it is placed.
+- A closed order's new invoice is signed over the days of that invoice's payment.
+- A name selected for a taken order is signed over the days of the order's payment.
+- A registration signed again later, by the order's page or by Continue, is signed over the days of the
+  payment in this browser's record of the order.
+- In a record made in this browser, the payment is kept when the order is reopened with its code.
+- In a record of an order made in another browser, the payment is the one the service reported.
+- A service that expects other days refuses the signature. The page then says so:
+  - Check your order says, for an order or a selection, that the order could not be placed.
+  - A closed order's page says so of its new invoice.
+  - The order's page says, after three refusals, that the name could not be signed.
+  - Continue says that it did not work.
+
+Ended orders:
+
+- The service ends an order at its hourly check of the chain.
+- The service also ends an order at its check of a mined register, when the name was unregistered before
+  the register was confirmed.
+- While the order's page follows the registration, it says at once that the order is ended.
+- Once the order's page has stopped reading a registered order, it says so when it is next opened.
+- Your names marks the order's row Cancelled.
+- Edit links says that the registration was cancelled.
+- Until the service ends the order, Your names shows a name unregistered on chain with its expiry date and
+  the Name code button alone.
+- Until the service ends the order, Edit links says that the name could not be loaded now, and reads it again
+  every 5 seconds.
+
+Motion:
+
+- Every screen replaces the whole page between the header and the invest note.
+- A new screen rises into place in 220 ms.
+- The old screen goes at once, so two screens never show together.
+- What a step adds, such as a search's answer, a notice or a link's profile, fades in over 180 ms.
+- A change of theme eases its colours over 200 ms.
+- A reader who asks for reduced motion gets none of this motion.
 
 ## Run everything with Docker
 
@@ -44,11 +136,11 @@ npx playwright install chromium firefox webkit
 
 The backend needs two things outside this repo:
 
-1. The contracts: [ens-contracts](https://github.com/simplex-network/ens-contracts) at ebf7698 (PR #51, in which each sponsored registration has a dispute period), compiled:
+1. The contracts: [ens-contracts](https://github.com/simplex-network/ens-contracts) at the commit `ENS_CONTRACTS_COMMIT` of `dev/Dockerfile`, compiled:
 
    ```
    git clone https://github.com/simplex-network/ens-contracts.git && cd ens-contracts
-   git checkout ebf7698
+   git checkout <ENS_CONTRACTS_COMMIT of dev/Dockerfile>
    npx pnpm@9 install --frozen-lockfile --ignore-scripts
    npx hardhat compile
    ```
@@ -185,10 +277,10 @@ coin link shows a tooltip on hover, tap or keyboard focus, and a disabled Pay or
 `npm run build` writes a static site to `dist/`. The workflow's `pages` job deploys it to GitHub Pages at simplex.domains on each push to master that changes the paths the workflow watches, and on a dispatch of the workflow on master, built with `VITE_API_ORIGIN=https://api.simplex.domains`, the origin whose `/api` the page asks; a build without `VITE_API_ORIGIN` asks its own origin, as the copy in the service's image does. A build with `VITE_MOVED_TO` set to the page's address shows a line under the header on every screen: the page has moved to that address, and the name codes from Your names are entered there in Check your code. The host it is served from needs:
 
 - `Cache-Control: public, max-age=31536000, immutable` on `/assets/*` (file names carry a content hash), `no-cache` on `index.html` and `/sw.js`, and a day or so on `/fonts/*` and `/img/*`; `no-store` on the service's `/api/*`. GitHub Pages sends `max-age=600` on every file, so for up to 10 minutes after a deploy a browser without the worker can load a cached shell whose assets the deploy replaced; the worker checks the shell past the HTTP cache.
-- `/sw.js` served from the site's root, as JavaScript. It is the service worker `sw/plugin.ts` writes into the build: it keeps this build's shell and files in one cache per build, so the page and Your names open offline. The shell is network first, with no deadline, as it decides the build: the cached shell is served only when the network fails or the server answers an error, and each fresh shell that names this build's entry module replaces it. A page load of `/register`, `/code` or `/names` gets the same shell. `GET /api/config`, on the page's origin or on the API's (`VITE_API_ORIGIN`), is network first too, each answer kept, so the page opens offline in the last mode the service gave; the build's files are cache first; the rest of `/api/*`, a request for `/` that is not a page load, other origins and anything else go to the network untouched. The page registers it in the production build only, past the HTTP cache. To take it out, serve a `sw.js` whose install deletes every cache and calls `self.registration.unregister()`.
+- `/sw.js` served from the site's root, as JavaScript. It is the service worker `sw/plugin.ts` writes into the build: it keeps this build's shell and files in one cache per build, so the page and Your names open offline. The shell is network first, with no deadline, as it decides the build: the cached shell is served only when the network fails or the server answers an error, and each fresh shell that names this build's entry module replaces it. A page load of `/register`, `/code`, `/names` or `/cancel` gets the same shell. `GET /api/config`, on the page's origin or on the API's (`VITE_API_ORIGIN`), is network first too, each answer kept, so the page opens offline in the last mode the service gave; the build's files are cache first; the rest of `/api/*`, a request for `/` that is not a page load, other origins and anything else go to the network untouched. The page registers it in the production build only, past the HTTP cache. To take it out, serve a `sw.js` whose install deletes every cache and calls `self.registration.unregister()`.
 - Brotli or gzip for HTML, JS, CSS and `favicon.ico`.
-- A 404 for unknown paths. `/register`, `/code` and `/names` are `register.html`, `code.html` and `names.html`, copies of the shell that GitHub Pages serves at those paths, and Caddy with `try_files {path} {path}.html`; the app's other routes live in the hash and the query.
-- The page's policy, which the build writes into a production build as the first element of its head, `<meta http-equiv="Content-Security-Policy">`: `default-src 'self'; script-src 'self' 'sha256-i5ar+ITNdQiucbmin4/AN6DAY5LbAWeq3at+RiFoUoY=' 'sha256-lxURZtAGLIPkeIfIfFjl4UIJp4ElJWSbFqE1ktKB8hk=' 'sha256-m/ILVqob3z47QfaZaFRDszpsELWxaqu2wVrO18P25+Y=' https://js.stripe.com https://*.js.stripe.com; frame-src https://js.stripe.com https://*.js.stripe.com https://hooks.stripe.com; connect-src 'self' <VITE_API_ORIGIN> https://api.stripe.com; img-src 'self' data: https://*.stripe.com; style-src 'self'; base-uri 'none'; form-action https://chat.us2.list-manage.com` (the hashes are index.html's inline font preload, theme and first frame scripts, and change with them). The specs that CI runs with `BASE_URL` at `vite preview` (CI) report no violation in Chromium, Firefox and WebKit, without Stripe.js. Stripe.js loaded with a test key and a mock client secret mounts its frames with no violation in the three; a live Stripe key and 3-D Secure are still to be checked. A meta policy cannot forbid framing, so a page loaded in another page's frame draws only a line to open it in its own tab. A host that sends headers adds `Content-Security-Policy: frame-ancestors 'none'`, `Strict-Transport-Security: max-age=63072000; includeSubDomains`, `X-Content-Type-Options: nosniff` and `Cross-Origin-Opener-Policy: same-origin-allow-popups`.
+- A 404 for unknown paths. `/register`, `/code`, `/names` and `/cancel` are `register.html`, `code.html`, `names.html` and `cancel.html`, copies of the shell that GitHub Pages serves at those paths, and Caddy with `try_files {path} {path}.html`; the app's other routes live in the hash and the query.
+- The page's policy, which the build writes into a production build as the first element of its head, `<meta http-equiv="Content-Security-Policy">`: `default-src 'self'; script-src 'self' 'sha256-i5ar+ITNdQiucbmin4/AN6DAY5LbAWeq3at+RiFoUoY=' 'sha256-lxURZtAGLIPkeIfIfFjl4UIJp4ElJWSbFqE1ktKB8hk=' 'sha256-JBoZYwUwSpbUWhdYRqgZX6lBfXYjCGbiFhbuNk+tMkU=' https://js.stripe.com https://*.js.stripe.com; frame-src https://js.stripe.com https://*.js.stripe.com https://hooks.stripe.com; connect-src 'self' <VITE_API_ORIGIN> https://api.stripe.com; img-src 'self' data: https://*.stripe.com; style-src 'self'; base-uri 'none'; form-action https://chat.us2.list-manage.com` (the hashes are index.html's inline font preload, theme and first frame scripts, and change with them). The specs that CI runs with `BASE_URL` at `vite preview` (CI) report no violation in Chromium, Firefox and WebKit, without Stripe.js. Stripe.js loaded with a test key and a mock client secret mounts its frames with no violation in the three; a live Stripe key and 3-D Secure are still to be checked. A meta policy cannot forbid framing, so a page loaded in another page's frame draws only a line to open it in its own tab. A host that sends headers adds `Content-Security-Policy: frame-ancestors 'none'`, `Strict-Transport-Security: max-age=63072000; includeSubDomains`, `X-Content-Type-Options: nosniff` and `Cross-Origin-Opener-Policy: same-origin-allow-popups`.
 - The service's `/api` on another origin answers the page's origin with `Access-Control-Allow-Origin` and `Access-Control-Expose-Headers: Date, Retry-After`, which the page reads, and a preflight with `Access-Control-Allow-Methods: GET, POST` and `Access-Control-Allow-Headers: content-type, simplex-session, simplex-signature`. The mock answers so, and also allows `x-forwarded-for`, which the browser tests send to be clients of their own; the workflow's step "API on its own origin" runs `e2e/pages.spec.ts` against a build that asks the mock across origins.
 - Stripe.js runs on the page's own origin, which keeps the owner codes and prepaid codes in `localStorage`; the CSP admits scripts only from this origin and Stripe's script hosts, and the page loads Stripe.js only on the card screen. The owner accepted this on 2026-10-20, rather than a Checkout redirect or a separate card origin.
 - The Stripe publishable key at `GET /api/config`, beside the mode. The service must create each PaymentIntent with `payment_method_types: ["card"]`: the page mounts the Payment Element with Apple Pay, Google Pay and Link off and keeps room for the card form alone, and a form that Stripe cannot load, or that has not loaded after 20 s, leads to the card-not-confirmed page.

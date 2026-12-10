@@ -7,13 +7,13 @@ const TERMS_CHANGED = "The Names Conditions changed. Please accept them to conti
 const INFO_KEY = "community-info"
 const TERMS_KEY = "community-terms"
 export const CANT_SHOW = "The Names Conditions can't be shown now. Try again in a moment."
-export const NO_ORDERS = "Names can't be ordered right now"
+export const NO_ORDERS = "Names can't be registered right now"
 
 function showCommunity(label: string, tld: string, community: api.Community | null, key: string): void {
   showPopup(key, [
     el("h2", { id: POPUP_TITLE }, nameText(label, tld)),
     el("span", { class: "soft" }, "Community name"),
-    el("p", {}, community?.for ? `This name is for ${community.for}. ` : "", "Its owner agrees to use it to benefit this community, not as the brand of one person or business."),
+    el("p", {}, community?.for ? `This name is for ${community.for}. ` : "", "Whoever controls it agrees to use it to benefit this community, not as the brand of one person or business."),
   ], null)
 }
 

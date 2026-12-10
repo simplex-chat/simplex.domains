@@ -207,7 +207,7 @@ const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms))
 // The oracle prices by length only, so a label of as many letters "a" quotes every label of that length, and the label
 // itself never reaches the node. A failed read throws.
 async function priceOf(length: number, years: number): Promise<number> {
-  const quote = await read<{ base: bigint }>(controller, "rentPriceUSD", ["a".repeat(length), BigInt(years * YEAR_S)])
+  const quote = await read<{ base: bigint }>(controller, "resolutionPriceUSD", ["a".repeat(length), BigInt(years * YEAR_S)])
   return Number(quote.base / ATTO_PER_CENT)
 }
 

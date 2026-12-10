@@ -62,7 +62,7 @@ const deployment = JSON.parse(readFileSync(new URL(`../dev/local-chain-${SLOT}.j
 const chain = createPublicClient({ transport: http(deployment.rpcUrl) })
 const CHAIN_ABI = parseAbi([
   "function nameExpires(uint256 id) view returns (uint256)",
-  "function rentPriceUSD(string label, uint256 duration) view returns ((uint256 base, uint256 premium))",
+  "function resolutionPriceUSD(string label, uint256 duration) view returns ((uint256 base, uint256 premium))",
   "function setResolver(bytes32 node, address resolver)",
   "function setText(bytes32 node, string key, string value)",
   "event GeneralTermsAccepted(string name, address indexed holder, bytes32 termsHash)",
@@ -166,7 +166,7 @@ export async function relayedAhead<T>(label: string, edit: { key: keyof typeof K
 }
 
 export async function oracleQuote(label: string, years: number): Promise<number> {
-  const quote = await chain.readContract({ address: deployment.controller, abi: CHAIN_ABI, functionName: "rentPriceUSD", args: [label, BigInt(years * YEAR_S)] })
+  const quote = await chain.readContract({ address: deployment.controller, abi: CHAIN_ABI, functionName: "resolutionPriceUSD", args: [label, BigInt(years * YEAR_S)] })
   return Number(quote.base / ATTO_PER_CENT)
 }
 
@@ -577,7 +577,7 @@ export const answersReserved = (page: Page, label: string) =>
   page.route(`**/api/name/${hex(labelHash(label))}*`, (route) => route.fulfill({ json: { found: { type: "reserved" } } }))
 
 export async function waitRegistered(page: Page, label: string): Promise<void> {
-  await expect(page.getByRole("heading", { name: `${label}.simplex is yours` })).toBeVisible({ timeout: REGISTRATION_MS })
+  await expect(page.getByRole("heading", { name: `${label}.simplex is registered` })).toBeVisible({ timeout: REGISTRATION_MS })
 }
 
 export const CHAIN = { resolver: "0x8A791620dd6260079BF849Dc5567aDC3F2FdC318", sponsor: "0x0B306BF915C4d645ff596e518fAf3F9669b97016", chainId: 31337, tld: "simplex" }
