@@ -17,7 +17,99 @@ The page talks only to the names service under `/api`, at the origin its build n
 - `dev/`: the local chain deployment, its dummy terms (`dev/fixtures/terms/`), the server of their texts, the mock service and `start.sh`.
 - `test/`: unit tests (vitest). `e2e/`: browser tests (Playwright) against the dev backend.
 
-The window holds the header, the screen and the invest note; the footer is below the fold, as on the badges store. The home holds the window alone, with its own links in place of the invest note and the footer. The purchase steps (search, Links, name code, Community terms for a community name, Check your order, payment) follow one another. Each step, and each screen like one (an order's outcome, Check your code, Edit links), is a frame of one height, 540 px on a laptop and 640 px on a phone, as the mockup draws it, so Back, the heading, the main button and the link under it stand at the same place on every step, for a name of any length; a step without a main button keeps its link at the link's place, and on a laptop a step's last link stays at least 48 px above the invest note. Check your order centres its box between the order and the main button, and a notice of changed terms takes the room above it; when the box would overlap the main button, as with too many attempts, the step grows below its frame by the overlap. A crypto payment keeps its content at least 12 px above its link, or within its frame when it has no link, and grows below its frame otherwise, as a part-paid Monero payment does for a long name on a phone; what follows the content moves down with it. The payment screens, Pay with Bitcoin, Pay with Monero and Pay by card, ask to keep the page open until the name is registered: the card page under Stripe's note under Pay, a crypto payment under its details. The content runs down from under the heading, so nothing above a change moves. The search keeps its answer's room from the start, so its headline and field never move. A plain name's order waits for its buyer to agree to the general terms on Check your order, whose words link the terms' page at the commit the name policy links; a community name's order waits for its buyer to accept its community terms, which include the general terms, on their own step, which shows their text as the service fetches it by the name policy's link and, for a link to git.simplex.chat or GitHub, links that commit's page. While the terms of a name's kind cannot be read, its search answer says that names can't be registered right now. A community name is registered for 2 years, even with a code for more, which Check your order then says. Check your order shows a code field only in codes-only mode. A pay page checks its name as it opens and every 5 minutes; when someone has registered it meanwhile, its note turns red and the payment's details are turned off. The page signs each order's registration over the dispute days of its payment, by its own table: 120 for a card, and 14 for Bitcoin, Monero or a prepaid code. An order is signed so when it is placed, a closed order's new invoice over the days of that invoice's payment, and a name selected for a taken order over the days of the order's payment. A registration signed again later, by the order's page or by Continue, is signed over the days of the payment in this browser's record of the order. In a record made in this browser, the payment is kept when the order is reopened with its code. In a record of an order made in another browser, the payment is the one the service reported. A service that expects other days refuses the signature: Check your order then says, for an order or a selection, that the order could not be placed, a closed order's page says so of its new invoice, the order's page says, after three refusals, that the name could not be signed, and Continue says that it did not work. Once the order is ended in the service's view, which the service sets at its hourly check of the chain, or at its check of a mined register when the name was unregistered before the register was confirmed, the order's page says so: at once while it follows the registration, and when it is next opened once it has stopped reading a registered order. Your names marks its row Cancelled, and Edit links says that the registration was cancelled. Until that check, Your names shows a name unregistered on chain with its expiry date and the Name code button alone, and Edit links says that the name could not be loaded now and reads it again every 5 seconds. A prepaid code entered in Check your code registers the names the tab finds for free until it is taken off in the header; a name code entered there finds its orders and adds them to Your names, or, reached from an order's page, opens that order when it is one of them, else the order it found. Every screen replaces the whole page between the header and the invest note and rises into place (220 ms); the old screen goes at once, so two never show together. What a step adds, such as a search's answer, a notice or a link's profile, fades in (180 ms); a change of theme eases its colours (200 ms). A reader who asks for reduced motion gets none of it.
+## Screens
+
+Layout and frames:
+
+- The window holds the header, the screen and the invest note.
+- The footer is below the fold, as on the badges store.
+- The home holds the window alone, with its own links in place of the invest note and the footer.
+- The purchase steps follow one another: search, Links, name code, Community terms for a community name,
+  Check your order, and payment.
+- Each step is a frame of one height, as the mockup draws it: 540 px on a laptop and 640 px on a phone.
+- Each screen like a step has the same frame: an order's outcome, Check your code and Edit links.
+- So Back, the heading, the main button and the link under it stand at the same place on every step,
+  for a name of any length.
+- A step without a main button keeps its link at the link's place.
+- On a laptop, a step's last link stays at least 48 px above the invest note.
+- The content runs down from under the heading, so nothing above a change moves.
+- The search keeps its answer's room from the start, so its headline and field never move.
+
+Check your order and the payment screens:
+
+- Check your order centres its box between the order and the main button.
+- A notice of changed terms takes the room above the box.
+- When the box would overlap the main button, as with too many attempts, the step grows below its frame
+  by the overlap.
+- A crypto payment keeps its content at least 12 px above its link, or within its frame when it has no link.
+- Otherwise the crypto payment grows below its frame, as a part-paid Monero payment does for a long name
+  on a phone. What follows the content moves down with it.
+- Pay with Bitcoin, Pay with Monero and Pay by card ask to keep the page open until the name is registered.
+- The card page shows this request under Stripe's note under Pay; a crypto payment shows it under its details.
+
+Terms:
+
+- A plain name's order waits for its buyer to agree to the general terms on Check your order.
+- The words of that agreement link the terms' page at the commit that the name policy links.
+- A community name's order waits for its buyer to accept its community terms on their own step.
+- The community terms include the general terms.
+- That step shows their text as the service fetches it by the name policy's link.
+- For a link to git.simplex.chat or GitHub, that step links the commit's page.
+- While the terms of a name's kind cannot be read, its search answer says that names can't be registered
+  right now.
+
+Codes:
+
+- A community name is registered for 2 years, the years the service gives community names, even with a code
+  for more. Check your order then says so.
+- Check your order shows a code field only in codes-only mode.
+- A prepaid code entered in Check your code registers the names the tab finds for free, until it is taken
+  off in the header.
+- A name code entered in Check your code finds its orders and adds them to Your names.
+- Reached from an order's page, Check your code opens that order when it is one of the name code's orders,
+  else the order it found.
+
+Payment, and signing over the dispute days:
+
+- A pay page checks its name as it opens and every 5 minutes.
+- When someone has registered the name meanwhile, the note turns red and the payment's details are turned off.
+- The page signs each order's registration over the dispute days of its payment, by its own table:
+  120 for a card, and 14 for Bitcoin, Monero or a prepaid code.
+- An order is signed so when it is placed.
+- A closed order's new invoice is signed over the days of that invoice's payment.
+- A name selected for a taken order is signed over the days of the order's payment.
+- A registration signed again later, by the order's page or by Continue, is signed over the days of the
+  payment in this browser's record of the order.
+- In a record made in this browser, the payment is kept when the order is reopened with its code.
+- In a record of an order made in another browser, the payment is the one the service reported.
+- A service that expects other days refuses the signature. The page then says so:
+  - Check your order says, for an order or a selection, that the order could not be placed.
+  - A closed order's page says so of its new invoice.
+  - The order's page says, after three refusals, that the name could not be signed.
+  - Continue says that it did not work.
+
+Ended orders:
+
+- The service ends an order at its hourly check of the chain.
+- The service also ends an order at its check of a mined register, when the name was unregistered before
+  the register was confirmed.
+- While the order's page follows the registration, it says at once that the order is ended.
+- Once the order's page has stopped reading a registered order, it says so when it is next opened.
+- Your names marks the order's row Cancelled.
+- Edit links says that the registration was cancelled.
+- Until the service ends the order, Your names shows a name unregistered on chain with its expiry date and
+  the Name code button alone.
+- Until the service ends the order, Edit links says that the name could not be loaded now, and reads it again
+  every 5 seconds.
+
+Motion:
+
+- Every screen replaces the whole page between the header and the invest note.
+- A new screen rises into place in 220 ms.
+- The old screen goes at once, so two screens never show together.
+- What a step adds, such as a search's answer, a notice or a link's profile, fades in over 180 ms.
+- A change of theme eases its colours over 200 ms.
+- A reader who asks for reduced motion gets none of this motion.
 
 ## Run everything with Docker
 
