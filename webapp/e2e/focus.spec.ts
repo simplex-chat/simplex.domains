@@ -120,7 +120,7 @@ test("an order refused for its method draws the checkout again in place, with fo
   const entries = await page.evaluate(() => history.length)
   await payButton(page).focus()
   await page.keyboard.press("Enter")
-  await expect(page.getByText("Card is unavailable right now")).toBeVisible()
+  await expect(page.getByText("Card is unavailable right now. Please choose another way to pay.")).toBeVisible()
   await expect(payButton(page)).toBeFocused()
   expect(await page.evaluate(() => history.length)).toBe(entries)
 })

@@ -7,7 +7,7 @@ import { checkoutStepOf, EDIT_PATH, fromOrder, IN_PAGE_LINK, orderReference, pan
 import { checkoutPage } from "./views/checkout.ts"
 import { movedLine, saleLine, setUpChrome } from "./views/chrome.ts"
 import { countdownPage } from "./views/countdown.ts"
-import { checkCodePage, editPage, historyPage, trademarksPage } from "./views/names.ts"
+import { cancelPage, checkCodePage, editPage, historyPage, trademarksPage } from "./views/names.ts"
 import { orderPage } from "./views/order.ts"
 import { searchPage } from "./views/search.ts"
 import { followServedMode, reloadedForRoute } from "./views/served-mode.ts"
@@ -48,6 +48,7 @@ function render(): void {
     case "names": return historyPage()
     case "trademarks": return trademarksPage()
     case "code": return checkCodePage(fromOrder(new URLSearchParams(hashQuery)), orderReference(new URLSearchParams(hashQuery)))
+    case "cancel": return cancelPage()
     case "edit": return void editPage(EDIT_PATH.exec(path)![1])
     case "search": return searchPage(new URLSearchParams(hashQuery))
   }
@@ -105,6 +106,12 @@ function start(): void {
     e.preventDefault()
     e.stopImmediatePropagation()
   }, true)
+  document.addEventListener("pointerdown", (e) => {
+    if (e.pointerType === "mouse") return
+    const tapped = (e.target as Element | null)?.closest(".tipped")
+    document.querySelectorAll(".tipped.tapped").forEach((shown) => { if (shown !== tapped) shown.classList.remove("tapped") })
+    tapped?.classList.add("tapped")
+  })
   document.addEventListener("keydown", (e) => {
     if (e.key !== " " || !(e.target instanceof Element) || !e.target.matches('a[role="button"]')) return
     e.preventDefault()

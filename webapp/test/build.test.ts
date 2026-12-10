@@ -76,7 +76,7 @@ describe("the page's own policy", () => {
 
   it("is the shell of each page with a path of its own, a copy of index.html", async () => {
     const outputs = await builtFiles()
-    for (const page of ["register", "code", "names"]) expect(outputs.get(`${page}.html`), page).toBe(outputs.get("index.html"))
+    for (const page of ["register", "code", "names", "cancel"]) expect(outputs.get(`${page}.html`), page).toBe(outputs.get("index.html"))
   }, BUILD_MS)
 
   it("names the page's new address for the moved line only in a build given VITE_MOVED_TO", async () => {

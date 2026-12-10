@@ -61,11 +61,12 @@ const METHOD_TILES = [66, 72]
 
 // The screen in view fits the window at each size, its content above its actions' row, its methods' tiles at their
 // height and no name broken that fits its line whole; a step's heading and actions' row stand where every step's do,
-// which the caller compares. Captured for review when shots are asked for.
-async function fitsWindow(page: Page, name: string, frames?: Record<string, Frame[]>): Promise<void> {
+// which the caller compares. A step that `grows` past its frame may reach past the window. Captured for review when
+// shots are asked for.
+async function fitsWindow(page: Page, name: string, frames?: Record<string, Frame[]>, grows = false): Promise<void> {
   for (const [i, size] of FIT_SIZES.entries()) {
     await page.setViewportSize(size)
-    const measured = async () => ({ broken: await brokenNames(page), ...await page.evaluate((tile) => {
+    const measured = async () => ({ broken: await brokenNames(page), ...await page.evaluate(([tile, grown]) => {
       const shown = document.querySelector("body > main > section")!
       // a step with no action gives its content the action row's room, down to the step's foot; one with only a link,
       // the empty place of a main button above it
@@ -77,12 +78,12 @@ async function fitsWindow(page: Page, name: string, frames?: Record<string, Fram
       // what is kept whole, as a name's end with its TLD, a price with its term and a name code, drawn on more than one line
       const split = [...shown.querySelectorAll(".nowrap, .deal, .code-text")].filter((n) => new Set([...n.getClientRects()].map((r) => Math.round(r.top))).size > 1)
       return {
-        overflow: Math.max(0, document.scrollingElement!.scrollHeight - innerHeight - footer),
+        overflow: grown ? 0 : Math.max(0, document.scrollingElement!.scrollHeight - innerHeight - footer),
         overlap: actions && content.length ? Math.max(0, Math.round(Math.max(...content.map((b) => b.bottom)) - actions.top)) : 0,
         split: split.map((n) => n.textContent),
         tiles: [...shown.querySelectorAll(".method")].map((m) => Math.round(m.getBoundingClientRect().height)).filter((h) => h !== tile),
       }
-    }, METHOD_TILES[i]) })
+    }, [METHOD_TILES[i], grows] as const) })
     await expect.poll(measured, { message: `${name} at ${size.width}x${size.height}` }).toEqual({ broken: [], overflow: 0, overlap: 0, split: [], tiles: [] })
     if (frames) {
       const at = await page.evaluate(() => {
@@ -266,7 +267,9 @@ function cardFollows(drawn: Awaited<ReturnType<typeof cardPage>>, where: string)
 // loads; Pay, Cancel and Stripe's note follow the form, at least FORM_TO_PAY under it, and nothing overlaps; its one
 // notice stays above the form; Stripe's note is under Cancel, centred, clear of the invest note. With `declines`, Pay is
 // pressed once the form loads, and Stripe declines the card. A page that `scrolls`, for a name of the most wide letters,
-// may reach past a laptop's window, as its actions take their whole height under the form.
+// may reach past a laptop's window, as its actions take their whole height under the form; so may a page with a notice of
+// two lines, from a browser that cannot remember a card payment or an invoice opened in place of another, under the note
+// to keep the page open.
 async function cardFits(page: Page, notice: RegExp, open: () => Promise<void>, { declines = false, scrolls = false } = {}): Promise<void> {
   for (const size of CARD_SIZES) {
     for (const px of FORMS_PX) {
@@ -369,7 +372,7 @@ test.describe(() => {
       await copy.getByRole("radio", { name: "Bitcoin" }).click()
       await payButton(copy).click()
       await copy.waitForURL(/\?order=/)
-    })
+    }, { scrolls: true })
   })
 })
 
@@ -389,7 +392,7 @@ test.describe(() => {
   ]
   for (const [name, order, notice] of CARD_CASES) {
     test(`the card page draws Pay under Stripe's form as it loads and grows, its one notice above it, for ${name}`, async ({ page }) => {
-      await cardFits(page, notice, await routedCardOrder(page, order), { scrolls: order.label.length === MAX_LABEL_LENGTH })
+      await cardFits(page, notice, await routedCardOrder(page, order), { scrolls: order.label.length === MAX_LABEL_LENGTH || order.forgetful === true })
     })
   }
 
@@ -399,7 +402,7 @@ test.describe(() => {
   })
 
   test("a card Stripe declines in a browser that cannot remember a card payment takes the warning's place, Pay under the form", async ({ page }) => {
-    await cardFits(page, new RegExp(`^${DECLINED}$`), await routedCardOrder(page, { ...tenLetters, forgetful: true }), { declines: true })
+    await cardFits(page, new RegExp(`^${DECLINED}$`), await routedCardOrder(page, { ...tenLetters, forgetful: true }), { declines: true, scrolls: true })
   })
 
   // Stripe's logo tone stands for the appearance: light on the dark theme, dark on the light one
@@ -442,6 +445,9 @@ const invoiceOf = (o: KeptOrder, status: string, reg: Record<string, unknown>, c
 })
 // the money that reached an invoice short of its amount
 const PART = { cryptoAmountPaid: "0.0005", cryptoAmountDue: "0.00106", paidInFull: false }
+// the same in Monero, whose address takes more lines
+const PART_XMR = { cryptoCurrency: "xmr", cryptoAmount: "0.5812", cryptoAmountPaid: "0.2", cryptoAmountDue: "0.3812", paidInFull: false,
+  address: "59uWgg6e7mNHkdSTTirQKWFmmjjGCkz2tDk4boWvDMVrJEPYNBqox8xAHiqMX13fyfArRhY8fdqpgVVisZiZNuR5APM9iZh" }
 
 // the service worker of a production build answers these pages before Playwright's routes in WebKit
 test.describe(() => {
@@ -454,14 +460,16 @@ test.describe(() => {
     let invoice = invoiceOf(order, "open", {}, PART)
     await page.route(NAMES, onCommand("readInvoice", (route) => route.fulfill({ json: invoice }), FIT_INVOICE))
     await page.route(NAMES, onCommand("readRegistration", (route) => route.fulfill({ json: invoice.registration }), "reg-fitall"))
-    const shown = async (name: string, next: typeof invoice, heading: string | RegExp) => {
+    const shown = async (name: string, next: typeof invoice, heading: string | RegExp, grows = false) => {
       invoice = next
       await page.goto("/#/trademarks")
       await page.goto(`/?order=${FIT_INVOICE}`)
       await expect(onStep(page).getByRole("heading", { name: heading })).toBeVisible()
-      await fitsWindow(page, name, frames)
+      await fitsWindow(page, name, frames, grows)
     }
-    await shown("o1-partial-bitcoin", invoice, "Pay with Bitcoin")
+    // a part paid with its notice and the note to keep the page open grows past its frame for a name of many m letters
+    await shown("o1-partial-bitcoin", invoice, "Pay with Bitcoin", true)
+    await shown("o1b-partial-monero", invoiceOf(order, "open", { payment: { type: "invoice", method: "xmr" } }, PART_XMR), "Pay with Monero", true)
     await shown("o2-closed-part-paid", invoiceOf(order, "expired", {}, PART), "Invoice closed")
     // as BTCPay keeps an invoice paid after it closed
     await shown("o2b-paid-late", invoiceOf(order, "expired", { balance: { amount: 10000, refunded: 0 } },
@@ -489,7 +497,7 @@ test.describe(() => {
     const unavailable = onCommand("order", (route) => route.fulfill({ status: 503, json: { type: "provider_unavailable" } }))
     await page.route(NAMES, unavailable)
     await payButton(page).click()
-    await expect(onStep(page).getByText("Card is unavailable right now")).toBeVisible()
+    await expect(onStep(page).getByText("Card is unavailable right now. Please choose another way to pay.")).toBeVisible()
     await fitsWindow(page, "o6-review-code-and-method-refused", frames)
     await page.unroute(NAMES, unavailable)
     const priced = onCommand("order", (route) => route.fulfill({ status: 409, json: { type: "catalog_changed", price: 12345 } }))
@@ -505,6 +513,18 @@ test.describe(() => {
     await expect(onStep(page).getByRole("heading", { name: "Too many attempts" })).toBeVisible()
     await fitsWindow(page, "o8-too-many", frames)
     oneFrame(frames)
+  })
+
+  // its letters, measured at the phone heading's smaller size and scaled up, fit the line, and at the heading's own size do not
+  test("a taken order's name a hair too wide for a phone's heading line is drawn whole on one line", async ({ page }) => {
+    await page.setViewportSize(FIT_SIZES[1])
+    const order = await keepOrder(page, "reg-hair", "inv-hair", "fitbalmxfoot656p")
+    const invoice = { ...invoiceOf(order, "paid", { phase: { type: "taken" }, commitTx: "0x02", balance: { amount: 10000, refunded: 0 } }), invoiceId: "inv-hair" }
+    await page.route(NAMES, onCommand("readInvoice", (route) => route.fulfill({ json: invoice }), "inv-hair"))
+    await page.route(NAMES, onCommand("readRegistration", (route) => route.fulfill({ json: invoice.registration }), "reg-hair"))
+    await page.goto("/?order=inv-hair")
+    await expect(onStep(page).getByRole("heading", { name: /^fitbalmxfoot656p\.simplex is no longer available$/ })).toBeVisible()
+    await expect.poll(() => brokenNames(page)).toEqual([])
   })
 })
 

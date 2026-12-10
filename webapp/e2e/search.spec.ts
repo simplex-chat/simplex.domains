@@ -5,7 +5,7 @@ import { hex } from "../src/crypto/wallet.ts"
 import { dateOf } from "../src/format.ts"
 import {
   agreeToTerms, checkoutOwnerCode, codeField, control, LINKS_HEADING, onStep, orderOwnerCode, payButton, recordedFrames, recordFrames, REGISTRATION_MS, registeredAnswer, search, searchName, shot, startOrder, test, toCodeStep, toReview, uniqueLabel,
-  waitRegistered,
+  waitRegistered, withMethods,
 } from "./helpers.ts"
 
 test.afterEach(async ({ request }) => {
@@ -113,7 +113,7 @@ test("the checkout explains every refusal and keeps the order", async ({ page, r
 
   await control(request, "search", { invoiceError: "provider_unavailable" })
   await pay()
-  await expect(page.getByText("Bitcoin is unavailable right now")).toBeVisible()
+  await expect(page.getByText("Bitcoin is unavailable right now. Please choose another way to pay.")).toBeVisible()
   await shot(page, "N3a-method-unavailable")
   await page.getByRole("radio", { name: "Monero" }).click()
 
@@ -135,6 +135,60 @@ test("the checkout explains every refusal and keeps the order", async ({ page, r
   await page.getByRole("button", { name: "Try again" }).click()
   await expect(page.getByRole("heading", { name: "The price changed" })).toBeVisible()
   await shot(page, "N3b-price-changed")
+})
+
+test("Check your order opens with each method the service does not list disabled, saying why on hover, and pays with another", async ({ page }) => {
+  await withMethods(page, () => ["card", "xmr"])
+  await search(page, uniqueLabel("off"))
+  await toReview(page)
+  const [bitcoin, monero] = [page.getByRole("radio", { name: "Bitcoin" }), page.getByRole("radio", { name: "Monero" })]
+  await expect(bitcoin).toHaveAttribute("aria-disabled", "true")
+  await expect(monero).toHaveAttribute("aria-checked", "true")
+  await expect(page.getByRole("tooltip")).toHaveCount(0)
+  await bitcoin.hover({ force: true })
+  await expect(page.getByRole("tooltip")).toHaveText("Bitcoin is unavailable right now.")
+  await expect(bitcoin).toHaveAccessibleDescription("Bitcoin is unavailable right now.")
+  await monero.hover()
+  await expect(page.getByRole("tooltip")).toHaveCount(0)
+  await bitcoin.click({ force: true })
+  await expect(monero).toHaveAttribute("aria-checked", "true")
+  await expect(payButton(page)).toHaveText(/^Pay \$\d+ with Monero$/)
+  await payButton(page).click()
+  await expect(page.getByRole("heading", { name: "Pay with Monero" })).toBeVisible()
+})
+
+test("Check your order with no method the service lists has Pay off, saying why on hover", async ({ page }) => {
+  await withMethods(page, () => [])
+  await search(page, uniqueLabel("none"))
+  await toReview(page)
+  for (const name of ["Card", "Bitcoin", "Monero"]) await expect(page.getByRole("radio", { name })).toHaveAttribute("aria-disabled", "true")
+  await expect(page.getByRole("radio", { checked: true }), "the buyer's method, disabled, is not drawn chosen").toHaveCount(0)
+  await expect(onStep(page).locator(".line")).toHaveCount(0)
+  await expect(payButton(page)).toHaveAccessibleName(/^Pay \$\d+$/)
+  await expect(payButton(page)).toBeDisabled()
+  await payButton(page).hover({ force: true })
+  await expect(page.getByRole("tooltip")).toHaveText("Payments are unavailable right now. Please try again in a few minutes.")
+  await page.mouse.move(0, 0)
+  await page.getByRole("radio", { name: "Bitcoin" }).focus()
+  await page.keyboard.press("Shift+Tab")
+  await page.keyboard.press("Tab")
+  await expect(page.getByRole("tooltip"), "the buyer's method, focused from the keyboard").toHaveText("Bitcoin is unavailable right now.")
+})
+
+test.describe("on a touch screen", () => {
+  test.use({ hasTouch: true })
+
+  test("a tap on the disabled Pay or on a disabled method shows its tooltip, and a tap elsewhere hides it", async ({ page }) => {
+    await withMethods(page, () => [])
+    await search(page, uniqueLabel("tap"))
+    await toReview(page)
+    await payButton(page).tap({ force: true })
+    await expect(page.getByRole("tooltip")).toHaveText("Payments are unavailable right now. Please try again in a few minutes.")
+    await page.getByRole("radio", { name: "Bitcoin" }).tap({ force: true })
+    await expect(page.getByRole("tooltip")).toHaveText("Bitcoin is unavailable right now.")
+    await onStep(page).getByRole("heading", { name: "Check your order" }).tap()
+    await expect(page.getByRole("tooltip")).toHaveCount(0)
+  })
 })
 
 test("a name registered by someone else while its order is checked says so at Pay", async ({ page, request }) => {
@@ -203,7 +257,7 @@ test("a new invoice for a method that is unavailable says so and offers another 
   await control(request, `expire/${invoiceId}`)
   await control(request, "search", { invoiceError: "provider_unavailable" })
   await page.getByRole("button", { name: "Get a new invoice" }).click()
-  await expect(page.getByText("Bitcoin is unavailable right now")).toBeVisible()
+  await expect(page.getByText("Bitcoin is unavailable right now", { exact: true })).toBeVisible()
   await page.getByRole("link", { name: "order again" }).click()
   await expect(page.getByLabel("Name", { exact: true })).toHaveValue(label)
   // the expired order's name code orders the name again, saved already
@@ -216,6 +270,22 @@ test("a new invoice for a method that is unavailable says so and offers another 
   await payButton(page).click()
   await page.waitForURL((url) => (url.searchParams.get("order") ?? invoiceId) !== invoiceId)
   expect(await orderOwnerCode(page, new URL(page.url()).searchParams.get("order")!), "the new order's name code").toBe(ownerCode)
+})
+
+test("a closed invoice whose method the service does not list says so when it opens, with Get a new invoice off", async ({ page, request }) => {
+  let methods = ["card", "btc", "xmr"]
+  await withMethods(page, () => methods)
+  const { invoiceId } = await startOrder(page, uniqueLabel("offinv"), { method: "btc" })
+  await control(request, `expire/${invoiceId}`)
+  const again = page.getByRole("button", { name: "Get a new invoice" })
+  await expect(again).toBeEnabled()
+  methods = ["card", "xmr"]
+  await page.reload()
+  await expect(page.getByText("Bitcoin is unavailable right now", { exact: true })).toBeVisible()
+  await expect(page.getByRole("link", { name: "order again" })).toBeVisible()
+  await expect(again).toBeDisabled()
+  await again.hover({ force: true })
+  await expect(page.getByRole("tooltip")).toHaveText("Bitcoin is unavailable right now.")
 })
 
 test("a double click acts once, whatever the redrawn page puts under the pointer", async ({ page }) => {

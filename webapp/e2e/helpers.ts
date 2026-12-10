@@ -62,7 +62,7 @@ const deployment = JSON.parse(readFileSync(new URL(`../dev/local-chain-${SLOT}.j
 const chain = createPublicClient({ transport: http(deployment.rpcUrl) })
 const CHAIN_ABI = parseAbi([
   "function nameExpires(uint256 id) view returns (uint256)",
-  "function rentPriceUSD(string label, uint256 duration) view returns ((uint256 base, uint256 premium))",
+  "function resolutionPriceUSD(string label, uint256 duration) view returns ((uint256 base, uint256 premium))",
   "function setResolver(bytes32 node, address resolver)",
   "function setText(bytes32 node, string key, string value)",
   "event GeneralTermsAccepted(string name, address indexed holder, bytes32 termsHash)",
@@ -166,7 +166,7 @@ export async function relayedAhead<T>(label: string, edit: { key: keyof typeof K
 }
 
 export async function oracleQuote(label: string, years: number): Promise<number> {
-  const quote = await chain.readContract({ address: deployment.controller, abi: CHAIN_ABI, functionName: "rentPriceUSD", args: [label, BigInt(years * YEAR_S)] })
+  const quote = await chain.readContract({ address: deployment.controller, abi: CHAIN_ABI, functionName: "resolutionPriceUSD", args: [label, BigInt(years * YEAR_S)] })
   return Number(quote.base / ATTO_PER_CENT)
 }
 
@@ -288,6 +288,12 @@ export const withStripeKey = (page: Page) => page.route((url) => url.pathname ==
   const res = await route.fetch()
   const body = await res.json()
   await route.fulfill({ response: res, json: { ...body, names: { ...body.names, stripePublishableKey: "pk_test_e2e" } } })
+})
+
+export const withMethods = (page: Page, methods: () => string[]) => page.route((url) => url.pathname === "/api/config", async (route) => {
+  const res = await route.fetch()
+  const body = await res.json()
+  await route.fulfill({ response: res, json: { ...body, names: { ...body.names, methods: methods() } } })
 })
 
 // Check your code's field, which takes a prepaid code or a name code
