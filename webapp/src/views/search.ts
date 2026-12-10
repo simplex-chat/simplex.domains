@@ -271,19 +271,12 @@ function presaleClock(signal: AbortSignal): HTMLElement | null {
   const opensAt = () => saleOf(loadedSite())?.opensAt ?? sale.opensAt
   const left = () => Math.max(0, opensAt() - api.serviceSeconds())
   const time = el("b", {})
-  const count = el("b", {})
-  const words = el("span", {})
-  const waiting = el("p", { class: "cd-waiting" }, count, words)
   const block = clock(left, () => opensAt() * 1000, signal)
-  block.append(el("p", { class: "cd-line" }, "Registration opens in ", time), waiting)
+  block.append(el("p", { class: "cd-line" }, "Registration opens in ", time))
   const tick = () => {
     const now = saleOf(loadedSite())
-    const n = now?.waiting ?? 0
     block.hidden = !now || now.open || left() === 0
     time.textContent = longClock(left())
-    waiting.classList.toggle("zero", n === 0)
-    count.textContent = n.toLocaleString("en-US")
-    words.textContent = n === 1 ? " order waiting" : " orders waiting"
   }
   tick()
   const timer = setInterval(tick, 1000)

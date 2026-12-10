@@ -2616,7 +2616,7 @@ const queued = async (r: Reach) => {
   await payButton(r.page).click()
   await r.page.waitForURL(/\?registration=/)
   await heading(r.page, QUEUE_HEADING)
-  await expect(r.page.locator("body > .sale-line")).toContainText("1 order waiting")
+  await expect(r.page.locator("body > .sale-line")).toHaveText(/^Registration opens in [\d:]+$/)
 }
 screen(3212, "presale-home", async (r) => {
   await presale(r)
@@ -2628,12 +2628,12 @@ screen(3212, "presale-home", async (r) => {
 screen(3213, "presale-home-waiting", async (r) => {
   await queued(r)
   await r.page.locator("body > header a.brand").click()
-  await expect(r.page.locator(".home .cd-waiting")).toHaveText("1 order waiting")
-  await expect(r.page.locator(".home .cd-waiting")).toBeVisible()
+  await expect(r.page.locator(".home .cd-clock")).toBeVisible()
+  await expect(r.page.locator(".home")).not.toContainText("waiting")
 })
 screen(3214, "presale-queue", async (r) => {
   await queued(r)
-  await shown(r.page, /^Your order: 1 of \d+$/)
+  await shown(r.page, "Please keep this page open, the invoice will be shown here.")
 })
 screen(3216, "presale-queue-opening", async (r) => {
   await queued(r)

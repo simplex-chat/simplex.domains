@@ -28,10 +28,9 @@ async function payIntoQueue(page: Page): Promise<void> {
   await payButton(page).click()
   await page.waitForURL(/\?registration=/)
   await expect(onStep(page).getByRole("heading", { name: QUEUE_HEADING })).toBeVisible()
-  await expect(onStep(page).getByText(/^Your order: \d+ of \d+$/)).toBeVisible()
 }
 
-test("a waiting order is paid another way in its place in the queue", async ({ page, request }) => {
+test("a waiting order is paid another way on its page", async ({ page, request }) => {
   await setSale(request, HOUR)
   await search(page, uniqueLabel("pm"))
   await payIntoQueue(page)
@@ -41,14 +40,13 @@ test("a waiting order is paid another way in its place in the queue", async ({ p
   await expect(onStep(page).getByRole("radio", { name: "Card" })).toBeChecked()
   await expect(onStep(page).getByRole("radio", { name: "Card" })).toBeFocused()
   expect(page.url()).toBe(queuePage)
-  await expect(onStep(page).getByText(/^Your order: 1 of \d+$/)).toBeVisible()
   await setSale(request, -1)
   await page.waitForURL(/\?order=/, { timeout: INVOICE_MS })
   await page.goBack()
   await expect(page).not.toHaveURL(/\?(registration|order)=/)
 })
 
-test("a presale order waits in the queue with its place, and its payment opens on its page when the sale opens", async ({ page, request }) => {
+test("a presale order waits in the queue, and its payment opens on its page when the sale opens", async ({ page, request }) => {
   await setSale(request, HOUR)
   await search(page, uniqueLabel("pq"))
   await payIntoQueue(page)
@@ -59,18 +57,17 @@ test("a presale order waits in the queue with its place, and its payment opens o
   await expect(onStep(page).getByRole("heading", { name: QUEUE_HEADING })).toHaveCount(0)
 })
 
-test("the home's count of waiting orders follows an order into the queue and out of it, without a reload", async ({ page, request }) => {
+test("the page shows neither the count of waiting orders nor an order's place in the queue", async ({ page, request }) => {
   await setSale(request, HOUR)
   await search(page, uniqueLabel("wc"))
   await payIntoQueue(page)
+  await page.reload()
+  await expect(onStep(page).getByRole("heading", { name: QUEUE_HEADING })).toBeVisible()
+  await expect(page.locator(".sale-line")).toHaveText(/^Registration opens in [\d:]+$/)
+  await expect(onStep(page).getByText(/^Your order: /)).toHaveCount(0)
   await page.locator("body > header a.brand").click()
-  await expect(page.locator(".home .cd-waiting")).toHaveText("1 order waiting")
-  await expect(page.locator(".home .cd-waiting")).toBeVisible()
-  await page.goBack()
-  await onStep(page).getByRole("button", { name: "Cancel this order" }).click()
-  await onStep(page).getByRole("button", { name: "Search a name" }).click()
   await expect(page.locator(".home .cd-clock")).toBeVisible()
-  await expect(page.locator(".home .cd-waiting")).toBeHidden()
+  await expect(page.locator(".home")).not.toContainText("waiting")
 })
 
 test("in the presale the window holds the home down to its invest note, with the countdown on one line in a short window", async ({ page, request }) => {

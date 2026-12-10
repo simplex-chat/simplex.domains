@@ -236,10 +236,9 @@ html.dark .cd-big { color: oklch(0.97 0.014 260); }
 .cd-lbl { position: absolute; top: 100%; left: 50%; transform: translateX(-50%); margin-top: clamp(10px, 1.5vh, 18px); font-weight: 600; font-size: var(--fs-label); letter-spacing: .18em; text-transform: uppercase; color: var(--ink-soft); }
 .cd-sep { display: flex; flex-direction: column; justify-content: center; gap: clamp(7px, 1.5vw, 16px); }
 .cd-sep i { width: clamp(6px, 1.1vw, 12px); aspect-ratio: 1; border-radius: 50%; background: var(--colon); display: block; }
-.cd-saleline, .cd-line, .cd-waiting { font-weight: 600; font-size: var(--fs-label); letter-spacing: .18em; text-transform: uppercase; color: var(--ink-soft); }
-.cd-line, .cd-waiting { font-variant-numeric: tabular-nums; }
-:is(.cd-line, .cd-waiting) b { color: var(--ink); font-weight: 700; letter-spacing: .06em; }
-.cd-waiting.zero { visibility: hidden; }
+.cd-saleline, .cd-line { font-weight: 600; font-size: var(--fs-label); letter-spacing: .18em; text-transform: uppercase; color: var(--ink-soft); }
+.cd-line { font-variant-numeric: tabular-nums; }
+.cd-line b { color: var(--ink); font-weight: 700; letter-spacing: .06em; }
 .cd-cta { display: flex; flex-direction: column; align-items: center; gap: clamp(14px, 1.8vh, 20px); }
 .cd-pill { display: inline-flex; align-items: center; justify-content: center; gap: 8px; width: 100%; max-width: 384px; padding: 16px 32px; border-radius: 999px;
   background: var(--primary); color: var(--primary-ink); font-size: var(--fs-body); font-weight: 600; letter-spacing: .01em; white-space: nowrap; transition: filter .15s ease; }
