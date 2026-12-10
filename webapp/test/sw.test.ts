@@ -318,6 +318,21 @@ describe("service worker answers", () => {
     expect(await (await w.request(`${API}/api/config`, "GET", "cors"))!.text(), "offline, the last answer").toBe(CODES_CONFIG)
   })
 
+  it("keeps the config for offline when the page reads it before the cache opens", async () => {
+    const w = await installed()
+    const open = w.caches.open.bind(w.caches)
+    let release!: () => void
+    const opening = new Promise<void>((resolve) => { release = resolve })
+    w.caches.open = async (name: string) => { await opening; return open(name) }
+    w.net.serve("/api/config", 200, CODES_CONFIG)
+    expect(await (await w.request("/api/config", "GET", "cors"))!.text()).toBe(CODES_CONFIG)
+    release()
+    await w.settled()
+    w.caches.open = open
+    w.net.offline = true
+    expect(await (await w.request("/api/config", "GET", "cors"))!.text(), "offline, the answer the page read").toBe(CODES_CONFIG)
+  })
+
   it("answers the config with the service's error, or fails as the network, when it holds no earlier answer", async () => {
     const w = await installed()
     w.net.serve("/api/config", 503, "unavailable")
