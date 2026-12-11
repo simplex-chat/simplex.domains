@@ -602,12 +602,12 @@ test("Check your code tells a prepaid code, a name code and anything else apart,
   await shot(page, "K6-code-invalid")
   // a name code is judged by the orders find lists for it, none for this one
   await codeField(page).fill("SN-8M7X0-8Z533-AG8DP-RBN5T-BPQ6D-YH09G")
-  await expect(verdict).toHaveText("No order was found for this name code.")
+  await expect(verdict).toHaveText("No order was found for this name key.")
   await expect(find).toBeDisabled()
   await codeField(page).fill(code)
   await expect(verdict).toHaveText("Use this code to register a free name with 8 or more letters, for 2 years.")
   await expect(onStep(page).getByText("Search for a name; it shows as Free.")).toBeVisible()
-  await expect(onStep(page).locator(".lead")).toHaveText("A code from SimpleX lets you register a free name.A name code brings a name you registered to this browser.")
+  await expect(onStep(page).locator(".lead")).toHaveText("A code from SimpleX lets you register a free name.A name key brings a name you registered to this browser.")
   await shot(page, "K1-code-valid")
   await find.click()
   const short = uniqueLabel("k7").slice(0, 7)
@@ -637,7 +637,7 @@ test("a code checked is listed in Your names, used again from there, and forgott
   await expect(row).toHaveCount(0)
   // the confirmed question is drawn away, so focus goes to the page's heading
   await expect(page.getByRole("heading", { name: "Your names" })).toBeFocused()
-  await expect(page.getByRole("link", { name: "Add a name code" })).toHaveAttribute("href", "/code")
+  await expect(page.getByRole("link", { name: "Add a name key" })).toHaveAttribute("href", "/code")
 })
 
 // The service's code check answers a rate limit with this wait the first `times` it is asked, and the page's checks are counted.
@@ -797,8 +797,8 @@ test("a code order opened in a browser without its name code asks for the name c
     request: { labelHash: `0x${"ab".repeat(32)}`, commitment: `0x${"01".repeat(32)}` } }
   await page.route(NAMES, onCommand("readRegistration", (route) => route.fulfill({ json: registrationView(order, { label: null, phase: { type: "queued" }, payment: { type: "code" }, price: 0 }) }), order.registrationId))
   await page.goto(`/?registration=${order.registrationId}`)
-  await expect(onStep(page).getByRole("heading", { name: "The name code is not in this browser" })).toBeVisible()
-  await expect(onStep(page).locator(".notice")).toContainText("Please enter the name code you saved for this order.")
+  await expect(onStep(page).getByRole("heading", { name: "The name key is not in this browser" })).toBeVisible()
+  await expect(onStep(page).locator(".notice")).toContainText("Please enter the name key you saved for this order.")
   await page.unrouteAll({ behavior: "ignoreErrors" })
 })
 
@@ -823,9 +823,9 @@ test("a code order taken first asks a browser without its name code for the code
   const other = await browser.newContext()
   const stranger = await other.newPage()
   await stranger.goto(`/?registration=${registrationId}`)
-  await expect(onStep(stranger).getByRole("heading", { name: "The name code is not in this browser" })).toBeVisible()
-  await expect(onStep(stranger).locator(".notice")).toContainText("Please enter the name code you saved for this order.")
-  await expect(onStep(stranger).getByRole("button", { name: "Enter your name code" })).toBeVisible()
+  await expect(onStep(stranger).getByRole("heading", { name: "The name key is not in this browser" })).toBeVisible()
+  await expect(onStep(stranger).locator(".notice")).toContainText("Please enter the name key you saved for this order.")
+  await expect(onStep(stranger).getByRole("button", { name: "Enter your name key" })).toBeVisible()
   await other.close()
   await page.goto("/#/names")
   await expect(page.locator(".list-row", { hasText: code }).locator(".chip")).toHaveText("In use")
@@ -1028,7 +1028,7 @@ test("Your names reads a revoked code as not valid, and has a codes section only
   await page.goto("/#/names")
   await expect(onStep(page).getByRole("heading", { name: "Your names" })).toBeVisible()
   await expect(onStep(page).getByRole("heading", { name: "Codes" })).toHaveCount(0)
-  await expect(onStep(page).getByRole("link", { name: "Add a name code" })).toBeVisible()
+  await expect(onStep(page).getByRole("link", { name: "Add a name key" })).toBeVisible()
   await page.goto("/register")
   await page.evaluate((c) => localStorage.setItem(`simplex-names:code:${c}`, JSON.stringify({ code: c, minLength: 6, years: 2, addedAt: new Date().toISOString() })), code)
   await page.goto("/#/names")
@@ -1041,7 +1041,7 @@ test("a name code whose order fails on the network to be read gives focus back t
   const { ownerCode } = await startOrder(page, label, { method: "btc" })
   await page.goto("/#/code")
   await codeField(page).fill(ownerCode)
-  await expect(page.locator(".code-entry .verdict")).toHaveText(`Name code of ${label}.simplex.`)
+  await expect(page.locator(".code-entry .verdict")).toHaveText(`Name key of ${label}.simplex.`)
   await page.route(NAMES, onCommand("readInvoice", (route) => route.abort()))
   const add = page.getByRole("button", { name: "Add to Your names" })
   await add.focus()
@@ -1167,7 +1167,7 @@ test("a view whose sponsor nonce could not be read is read again after 5 then 15
   if (again.unread) expect(third.at - again.at).toBeGreaterThanOrEqual(14500)
 })
 
-const CODE_QR = "QR code of the name code"
+const CODE_QR = "QR code of the name key"
 // the least room between the name code's QR and the invest note under the page
 const QR_ABOVE_INVEST = 16
 
@@ -1211,9 +1211,9 @@ for (const length of [6, MAX_LABEL_LENGTH]) {
     await page.goto("/#/names")
     const row = page.locator(".list-row", { hasText: `${label}.simplex` })
     await expect(row.getByRole("img", { name: CODE_QR }), "Your names: no QR while the code is folded").toHaveCount(0)
-    await row.getByRole("button", { name: "Name code" }).click()
+    await row.getByRole("button", { name: "Name key" }).click()
     expect(await qrText(row.getByRole("img", { name: CODE_QR })), "Your names: the QR holds the code").toBe(ownerCode)
-    await row.getByRole("button", { name: "Name code" }).click()
+    await row.getByRole("button", { name: "Name key" }).click()
     await expect(row.locator("svg.qr"), "Your names: the QR gone with the code").toHaveCount(0)
   })
 }

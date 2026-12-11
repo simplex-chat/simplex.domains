@@ -44,13 +44,13 @@ const coversLine = (code: session.AppliedCode) => `Use this code to register a f
 const unused = (code: session.AppliedCode): CodeVerdict => ({ kind: "prepaid", code, line: coversLine(code) })
 const notCovering = (code: session.AppliedCode): CodeVerdict => ({ kind: "refused", title: useCodeFor(code.minLength), line: "" })
 // a name code where a prepaid code pays for one name
-const NAME_CODE: CodeVerdict = { kind: "refused", title: "This is a name code, not a code for a free name", line: "" }
+const NAME_CODE: CodeVerdict = { kind: "refused", title: "This is a name key, not a code for a free name", line: "" }
 
 const MISTYPED: CodeVerdict = { kind: "refused", title: "This code is not valid", line: "Please check it for a typo." }
 const NO_CAMERA: CodeVerdict = { kind: "refused", title: "The camera could not be used", line: "Please allow it, or paste the code." }
 const SCAN_HINT = "Point the camera at the QR code."
 
-const ownerLine = (name: string) => `Name code of ${name}.simplex.`
+const ownerLine = (name: string) => `Name key of ${name}.simplex.`
 
 // A refusal that asking again can change: a rate limit, after whose wait the code is checked again, or a service that did not answer.
 function notChecked(e: unknown): CodeVerdict {
@@ -64,8 +64,8 @@ function notChecked(e: unknown): CodeVerdict {
 async function judgeNameCode(text: string): Promise<CodeVerdict> {
   try {
     const found = await flow.codeOrderOf(text)
-    if (found === "none") return { kind: "refused", title: "No order was found for this name code", line: "" }
-    if (found === "other") return { kind: "refused", title: "This order could not be opened with this name code", line: "Please contact support." }
+    if (found === "none") return { kind: "refused", title: "No order was found for this name key", line: "" }
+    if (found === "other") return { kind: "refused", title: "This order could not be opened with this name key", line: "Please contact support." }
     return { kind: "owner", found, line: ownerLine(found.name) }
   } catch (e) {
     holdFrom(e)

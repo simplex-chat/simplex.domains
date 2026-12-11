@@ -257,7 +257,7 @@ test("a Bitcoin order pays in two parts, registers on chain, takes its links on 
   await expect(row.locator(".chats .chat-pic")).toHaveCount(1)
   await shot(page, "N12-history")
   // Name code opens the code in its own row, focus staying on the toggle, which folds it again
-  const toggle = row.getByRole("button", { name: "Name code" })
+  const toggle = row.getByRole("button", { name: "Name key" })
   await toggle.focus()
   await page.keyboard.press("Enter")
   await expect(row.locator(".row-code .code-text")).toHaveText(ownerCode)
@@ -394,7 +394,7 @@ test("a purchase walks the steps a buyer expects, and the links set before payin
   const nameRead = page.waitForResponse((r) => /\/api\/name\/(0x)?[0-9a-f]{64}/.test(new URL(r.url()).pathname))
   await page.locator("body > header").getByRole("link", { name: "Your names" }).click()
   const row = page.locator(".list-row", { hasText: `${label}.simplex` })
-  await expect(row.getByRole("button", { name: "Name code" })).toBeVisible()
+  await expect(row.getByRole("button", { name: "Name key" })).toBeVisible()
   await nameRead
   await expect(row.getByRole("button", { name: "Edit links" })).toBeVisible()
   const { chips, lines } = await page.evaluate(() => {
@@ -538,8 +538,9 @@ test("a link's late preview never fills the field once it holds another link, wh
   await previewsShown(page)
   await onStep(page).getByRole("button", { name: "Continue" }).click()
   await expect(onStep(page).getByRole("heading", { name: "Check your order" })).toBeVisible()
+  await page.goBack()
+  await expect(onStep(page).getByRole("heading", { name: LINKS_HEADING })).toBeVisible()
   // the Links step drawn anew asks for the kept link's preview, held until the field asks for another link's, which the service takes long to fetch
-  await page.reload()
   await control(request, "search", { fetchDelays: { [second]: SLOW_FETCH_MS } })
   let askedSecond: () => void = () => undefined
   const secondAsked = new Promise<void>((resolve) => { askedSecond = resolve })
@@ -550,7 +551,7 @@ test("a link's late preview never fills the field once it holds another link, wh
     await route.continue()
   })
   const firstAnswered = page.waitForResponse((r) => r.url().endsWith("/api/link/preview") && r.request().postDataJSON().link === first)
-  await page.goBack()
+  await page.reload()
   await expect(link).toHaveValue(first)
   // a field checking a link shows its place held, never another link's profile
   await page.evaluate(() => {
@@ -742,9 +743,9 @@ test("the owner code restores an order in another browser, and a bad code is ref
   const other = await browser.newContext()
   const page2 = await other.newPage()
   await page2.goto(`/?order=${invoiceId}`)
-  await expect(page2.getByRole("heading", { name: "The name code is not in this browser" })).toBeVisible({ timeout: 60_000 })
+  await expect(page2.getByRole("heading", { name: "The name key is not in this browser" })).toBeVisible({ timeout: 60_000 })
   await shot(page2, "N7b-not-here")
-  await page2.getByRole("button", { name: "Enter your name code" }).click()
+  await page2.getByRole("button", { name: "Enter your name key" }).click()
 
   await codeField(page2).fill("SN-AAAAA-AAAAA-AAAAA-AAAAA-AAAAA-AAAAA")
   await expect(page2.getByText("This code is not valid")).toBeVisible()
@@ -769,7 +770,7 @@ test("an order's links waiting for its name code open the order once another tab
   const waiting = await Promise.all(links.map(async ([link]) => {
     const tab = await other.newPage()
     await tab.goto(link)
-    await expect(onStep(tab).getByRole("heading", { name: "The name code is not in this browser" }), link).toBeVisible()
+    await expect(onStep(tab).getByRole("heading", { name: "The name key is not in this browser" }), link).toBeVisible()
     return tab
   }))
   await addNameCode(await other.newPage(), ownerCode)
@@ -1293,7 +1294,7 @@ test("a forgotten order whose code's lookup is rate limited waits as asked, then
 
 test("an order link this browser holds no order for asks for its name code", async ({ page }) => {
   await page.goto("/?order=nothing-here")
-  await expect(onStep(page).getByRole("heading", { name: "The name code is not in this browser" })).toBeVisible()
+  await expect(onStep(page).getByRole("heading", { name: "The name key is not in this browser" })).toBeVisible()
   await shot(page, "N11-unknown")
 })
 
@@ -1367,9 +1368,9 @@ test("a card form that does not load, in a browser without the order, leads to t
   await page.route("https://js.stripe.com/**", (route) => route.abort())
   await page.evaluate(() => localStorage.clear())
   await page.reload()
-  await expect(onStep(page).getByRole("heading", { name: "The name code is not in this browser" })).toBeVisible()
+  await expect(onStep(page).getByRole("heading", { name: "The name key is not in this browser" })).toBeVisible()
   await expect(page.getByRole("button", { name: "Get a new invoice" })).toHaveCount(0)
-  await page.getByRole("button", { name: "Enter your name code" }).click()
+  await page.getByRole("button", { name: "Enter your name key" }).click()
   await expect(codeField(page)).toBeVisible()
 })
 

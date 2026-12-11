@@ -26,8 +26,9 @@ Layout and frames:
 - The home holds the window alone, with its own links in place of the invest note and the footer.
 - The purchase steps follow one another: search, Links, Community terms for a community name,
   Check your order, and payment.
-- The name code is made once the Links step is passed. A paid order's page shows it on Show name key,
-  and the page of a registered name shows it as its name key.
+- The name key, the owner code of `src/crypto/code.ts`, is made once the Links step is passed. A paid
+  order's page shows it on Show name key, and a registered name's page shows it too. Every screen calls it
+  "name key", and "code" only a prepaid code.
 - Each step is a frame of one height, as the mockup draws it: 540 px on a laptop and 640 px on a phone.
 - Each screen like a step has the same frame: an order's outcome, Check your code and Edit links.
 - So Back, the heading, the main button and the link under it stand at the same place on every step,

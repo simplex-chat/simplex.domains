@@ -202,8 +202,8 @@ test("a registered order opened in a browser without its code offers restore", a
   const other = await browser.newContext()
   const page2 = await other.newPage()
   await page2.goto(`/?order=${invoiceId}`)
-  await expect(onStep(page2).getByRole("heading", { name: "The name code is not in this browser" })).toBeVisible()
-  await page2.getByRole("button", { name: "Enter your name code" }).click()
+  await expect(onStep(page2).getByRole("heading", { name: "The name key is not in this browser" })).toBeVisible()
+  await page2.getByRole("button", { name: "Enter your name key" }).click()
   await codeField(page2).fill(ownerCode)
   await page2.getByRole("button", { name: "Add to Your names" }).click()
   // back on the order's page, which now has the code

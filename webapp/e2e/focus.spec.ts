@@ -84,7 +84,7 @@ test("a name code the service finds no order for says so as its verdict, offers 
   const ownerCode = await page.evaluate(() => Object.keys(localStorage).find((k) => k.startsWith("simplex-names:pending:"))!.split(":").pop()!)
   await page.goto("/#/code")
   await codeField(page).fill(ownerCode)
-  await expect(page.locator(".code-entry .verdict.bad")).toHaveText("No order was found for this name code.")
+  await expect(page.locator(".code-entry .verdict.bad")).toHaveText("No order was found for this name key.")
   await expect(page.getByRole("button", { name: "Add to Your names" })).toHaveCount(0)
   await expect(codeField(page)).toBeFocused()
 })

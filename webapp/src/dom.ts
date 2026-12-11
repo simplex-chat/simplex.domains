@@ -210,7 +210,7 @@ export function codeDisplay(code: string, testId?: string, hidden = false, onSho
 }
 
 // a name code's QR code, holding the code as it is typed, for another device to scan into its code field
-export const nameCodeQr = (code: string) => el("div", { class: "qr" }, qrSvg(code, "QR code of the name code"))
+export const nameCodeQr = (code: string) => el("div", { class: "qr" }, qrSvg(code, "QR code of the name key"))
 
 // one visually hidden status region outside main, for what a screen reader would not hear otherwise
 let announcer: HTMLElement | null = null

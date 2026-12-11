@@ -474,7 +474,7 @@ test.describe(() => {
     const elsewhere = await browser.newContext()
     const stranger = await elsewhere.newPage()
     await stranger.goto(`/?order=${FIT_INVOICE}`)
-    await expect(onStep(stranger).getByText("The name code is not in this browser")).toBeVisible()
+    await expect(onStep(stranger).getByText("The name key is not in this browser")).toBeVisible()
     await fitsWindow(stranger, "o5-link-without-code", frames)
     await elsewhere.close()
 

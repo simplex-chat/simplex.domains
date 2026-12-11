@@ -316,7 +316,7 @@ export async function addNameCode(page: Page, code: string): Promise<void> {
 }
 
 export async function enterCodeFromOrder(page: Page, code: string): Promise<void> {
-  await onStep(page).getByRole("button", { name: "Enter your name code" }).click()
+  await onStep(page).getByRole("button", { name: "Enter your name key" }).click()
   await codeField(page).fill(code)
   await onStep(page).getByRole("button", { name: "Add to Your names" }).click()
 }
@@ -359,7 +359,7 @@ export async function toLinksSkipped(page: Page): Promise<void> {
   await onStep(page).getByRole("button", { name: "Register" }).click()
   await expect(onStep(page).getByRole("heading", { name: LINKS_HEADING })).toBeVisible()
   await onStep(page).getByRole("button", { name: "Skip for now" }).click()
-  await expect(onStep(page).getByRole("heading", { name: "Check your order" }).or(onStep(page).getByRole("heading", { name: COMMUNITY_HEADING }))).toBeVisible()
+  await expect(onStep(page).getByRole("heading", { name: "Check your order", level: 1 }).or(onStep(page).getByRole("heading", { name: COMMUNITY_HEADING, level: 1 }))).toBeVisible()
 }
 
 // On from the links step to Check your order, through a community name's terms step, accepted, or a plain name's terms

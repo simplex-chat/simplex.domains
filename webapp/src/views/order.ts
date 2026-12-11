@@ -23,7 +23,7 @@ import { type MountedCard, mountCard, publishableKey } from "../stripe.ts"
 import { saleWords } from "./chrome.ts"
 import { CODES_ONLY_LINE, CODES_ONLY_TITLE } from "./codes.ts"
 import { linkChat } from "./links.ts"
-import { seenRegistered } from "./names.ts"
+import { NAME_KEY_NOTE, seenRegistered } from "./names.ts"
 import { holdEnd, holdEnder, holdFrom, holdNotice, tabHold } from "./hold.ts"
 import { loadNextRouteAfresh, UNKEPT_TICKS } from "./served-mode.ts"
 import { NO_ORDERS, rowName, termsBox } from "./terms.ts"
@@ -1025,8 +1025,6 @@ function buildConfirming(s: OrderState): HTMLElement {
     api.holdsPayment(invoice) ? nameKey(s) : null, actionNote(s, null))
 }
 
-const NAME_KEY_NOTE = "You need this key to control your name and edit the links. Never share it with us or anybody."
-
 // a paid order's name key, shown on a tap; the same node through the page's draws, so it stays as the buyer left it
 function nameKey(s: OrderState): HTMLElement | null {
   const code = s.record?.ownerCode
@@ -1247,8 +1245,8 @@ export const REFUSED_LINK: Record<LinkKind, string> = {
 export const REPLACE_LINK = "Replace or remove it to register the name."
 
 function buildNotOnDevice({ reference }: OrderState): HTMLElement {
-  return outcome({ tone: "info", icon: "key", title: "The name code is not in this browser", text: "Please enter the name code you saved for this order.",
-    action: btn("Enter your name code", "", () => go(codeFromOrderUrl(reference))), reference })
+  return outcome({ tone: "info", icon: "key", title: "The name key is not in this browser", text: "Please enter the name key you saved for this order.",
+    action: btn("Enter your name key", "", () => go(codeFromOrderUrl(reference))), reference })
 }
 
 function buildRegistered(s: OrderState): HTMLElement {

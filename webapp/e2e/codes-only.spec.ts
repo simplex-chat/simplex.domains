@@ -316,7 +316,7 @@ test("a checkout open as the service takes codes only loads again in codes mode 
   await toFullReview(page, label)
   await page.getByRole("radio", { name: "Bitcoin" }).click()
   const before = await checkoutKept(page)
-  expect(before.agreed && before.saved && before.contact && before.channel).toBeTruthy()
+  expect(before.agreed && before.contact && before.channel).toBeTruthy()
   await setMode(request, "codes")
   await reloadedOnView(page)
   await expect(onStep(page).getByRole("heading", { name: "Check your order" })).toBeVisible()

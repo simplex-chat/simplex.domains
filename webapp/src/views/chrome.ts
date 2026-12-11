@@ -106,7 +106,7 @@ export function saleLine(read: Promise<void>): HTMLElement {
 
 export function movedLine(site: string): HTMLElement {
   return el("p", { class: "moved" }, "This page has moved to ", el("a", { href: site }, new URL(site).host),
-    ". Copy your name codes from ", el("a", { href: NAMES_URL }, "Your names"),
+    ". Copy your name keys from ", el("a", { href: NAMES_URL }, "Your names"),
     " and enter them there in ", el("a", { href: `${site}${CODE_URL}` }, "Check your code"), ".")
 }
 

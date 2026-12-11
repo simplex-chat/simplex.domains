@@ -236,15 +236,15 @@ function forgetQuestion(s: ListState): HTMLElement | null {
   })
   keep.dataset.focus = KEEP
   return el("div", { class: "forget" }, alertBox("danger", "alert", "Forget every name and code in this browser?",
-    "Everything listed here is removed from this browser. Without your saved copies, the name codes and codes cannot be restored."),
+    "Everything listed here is removed from this browser. Without your saved copies, the name keys and codes cannot be restored."),
   el("div", { class: "actions" }, btn("Forget everything", "danger", forgetEverything), keep))
 }
 
 // nothing kept yet: the ways to a first name, as a step
 const emptyNames = (s: ListState) => asStep(screen({ title: NAMES_TITLE, lead: leadOf(s.canPersist), back: SEARCH_URL,
-  action: btn("Find a name", "", () => go(SEARCH_URL)), alt: el("a", { href: CODE_URL }, "Add a name code") },
+  action: btn("Find a name", "", () => go(SEARCH_URL)), alt: el("a", { href: CODE_URL }, "Add a name key") },
   el("div", { class: "card none" }, el("b", {}, "No names in this browser yet"),
-    el("p", { class: "note center" }, "A name you register here shows in this list. To see a name you registered in another browser, add its name code."))))
+    el("p", { class: "note center" }, "A name you register here shows in this list. To see a name you registered in another browser, add its name key."))))
 
 function buildNames(s: ListState, signal: AbortSignal): HTMLElement {
   holdEnder(signal, () => dispatchList({ type: "hold-ended" }))(s.hold !== null)
@@ -299,15 +299,15 @@ function subLine(o: store.OrderRecord, { view, invoice }: RowSeen, now: number):
 }
 
 function codeToggle(id: string, shown: boolean): HTMLElement {
-  const toggle = small("Name code", `${id}-code`, () => dispatchList({ type: "code-toggled", id }))
+  const toggle = small("Name key", `${id}-code`, () => dispatchList({ type: "code-toggled", id }))
   toggle.setAttribute("aria-expanded", String(shown))
   return toggle
 }
 
-const NAME_CODE_NOTE ="You need this code to control your name and edit the links. Never share it with us or anybody."
+export const NAME_KEY_NOTE = "You need this key to control your name and edit the links. Never share it with us or anybody."
 
 const rowCode = (code: string) => el("div", { class: "row-code" },
-  el("p", { class: "note" }, NAME_CODE_NOTE),
+  el("p", { class: "note" }, NAME_KEY_NOTE),
   codeDisplay(code), nameCodeQr(code))
 
 function orderRow(o: store.OrderRecord, s: ListState): HTMLElement {
@@ -366,7 +366,7 @@ function pendingRow(p: store.PendingCode, s: ListState, open: session.Checkout |
   const state = hold ? chip("", "warn")
     : finding === "none" ? chip("No order was made", "bad")
       : finding === "unchecked" ? chip("Not checked", "bad") : chip("Checkout not finished", "warn")
-  const node = row(key, nameTitle(p.label, "name", p.tld), `Name code made ${dateOf(Date.parse(p.createdAt) / 1000)}`, state,
+  const node = row(key, nameTitle(p.label, "name", p.tld), `Name key made ${dateOf(Date.parse(p.createdAt) / 1000)}`, state,
     [resume ?? find, small("Remove", `${key}-remove`, () => removePending(p))])
   // the count goes in once the chip is in its row, where its spoken copy goes beside it
   if (hold) waitOut(state, secondsLeft(hold), (left) => `Try again in ${left}`, () => undefined, signal)
@@ -484,7 +484,7 @@ function checkAction({ verdict, restore }: typeof check): HTMLElement {
   return find
 }
 
-const checkLead = () => ["A code from SimpleX lets you register a free name.", el("br"), "A name code brings a name you registered ", el("span", { class: "nowrap" }, "to this browser.")]
+const checkLead = () => ["A code from SimpleX lets you register a free name.", el("br"), "A name key brings a name you registered ", el("span", { class: "nowrap" }, "to this browser.")]
 
 function buildCheck(c: typeof check, signal: AbortSignal): HTMLElement {
   const refusal = c.restore.refusal && REFUSALS[c.restore.refusal]
@@ -651,12 +651,12 @@ function buildEditForm(s: EditState, signal: AbortSignal): HTMLElement {
     count.removeAttribute("tabindex")
     delete count.dataset.focus
   }
-  return screen({ title: EDIT_TITLE, back: NAMES, lead: [nameText(s.record!.label, s.record!.tld, "."), " Use your name code to sign the change. ", el("span", { class: "nowrap" }, "There is nothing to pay.")], action: save, alt: count },
+  return screen({ title: EDIT_TITLE, back: NAMES, lead: [nameText(s.record!.label, s.record!.tld, "."), " Use your name key to sign the change. ", el("span", { class: "nowrap" }, "There is nothing to pay.")], action: save, alt: count },
     el("span", { class: "label" }, "Link"), links.node, keptLive("edit-answer", undefined, answer))
 }
 
 const EDIT_BUILDERS: Record<EditKind, Builder<EditState>> = {
-  "edit-no-code": (s) => editNotice(s, alertBox("info", "key", "The name code is not in this browser", "Add it in Check your code to edit this name's links.")),
+  "edit-no-code": (s) => editNotice(s, alertBox("info", "key", "The name key is not in this browser", "Add it in Check your code to edit this name's links.")),
   "edit-unreadable": buildUnreadable,
   "edit-expired": buildExpired,
   "edit-ended": notice("alert", "The registration was cancelled", "Its payment was disputed or refunded. Please contact support."),

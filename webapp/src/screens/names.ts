@@ -242,9 +242,9 @@ type RefusalKind = "none" | "unasked" | "other"
 export interface Refusal { title: string; text: string; again: boolean }
 // why a name code found no order to add; only the service's not answering can change by asking again
 export const REFUSALS: Record<RefusalKind, Refusal> = {
-  none: { title: "No order was found for this name code", text: "", again: false },
+  none: { title: "No order was found for this name key", text: "", again: false },
   unasked: { title: "The code could not be checked now", text: "Please try again in a moment.", again: true },
-  other: { title: "This order could not be opened with this name code", text: "Please contact support.", again: false },
+  other: { title: "This order could not be opened with this name key", text: "Please contact support.", again: false },
 }
 
 export interface RestoreState { busy: boolean; refusal: RefusalKind | null; hold: Hold | null }
