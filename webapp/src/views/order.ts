@@ -418,8 +418,7 @@ function withMethodNote(s: OrderState): OrderState {
 }
 
 function waitingNote(s: OrderState): [string, string, string] {
-  const sale = saleOf(loadedSite())
-  const words = sale && !sale.open ? saleWords(sale) : null
+  const words = saleWords(saleOf(loadedSite()))
   if (s.view!.phase.type !== "waiting" || !words) return ["", "", ""]
   return [words.lead, words.time, words.time ? "." : ""]
 }
@@ -446,7 +445,7 @@ function buildWaiting(s: OrderState, signal: AbortSignal): HTMLElement {
       orderCardOf({ label: record.label, tld: readSite().tld, community: s.view!.community, links: record, years: api.termYears(s.view!.community, s.view!.years), termStart: readSite().termStart,
         total: dollars(s.view!.price), hint: null }),
       method && el("section", { class: "pay-with" }, methodRadios(method, off, disabled, choose)),
-      el("div", { class: "queue" }, el("p", { class: "queue-place" }, phase.type === "waiting" ? `Your order: ${phase.place} of ${phase.waiting}` : "The invoice is being prepared"), el("p", {}, ...parts),
+      el("div", { class: "queue" }, phase.type !== "waiting" && el("p", { class: "queue-place" }, "The invoice is being prepared"), el("p", {}, ...parts),
         el("p", { class: "lead" }, "Please keep this page open, the invoice will be shown here."))),
     actionNote(s, signal),
     referenceLine(s.view!.id))
