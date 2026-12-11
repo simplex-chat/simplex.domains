@@ -690,7 +690,7 @@ html:not(.theming) .notice.name-check { transition: background-color 200ms, bord
 .mid > .above { flex: 1; display: flex; flex-direction: column; justify-content: flex-end; align-items: center; }
 .mid:has(> .above)::after { content: ""; flex: 1; }
 .above > .line { margin-bottom: 6px; }
-.mid .line { padding-inline: 0; }
+.mid .line { padding-inline: 2px 0; gap: 12px; }
 /* an empty status keeps the room it had in an order page's grid */
 .screen-body:has(> .mid):not(:has(> .review)) > [role="status"]:empty { margin-top: 0; }
 .check.terms { align-items: flex-start; font-size: var(--fs-small); font-weight: 500; line-height: 1.45; }
@@ -839,7 +839,7 @@ a[aria-disabled="true"] { opacity: .6; cursor: default; }
   .table { padding: 2px 16px 4px; }
   .method { height: 72px; font-size: 14px; }
   .review:has(.line) .order .name { font-size: 16px; }
-  .screen-body:has(> .terms-text) > .line { padding-inline: 0; }
+  .screen-body:has(> .terms-text) > .line { padding-inline: 2px 0; gap: 12px; }
   /* the card page tighter still, so a lead of four lines, its notice and Stripe's form fit above Pay */
   .screen:has(> .screen-body > .stripe) .lead { line-height: 1.3; }
   .screen-body:has(> .stripe) { gap: 6px; }
