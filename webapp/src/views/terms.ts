@@ -87,7 +87,7 @@ export function termsChecks(a: Agreement, agree: (agreed: boolean) => void, acce
 }
 
 export function termsChangedLine(focus: string): HTMLElement {
-  const notice = line("warn", "alert", TERMS_CHANGED)
+  const notice = line("", "info", TERMS_CHANGED)
   notice.tabIndex = -1
   notice.dataset.focus = focus
   return notice
