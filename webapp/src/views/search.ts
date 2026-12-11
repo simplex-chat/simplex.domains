@@ -13,7 +13,7 @@ import { ranOut, registrableAgain } from "../screens/names.ts"
 import { checkoutUrl, CODE_URL, NAMES_URL, searchUrl } from "../screens/routes.ts"
 import {
   type Answer, codeCover, coverOf, initialSearch, type Opening, reduce, returnedTo, screenOf, searchDue, type SearchEvent,
-  orderCode, type OrderRead, ownOrders, type OwnOrders, type SearchKind, searchLocked, type SearchState,
+  type OrderRead, ownOrders, type OwnOrders, type SearchKind, searchLocked, type SearchState,
 } from "../screens/search.ts"
 import * as session from "../session.ts"
 import * as store from "../store.ts"
@@ -27,7 +27,6 @@ import { NO_ORDERS, rowName } from "./terms.ts"
 // word joiners keep "a–z" and "0–9" whole: a line may otherwise break after their dash
 const RANGES = "a\u2060–\u2060z, 0\u2060–\u20609"
 
-// the landing's words (simplex.domains index.html:287-288)
 const HEADLINE = "Your SimpleX domain"
 const SUB = "One name for your public channel and contact address"
 
@@ -180,7 +179,7 @@ function checkOut(s: SearchState, label: string, answer: flow.Quote, closedCode:
   const chain = flow.chainOf(site)
   const code = codeFor(s, label)
   const taken = s.order
-  const { ownerCode, saved } = taken ? { ownerCode: taken.ownerCode, saved: true } : orderCode(closedCode)
+  const ownerCode = taken ? taken.ownerCode : closedCode
   const order = taken ? { registrationId: taken.registrationId, method: taken.method, paid: taken.paid } : undefined
   const started = session.checkout()
   const quote = { price: answer.price, years: taken?.years ?? answer.years, termStart: site.termStart, chain, terms: answer.terms, community: answer.community }
@@ -190,12 +189,12 @@ function checkOut(s: SearchState, label: string, answer: flow.Quote, closedCode:
     const accepted = started.accepted && api.currentTerms(started) === api.currentTerms(answer)
     session.updateCheckout(label, {
       ...quote, agreed, accepted, termsChanged: undefined, searchAt: historyPlace(), code, codeError: undefined, codeHere: undefined, ownerCode: ownerCode ?? started.ownerCode,
-      saved: started.saved || saved, order,
+      order,
     })
     return go(checkoutUrl("links"))
   }
   session.setCheckout({
-    label, ...quote, contact: taken?.contact ?? "", channel: taken?.channel ?? "", method: "btc", code, ownerCode, saved, agreed: false,
+    label, ...quote, contact: taken?.contact ?? "", channel: taken?.channel ?? "", method: "btc", code, ownerCode, agreed: false,
     searchAt: historyPlace(), step: "links", order,
   })
   go(checkoutUrl("links"))
@@ -272,19 +271,12 @@ function presaleClock(signal: AbortSignal): HTMLElement | null {
   const opensAt = () => saleOf(loadedSite())?.opensAt ?? sale.opensAt
   const left = () => Math.max(0, opensAt() - api.serviceSeconds())
   const time = el("b", {})
-  const count = el("b", {})
-  const words = el("span", {})
-  const waiting = el("p", { class: "cd-waiting" }, count, words)
   const block = clock(left, () => opensAt() * 1000, signal)
-  block.append(el("p", { class: "cd-line" }, "The sale opens in ", time), waiting)
+  block.append(el("p", { class: "cd-line" }, "Registration opens in ", time))
   const tick = () => {
     const now = saleOf(loadedSite())
-    const n = now?.waiting ?? 0
     block.hidden = !now || now.open || left() === 0
     time.textContent = longClock(left())
-    waiting.classList.toggle("zero", n === 0)
-    count.textContent = n.toLocaleString("en-US")
-    words.textContent = n === 1 ? " order waiting" : " orders waiting"
   }
   tick()
   const timer = setInterval(tick, 1000)
@@ -349,7 +341,7 @@ function availableAnswer(s: SearchState, label: string, answer: flow.Available, 
   return [
     el("div", { class: "card row buy" }, rowName(label, readSite().tld, answer.community, "community"), el("div", { class: "offer" }, el("span", { class: "deal" }, deal), button)),
     !free && short ? el("p", { class: "hint" }, `${letters(label.length)}. ${useCodeFor(short.minLength)}.`) : null,
-    unpaid ? el("p", { class: "hint" }, `Your payment covers names at ${dollars(unpaid.paid)} for ${unpaid.years} years.`) : null,
+    unpaid ? el("p", { class: "hint" }, `Your payment covers ${dollars(unpaid.paid)} for ${unpaid.years} years.`) : null,
     own ? line("", "info", "You already have an order for this name. ", el("a", { class: "nowrap", href: own }, "Open that order")) : null,
     orderable ? null : line("warn", "alert", `${NO_ORDERS}. Please try again later.`),
     own || !s.hold ? null : holdNotice(s.hold, signal),

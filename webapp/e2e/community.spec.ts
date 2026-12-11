@@ -5,7 +5,7 @@ import { createHash } from "node:crypto"
 import { expect, type APIRequestContext, type Locator, type Page } from "@playwright/test"
 import {
   ACCEPT, acceptCommunityTerms, AGREE, agreeToTerms, commandIn, COMMUNITY_HEADING, control, enterCodeFromOrder, MOCK, NAMES, onCommand, onStep, payButton, REGISTRATION_MS, registrationOf, restoreOrder, search,
-  SAVED, startOrder, takenOrder, test, toCodeStep, toReview, uniqueLabel, waitRegistered, withStripeKey, acceptedOnChain, COMMUNITY_TERMS, COMMUNITY_TERMS_HASH, PLAIN_TERMS,
+  startOrder, takenOrder, test, toLinksSkipped, toReview, uniqueLabel, waitRegistered, withStripeKey, acceptedOnChain, COMMUNITY_TERMS, COMMUNITY_TERMS_HASH, PLAIN_TERMS,
 } from "./helpers.ts"
 import { keccak256, toHex } from "viem"
 import * as api from "../src/api.ts"
@@ -20,7 +20,7 @@ const ACCEPT_WORDS = "I accept the Names Conditions and will use this name to be
 const PLAIN_WORDS = "I accept the SimpleX Names Conditions of Use."
 const TERMS_CHANGED = "The Names Conditions changed. Please accept them to continue."
 // what the popup says of every community name after what the name is for
-const POPUP_END = "Its owner agrees to use it to benefit this community, not as the brand of one person or business."
+const POPUP_END = "Whoever controls it agrees to use it to benefit this community, not as the brand of one person or business."
 // what the tests put a name on the list for
 const LISTED_FOR = "test bakers"
 const MARKER = "Community name: about it"
@@ -129,9 +129,7 @@ test("a community name shows its marker after the name, a button whose popup say
 
 test("a community name's order shows its community terms on their own step before Check your order, Continue waiting for their tick, and its ⓘ says what the name is for", async ({ page }) => {
   await search(page, COMMUNITY_LABEL)
-  await toCodeStep(page)
-  await onStep(page).getByText(SAVED).click()
-  await onStep(page).getByRole("button", { name: "Continue" }).click()
+  await toLinksSkipped(page)
   await expect(onStep(page).getByRole("heading", { name: COMMUNITY_HEADING })).toBeVisible()
   const text = onStep(page).locator(".terms-text")
   const onChain = await termsOnChain(page)
@@ -186,9 +184,7 @@ for (const [host, file, commitPage] of [
     })
     await page.route(`**/api/terms/${hash}`, (route) => route.fulfill({ json: { link, text } }))
     await search(page, COMMUNITY_LABEL)
-    await toCodeStep(page)
-    await onStep(page).getByText(SAVED).click()
-    await onStep(page).getByRole("button", { name: "Continue" }).click()
+    await toLinksSkipped(page)
     // the terms' own heading has the step's words too
     await expect(onStep(page).getByRole("heading", { name: COMMUNITY_HEADING, level: 1 })).toBeVisible()
     await expect(onStep(page).locator(".terms-text h3")).toHaveText("Community terms")
@@ -231,10 +227,10 @@ test("a name whose terms can't be read now can't be ordered: its search says so,
   await control(request, "general-terms", { link: `http://127.0.0.1:8098/terms/${missing}.md#sha256=${missing}` })
   try {
     await payButton(page).click()
-    await expect(onStep(page).getByRole("heading", { name: "Names can't be ordered right now" })).toBeVisible()
+    await expect(onStep(page).getByRole("heading", { name: "Names can't be registered right now" })).toBeVisible()
     await expect(onStep(page).getByText("Please try again later.", { exact: false })).toBeVisible()
     await search(page, uniqueLabel("cu"))
-    await expect(onStep(page).locator(".answer .line", { hasText: "Names can't be ordered right now. Please try again later." })).toBeVisible()
+    await expect(onStep(page).locator(".answer .line", { hasText: "Names can't be registered right now. Please try again later." })).toBeVisible()
     await expect(onStep(page).getByRole("button", { name: "Register" })).toBeDisabled()
   } finally {
     await control(request, "general-terms", { text: null })

@@ -43,7 +43,7 @@ test("a name taken first keeps its payment as its balance, with which a name sel
   const elsewhere = await page.context().browser()!.newContext()
   const stranger = await elsewhere.newPage()
   await stranger.goto(`/?order=${invoiceId}`)
-  await expect(onStep(stranger).getByRole("heading", { name: "The name code is not in this browser" })).toBeVisible()
+  await expect(onStep(stranger).getByRole("heading", { name: "The name key is not in this browser" })).toBeVisible()
   await expect(onStep(stranger).getByRole("button", { name: "Choose another name" })).toHaveCount(0)
   await expect(onStep(stranger).getByText("Get a refund")).toHaveCount(0)
   await elsewhere.close()
@@ -254,7 +254,7 @@ test("a name of another price than a taken order's cannot be registered for it, 
     await page.getByLabel("Name", { exact: true }).press("Enter")
     await expect(page.locator(".answer .deal"), "a name of another price shows its price").toHaveText(`${price} / 2 years`)
     await expect(register).toBeDisabled()
-    await expect(page.locator(".answer .hint")).toHaveText("Your payment covers names at $200 for 2 years.")
+    await expect(page.locator(".answer .hint")).toHaveText("Your payment covers $200 for 2 years.")
   }
   await page.getByLabel("Name", { exact: true }).fill(sevenLetters())
   await page.getByLabel("Name", { exact: true }).press("Enter")

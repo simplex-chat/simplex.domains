@@ -8,7 +8,7 @@ const CHAIN = { resolver: "0x8A791620dd6260079BF849Dc5567aDC3F2FdC318", sponsor:
 const TERMS = { hash: `0x${"21".repeat(32)}`, link: `https://git.simplex.chat/simplex-chat/simplex-chat/raw/commit/${"83".repeat(20)}/docs/general-terms.md#sha256=${"02".repeat(32)}` }
 
 function checkout(label: string, ownerCode: string | null): Checkout {
-  return { label, price: 10000, years: 2, termStart: Date.UTC(2027, 0, 1) / 1000, chain: CHAIN, terms: TERMS, community: null, contact: "", channel: "", method: "btc", code: null, ownerCode, saved: false, agreed: false, searchAt: 0, step: "code" }
+  return { label, price: 10000, years: 2, termStart: Date.UTC(2027, 0, 1) / 1000, chain: CHAIN, terms: TERMS, community: null, contact: "", channel: "", method: "btc", code: null, ownerCode, agreed: false, searchAt: 0, step: "links" }
 }
 
 describe("orders on their way", () => {
@@ -49,7 +49,7 @@ describe("the tab's checkout", () => {
     setCheckout(older as Checkout)
     expect(tabCheckout()).toEqual({ ...older, step: "review" })
     setCheckout(checkout("newername", "SN-BBBBB"))
-    expect(tabCheckout()!.step).toBe("code")
+    expect(tabCheckout()!.step).toBe("links")
     const { terms: ___, ...unagreeable } = checkout("noterms", "SN-AAAAA")
     setCheckout(unagreeable as Checkout)
     expect(tabCheckout(), "one kept before terms has nothing to ask the buyer to agree to, so it is a leftover").toBeNull()

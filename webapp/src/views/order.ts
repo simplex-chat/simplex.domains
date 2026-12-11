@@ -23,7 +23,7 @@ import { type MountedCard, mountCard, publishableKey } from "../stripe.ts"
 import { saleWords } from "./chrome.ts"
 import { CODES_ONLY_LINE, CODES_ONLY_TITLE } from "./codes.ts"
 import { linkChat } from "./links.ts"
-import { NAME_CODE_NOTE, seenRegistered } from "./names.ts"
+import { NAME_KEY_NOTE, seenRegistered } from "./names.ts"
 import { holdEnd, holdEnder, holdFrom, holdNotice, tabHold } from "./hold.ts"
 import { loadNextRouteAfresh, UNKEPT_TICKS } from "./served-mode.ts"
 import { NO_ORDERS, rowName, termsBox } from "./terms.ts"
@@ -374,8 +374,8 @@ export function orderCardOf(o: CardOrder): HTMLElement {
   return el("section", { class: "card order" },
     el("div", { class: "row" }, rowName(o.label, o.tld, o.community, "community"), side),
     el("div", { class: "table" },
-      row("Term", term(o.years, o.termStart, now)),
-      row("Registered until", dateOf(termEnd(o.years, o.termStart, now))),
+      row("Name active for", term(o.years, o.termStart, now)),
+      row("until", dateOf(termEnd(o.years, o.termStart, now))),
       o.total === null ? el("div", { class: "trow total" }, el("span", {}, "Free SimpleX name")) : row("Total", o.total, "total"),
       o.hint === null ? null : el("p", { class: "hint" }, o.hint)))
 }
@@ -410,7 +410,7 @@ const unavailableNow = (method: api.Method) => `${methodName(method)} is unavail
 const newMethodOf = (s: OrderState): api.Method => s.invoice?.cryptoCurrency ?? "card"
 
 const unavailableNote = (method: api.Method, label: string): Note => ({ tone: "warn", icon: "alert", title: unavailableNow(method),
-  text: "Please ", link: { text: "order the name again", href: searchLink(label), after: " to pay another way." } })
+  text: "Please ", link: { text: "order again", href: searchLink(label), after: " to pay another way." } })
 
 function withMethodNote(s: OrderState): OrderState {
   const method = newMethodOf(s)
@@ -418,8 +418,7 @@ function withMethodNote(s: OrderState): OrderState {
 }
 
 function waitingNote(s: OrderState): [string, string, string] {
-  const sale = saleOf(loadedSite())
-  const words = sale && !sale.open ? saleWords(sale) : null
+  const words = saleWords(saleOf(loadedSite()))
   if (s.view!.phase.type !== "waiting" || !words) return ["", "", ""]
   return [words.lead, words.time, words.time ? "." : ""]
 }
@@ -446,7 +445,7 @@ function buildWaiting(s: OrderState, signal: AbortSignal): HTMLElement {
       orderCardOf({ label: record.label, tld: readSite().tld, community: s.view!.community, links: record, years: api.termYears(s.view!.community, s.view!.years), termStart: readSite().termStart,
         total: dollars(s.view!.price), hint: null }),
       method && el("section", { class: "pay-with" }, methodRadios(method, off, disabled, choose)),
-      el("div", { class: "queue" }, el("p", { class: "queue-place" }, phase.type === "waiting" ? `Your order: ${phase.place} of ${phase.waiting}` : "The invoice is being prepared"), el("p", {}, ...parts),
+      el("div", { class: "queue" }, phase.type !== "waiting" && el("p", { class: "queue-place" }, "The invoice is being prepared"), el("p", {}, ...parts),
         el("p", { class: "lead" }, "Please keep this page open, the invoice will be shown here."))),
     actionNote(s, signal),
     referenceLine(s.view!.id))
@@ -861,14 +860,14 @@ function closedAction(s: OrderState, closed: ClosedCase): HTMLElement {
   if (codesOnly()) return codeAction()
   if (closed === "paid-late") return btn("Search a name", "quiet", () => go(searchLink("")))
   if (closed === "cancelled") {
-    const again = setAction(btn("Order the name again", "", () => void orderAgain(record)), s.busy === "reorder", s.hold !== null)
+    const again = setAction(btn("Order again", "", () => void orderAgain(record)), s.busy === "reorder", s.hold !== null)
     again.dataset.focus = "reorder"
     return again
   }
   return newInvoiceButton(s, closed === "received" && !record.cancelled ? "quiet" : "", reorder)
 }
 
-// A cancelled order is ordered again on Check your order, with the same name code, saved already, and the same links.
+// A cancelled order is ordered again on Check your order, with the same name code and the same links.
 async function orderAgain(record: store.OrderRecord): Promise<void> {
   const gen = opened
   dispatch({ type: "reorder-started" })
@@ -884,7 +883,7 @@ async function orderAgain(record: store.OrderRecord): Promise<void> {
   session.setCheckout({
     label: record.label, price: quote.price, years: quote.years, termStart: readSite().termStart, chain: flow.chainOf(readSite()), contact: record.contact, channel: record.channel,
     terms: quote.terms, community: quote.community,
-    method: record.method === "code" ? "btc" : record.method, code: null, ownerCode: record.ownerCode, saved: true, agreed: false, searchAt: historyPlace(), step: "review",
+    method: record.method === "code" ? "btc" : record.method, code: null, ownerCode: record.ownerCode, agreed: false, searchAt: historyPlace(), step: "review",
   })
   go(checkoutUrl("review"))
 }
@@ -1022,7 +1021,22 @@ function buildConfirming(s: OrderState): HTMLElement {
     : alertBox("info", "clock", "Waiting for Stripe to\u00a0confirm", "Payment received. Waiting for Stripe, usually under a minute.")
   // a card Stripe has not confirmed can still be cancelled while nothing is paid, as an unpaid crypto invoice can
   const cancel = !coin && !invoice.amountPaid ? cancelLink(s) : null
-  return screen({ title: coin ? "Confirming your payment" : "Paying by card", lead: orderLine(s), alt: cancel }, notice, referenceLine(invoice.invoiceId), actionNote(s, null))
+  return screen({ title: coin ? "Confirming your payment" : "Paying by card", lead: orderLine(s), alt: cancel }, notice, referenceLine(invoice.invoiceId),
+    api.holdsPayment(invoice) ? nameKey(s) : null, actionNote(s, null))
+}
+
+// a paid order's name key, shown on a tap; the same node through the page's draws, so it stays as the buyer left it
+function nameKey(s: OrderState): HTMLElement | null {
+  const code = s.record?.ownerCode
+  if (!code) return null
+  return kept("name-key", () => {
+    const key = el("div", { hidden: true }, el("p", { class: "note center" }, NAME_KEY_NOTE), codeDisplay(code, "owner-code"))
+    const toggle = link("Show name key", () => {
+      key.hidden = !key.hidden
+      toggle.textContent = key.hidden ? "Show name key" : "Hide name key"
+    })
+    return el("div", { class: "name-key center" }, store.canPersist() ? null : el("span", { class: "bad" }, "Browser storage disabled. "), toggle, key)
+  })
 }
 
 function enterCardAgain(): void {
@@ -1042,7 +1056,7 @@ function reorder(): void {
 
 function buildPriceChanged({ record, invoice, price }: OrderState): HTMLElement {
   const { label } = record!
-  return outcome({ tone: "warn", icon: "alert", title: "The price changed", text: ["The price of ", nameText(label, readSite().tld), ` changed to ${dollars(price!)}.`],
+  return outcome({ tone: "warn", icon: "alert", title: "The price changed", text: `The total for this order changed to ${dollars(price!)}.`,
     action: btn("Search again", "", () => go(searchLink(label))), reference: invoice!.invoiceId })
 }
 
@@ -1192,6 +1206,7 @@ function buildRegistering(s: OrderState, signal: AbortSignal): HTMLElement {
     el("div", { class: "countdown" }, clockNode, el("p", {}, note, el("span", { class: "sizer", "aria-hidden": "true" }, STALL_NOTE))),
     refused ? alertBox("danger", "alert", "The name could not be signed", "Please try again.") : null,
     referenceLine(s.invoice?.invoiceId ?? view.id),
+    nameKey(s),
     termsAskedAgain(s) ? agreement(s, "reveal") : null)
 }
 
@@ -1230,8 +1245,8 @@ export const REFUSED_LINK: Record<LinkKind, string> = {
 export const REPLACE_LINK = "Replace or remove it to register the name."
 
 function buildNotOnDevice({ reference }: OrderState): HTMLElement {
-  return outcome({ tone: "info", icon: "key", title: "The name code is not in this browser", text: "Please enter the name code you saved for this order.",
-    action: btn("Enter your name code", "", () => go(codeFromOrderUrl(reference))), reference })
+  return outcome({ tone: "info", icon: "key", title: "The name key is not in this browser", text: "Please enter the name key you saved for this order.",
+    action: btn("Enter your name key", "", () => go(codeFromOrderUrl(reference))), reference })
 }
 
 function buildRegistered(s: OrderState): HTMLElement {
@@ -1241,10 +1256,10 @@ function buildRegistered(s: OrderState): HTMLElement {
   // the code's QR is under everything, there only while the code is shown
   const qr = el("div", { class: "code-qr" })
   const { tld } = readSite()
-  return screen({ title: [label ? gradName(label, tld) : "The name", " is\u00a0yours"], lead: registeredLead(view) },
+  return screen({ title: [label ? gradName(label, tld) : "The name", " is\u00a0registered"], lead: registeredLead(view) },
     code ? [el("div", { class: "card use" }, el("h2", {}, "Use your name in the app"),
       el("p", {}, "In SimpleX, open Your SimpleX address, tap Set SimpleX name and enter ", nameText(label ?? "", tld, "."), " For a channel, set it in the channel's profile.")),
-    el("p", { class: "note center" }, NAME_CODE_NOTE),
+    el("p", { class: "note center" }, NAME_KEY_NOTE),
     codeDisplay(code, "owner-code", true, (shown) => refill(qr, shown && nameCodeQr(code))),
     // under the code and over its QR, so showing the code moves it and nothing above it
     el("div", { class: "yours-edit center" }, btn(linksAction(hasLinks(s.record!, null)), "quiet small", () => go(editUrl(view.id)))), qr] : null)

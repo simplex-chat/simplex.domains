@@ -4,7 +4,7 @@ import { labelHash } from "../src/crypto/registration.ts"
 import { hex } from "../src/crypto/wallet.ts"
 import { dateOf } from "../src/format.ts"
 import {
-  agreeToTerms, checkoutOwnerCode, codeField, control, LINKS_HEADING, onStep, orderOwnerCode, payButton, recordedFrames, recordFrames, REGISTRATION_MS, registeredAnswer, search, searchName, shot, startOrder, test, toCodeStep, toReview, uniqueLabel,
+  agreeToTerms, checkoutOwnerCode, codeField, control, LINKS_HEADING, onStep, orderOwnerCode, payButton, recordedFrames, recordFrames, REGISTRATION_MS, registeredAnswer, search, searchName, shot, startOrder, test, toReview, uniqueLabel,
   waitRegistered, withMethods,
 } from "./helpers.ts"
 
@@ -205,19 +205,13 @@ test("a name registered by someone else while its order is checked says so at Pa
   await expect(page.getByLabel("Name", { exact: true })).toHaveValue("")
 })
 
-test("without storage the name code step says the code shown is the only copy, and the order still registers", async ({ browser, request }) => {
+test("without storage the order still registers", async ({ browser, request }) => {
   const context = await browser.newContext()
   await context.addInitScript(() => {
     Object.defineProperty(window, "localStorage", { get() { throw new DOMException("blocked", "SecurityError") } })
   })
   const page = await context.newPage()
   const label = uniqueLabel("nos")
-  await search(page, label)
-  await toCodeStep(page)
-  await expect(onStep(page).getByText("This code could not be saved in this browser")).toBeVisible()
-  await expect(onStep(page).getByText("Please save a copy now.")).toBeVisible()
-  await shot(page, "N3f-no-storage")
-  await page.goto("/register")
   const { invoiceId } = await startOrder(page, label, { method: "btc" })
   await control(request, `settle/${invoiceId}`)
   await waitRegistered(page, label)
@@ -258,7 +252,7 @@ test("a new invoice for a method that is unavailable says so and offers another 
   await control(request, "search", { invoiceError: "provider_unavailable" })
   await page.getByRole("button", { name: "Get a new invoice" }).click()
   await expect(page.getByText("Bitcoin is unavailable right now", { exact: true })).toBeVisible()
-  await page.getByRole("link", { name: "order the name again" }).click()
+  await page.getByRole("link", { name: "order again" }).click()
   await expect(page.getByLabel("Name", { exact: true })).toHaveValue(label)
   // the expired order's name code orders the name again, saved already
   await onStep(page).getByRole("button", { name: "Register" }).click()
@@ -282,7 +276,7 @@ test("a closed invoice whose method the service does not list says so when it op
   methods = ["card", "xmr"]
   await page.reload()
   await expect(page.getByText("Bitcoin is unavailable right now", { exact: true })).toBeVisible()
-  await expect(page.getByRole("link", { name: "order the name again" })).toBeVisible()
+  await expect(page.getByRole("link", { name: "order again" })).toBeVisible()
   await expect(again).toBeDisabled()
   await again.hover({ force: true })
   await expect(page.getByRole("tooltip")).toHaveText("Bitcoin is unavailable right now.")

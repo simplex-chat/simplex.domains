@@ -77,16 +77,12 @@ function markCurrent(): void {
   }
 }
 
-const waitingText = (n: number) => n === 1 ? "1 order waiting" : `${n.toLocaleString("en-US")} orders waiting`
-
-export interface SaleWords { lead: string; time: string; rest: string }
+export interface SaleWords { lead: string; time: string }
 
 export function saleWords(sale: Sale | undefined): SaleWords | null {
-  if (!sale || !presaleStarted(sale) || (sale.open && sale.waiting === 0)) return null
+  if (!sale || !presaleStarted(sale) || sale.open) return null
   const left = sale.opensAt - serviceSeconds()
-  const rest = sale.waiting > 0 ? ` · ${waitingText(sale.waiting)}` : ""
-  if (sale.open) return { lead: "The sale is open", time: "", rest }
-  return left > 0 ? { lead: "The sale opens in ", time: longClock(left), rest } : { lead: "The sale is opening…", time: "", rest }
+  return left > 0 ? { lead: "Registration opens in ", time: longClock(left) } : { lead: "Registration is opening…", time: "" }
 }
 
 const say = (node: HTMLElement, text: string) => { if (node.textContent !== text) node.textContent = text }
@@ -94,15 +90,13 @@ const say = (node: HTMLElement, text: string) => { if (node.textContent !== text
 export function saleLine(read: Promise<void>): HTMLElement {
   const lead = el("span", {})
   const time = el("span", { class: "time" })
-  const rest = el("span", {})
-  const line = el("p", { class: "sale-line" }, lead, time, rest)
+  const line = el("p", { class: "sale-line" }, lead, time)
   const tick = () => {
     const words = saleWords(saleOf(loadedSite()))
     line.hidden = words === null
     if (!words) return
     say(lead, words.lead)
     say(time, words.time)
-    say(rest, words.rest)
   }
   tick()
   void read.then(tick)
@@ -112,7 +106,7 @@ export function saleLine(read: Promise<void>): HTMLElement {
 
 export function movedLine(site: string): HTMLElement {
   return el("p", { class: "moved" }, "This page has moved to ", el("a", { href: site }, new URL(site).host),
-    ". Copy your name codes from ", el("a", { href: NAMES_URL }, "Your names"),
+    ". Copy your name keys from ", el("a", { href: NAMES_URL }, "Your names"),
     " and enter them there in ", el("a", { href: `${site}${CODE_URL}` }, "Check your code"), ".")
 }
 

@@ -13,7 +13,7 @@
 @font-face { font-family: "Manrope fallback"; src: local("Arial"), local("Liberation Sans"); font-weight: 400 500; size-adjust: 105.3%; ascent-override: 101.2%; descent-override: 28.5%; line-gap-override: 0%; }
 @font-face { font-family: "Manrope fallback"; src: local("Arial Bold"), local("Arial-BoldMT"), local("Liberation Sans Bold"); font-weight: 600 700; size-adjust: 100.8%; ascent-override: 105.8%; descent-override: 29.8%; line-gap-override: 0%; }
 @font-face { font-family: "GT-Walsheim fallback"; src: local("Arial Bold"), local("Arial-BoldMT"), local("Liberation Sans Bold"); size-adjust: 100.5%; ascent-override: 89.5%; descent-override: 24.4%; line-gap-override: 0%; }
-/* simplex.domains' tokens (landing index.html:30-83); status colours from the badges webapp (public/styles.css:33-45, 97-105) */
+/* simplex.domains' tokens; status colours from the badges webapp (public/styles.css:33-45, 97-105) */
 /* The theme's colours are typed, so a switch of theme eases them rather than cutting from one to the other. */
 @property --ink { syntax: "<color>"; inherits: true; initial-value: #0D1B3A; }
 @property --ink-soft { syntax: "<color>"; inherits: true; initial-value: #0D1B3A; }
@@ -236,10 +236,9 @@ html.dark .cd-big { color: oklch(0.97 0.014 260); }
 .cd-lbl { position: absolute; top: 100%; left: 50%; transform: translateX(-50%); margin-top: clamp(10px, 1.5vh, 18px); font-weight: 600; font-size: var(--fs-label); letter-spacing: .18em; text-transform: uppercase; color: var(--ink-soft); }
 .cd-sep { display: flex; flex-direction: column; justify-content: center; gap: clamp(7px, 1.5vw, 16px); }
 .cd-sep i { width: clamp(6px, 1.1vw, 12px); aspect-ratio: 1; border-radius: 50%; background: var(--colon); display: block; }
-.cd-saleline, .cd-line, .cd-waiting { font-weight: 600; font-size: var(--fs-label); letter-spacing: .18em; text-transform: uppercase; color: var(--ink-soft); }
-.cd-line, .cd-waiting { font-variant-numeric: tabular-nums; }
-:is(.cd-line, .cd-waiting) b { color: var(--ink); font-weight: 700; letter-spacing: .06em; }
-.cd-waiting.zero { visibility: hidden; }
+.cd-saleline, .cd-line { font-weight: 600; font-size: var(--fs-label); letter-spacing: .18em; text-transform: uppercase; color: var(--ink-soft); }
+.cd-line { font-variant-numeric: tabular-nums; }
+.cd-line b { color: var(--ink); font-weight: 700; letter-spacing: .06em; }
 .cd-cta { display: flex; flex-direction: column; align-items: center; gap: clamp(14px, 1.8vh, 20px); }
 .cd-pill { display: inline-flex; align-items: center; justify-content: center; gap: 8px; width: 100%; max-width: 384px; padding: 16px 32px; border-radius: 999px;
   background: var(--primary); color: var(--primary-ink); font-size: var(--fs-body); font-weight: 600; letter-spacing: .01em; white-space: nowrap; transition: filter .15s ease; }
@@ -663,6 +662,7 @@ html:not(.theming) .notice.name-check { transition: background-color 200ms, bord
 .code-display .masked { color: var(--ink-soft); }
 .code-buttons { display: flex; gap: 6px; }
 .screen-body > .ref { text-align: center; }
+.name-key .bad { color: var(--danger-fg); }
 .card.use { display: grid; gap: 12px; }
 .card.use h2 { font: 700 19px/1.3 var(--body); }
 .card.use p { color: var(--ink-soft); }
@@ -844,6 +844,8 @@ a[aria-disabled="true"] { opacity: .6; cursor: default; }
   .screen-body:has(> .stripe) > .name-check { padding-block: 5px; line-height: 1.4; }
   /* the name-is-yours screen tighter, so Edit links fits its frame under a name of 63 m letters, the widest */
   .screen-body:has(> .yours-edit) { --body-gap: 12px; }
+  .screen-head:has(h1 .nt:not(.whole)) + .screen-body:has(> .yours-edit) { --body-gap: 6px; }
+  .screen:has(> .screen-head h1 .nt:not(.whole)):has(> .screen-body > .yours-edit) { --row-gap: 8px; }
   /* a QR is for another device; a phone opens its wallet from the link under the address */
   .qr-grid { grid-template-columns: minmax(0, 1fr); }
   .qr-grid > .qr { display: none; }

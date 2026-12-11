@@ -3,8 +3,8 @@ import { YEAR_S } from "../src/crypto/registration.ts"
 import { MAX_LABEL_LENGTH } from "../src/names.ts"
 import { TX_STALL_MS } from "../src/screens/order.ts"
 import {
-  AVAILABLE_BRIEF, brokenNames, channelLink, CHECKOUT_KEY, CODE_HEADING, codeField, contactLink, control, fakeRegisteredName, fillLinks, FIT_SIZES, keepOrder, type KeptOrder, LINKS_HEADING, NAMES, okPreview, onCommand, onStep, payButton, previewsShown, SAVED,
-  lineStarts, offCentre, recordedFrames, recordFrames, REGISTRATION_MS, registeredAnswer, registrationOf, registrationView, rowFit, savedToReview, search, shot, startOrder, takenOrder, TERMS, test, toCodeStep,
+  AVAILABLE_BRIEF, brokenNames, channelLink, CHECKOUT_KEY, codeField, contactLink, control, fakeRegisteredName, fillLinks, FIT_SIZES, keepOrder, type KeptOrder, LINKS_HEADING, linksToReview, NAMES, okPreview, onCommand, onStep, payButton, previewsShown,
+  lineStarts, offCentre, recordedFrames, recordFrames, REGISTRATION_MS, registeredAnswer, registrationOf, registrationView, rowFit, search, shot, startOrder, takenOrder, TERMS, test,
   TAKEN_BRIEF, toFullReview, toReview, uniqueLabel, useCode, waitRegistered, withStripeKey,
 } from "./helpers.ts"
 
@@ -13,12 +13,7 @@ test("the purchase steps swap the whole page, one screen at a time rising in, an
   await search(page, uniqueLabel("swap"))
   const steps: [string, () => Promise<unknown>][] = [
     [LINKS_HEADING, () => page.getByRole("button", { name: "Register" }).click()],
-    [CODE_HEADING, () => onStep(page).getByRole("button", { name: "Skip for now" }).click()],
-    // the box ticked with a click on its words, which leaves focus where the new step puts it
-    ["Check your order", async () => {
-      await onStep(page).getByText(SAVED).click()
-      await onStep(page).getByRole("button", { name: "Continue" }).click()
-    }],
+    ["Check your order", () => onStep(page).getByRole("button", { name: "Skip for now" }).click()],
   ]
   for (const [heading, move] of steps) {
     await move()
@@ -26,7 +21,7 @@ test("the purchase steps swap the whole page, one screen at a time rising in, an
     await expect(page.locator("body > main > *"), `${heading}: the screens in main`).toHaveCount(1)
     await expect(onStep(page), `${heading}: rises in`).toHaveClass(/\benter\b/)
   }
-  for (const heading of [CODE_HEADING, LINKS_HEADING]) {
+  for (const heading of [LINKS_HEADING]) {
     await page.goBack()
     await expect(page.getByRole("heading", { name: heading })).toBeVisible()
     await expect(page.locator("body > main > *"), `${heading} again: the screens in main`).toHaveCount(1)
@@ -151,9 +146,7 @@ test("every purchase step fits a laptop's and a phone's window, its heading and 
   await fitsWindow(page, "2-links", frames)
   await backInView(page, "links")
   await step.getByRole("button", { name: "Continue" }).click()
-  await expect(step.getByRole("heading", { name: CODE_HEADING })).toBeVisible()
-  await fitsWindow(page, "3-code", frames)
-  await savedToReview(page)
+  await linksToReview(page)
   await fitsWindow(page, "4-review", frames)
   await backInView(page, "review")
   await payButton(page).click()
@@ -481,7 +474,7 @@ test.describe(() => {
     const elsewhere = await browser.newContext()
     const stranger = await elsewhere.newPage()
     await stranger.goto(`/?order=${FIT_INVOICE}`)
-    await expect(onStep(stranger).getByText("The name code is not in this browser")).toBeVisible()
+    await expect(onStep(stranger).getByText("The name key is not in this browser")).toBeVisible()
     await fitsWindow(stranger, "o5-link-without-code", frames)
     await elsewhere.close()
 
@@ -787,9 +780,7 @@ for (const length of [15, 25, MAX_LABEL_LENGTH]) {
     await previewsShown(page)
     await fitsWindow(page, `${shots}-2-links`, frames)
     await step.getByRole("button", { name: "Continue" }).click()
-    await expect(step.getByRole("heading", { name: CODE_HEADING })).toBeVisible()
-    await fitsWindow(page, `${shots}-3-code`, frames)
-    await savedToReview(page)
+    await linksToReview(page)
     await fitsWindow(page, `${shots}-4-review`, frames)
     await payButton(page).click()
     await page.waitForURL(/\?order=/)
@@ -813,7 +804,7 @@ test(`the name-is-yours screen fits both windows for a name of ${MAX_LABEL_LENGT
   const label = "m".repeat(MAX_LABEL_LENGTH)
   const { registrationId } = await fakeRegisteredName(page, label, { contact: contactLink("Y1"), channel: "" })
   await page.goto(`/?registration=${registrationId}`)
-  await expect(page.getByRole("heading", { name: `${label}.simplex is yours` })).toBeVisible()
+  await expect(page.getByRole("heading", { name: `${label}.simplex is registered` })).toBeVisible()
   await expect(onStep(page).getByRole("button", { name: "Edit links" })).toBeVisible()
   await fitsWindow(page, `long-${MAX_LABEL_LENGTH}-m-registered`)
 })
@@ -971,24 +962,6 @@ test(`Edit links keeps still and fits both windows as it saves, for a name of ${
   await codeField(page).fill("SN-AAAAA-AAAAA-AAAAA-AAAAA-AAAAA-AAAAA")
   await expect(onStep(page).getByText("This code is not valid")).toBeVisible()
   await fitsWindow(page, "9b-check-code-refused")
-})
-
-test(`a name of ${MAX_LABEL_LENGTH} wide letters in a sentence starts a line of its own, at the sentence's size, its TLD on its last letters' line`, async ({ page }) => {
-  await search(page, wideLabel(MAX_LABEL_LENGTH))
-  await toCodeStep(page)
-  const lead = onStep(page).locator(".lead")
-  for (const size of FIT_SIZES) {
-    await page.setViewportSize(size)
-    const drawn = await lead.evaluate((node) => {
-      const name = node.querySelector(".nt")!
-      const words = document.createRange()
-      words.selectNodeContents(node.firstChild!)
-      const tail = name.querySelector(".nowrap")!
-      return { size: getComputedStyle(name).fontSize === getComputedStyle(node).fontSize, ownLine: Math.round(name.getClientRects()[0].top) > Math.round(words.getClientRects()[0].top),
-        tail: tail.textContent, tailLines: new Set([...tail.getClientRects()].map((r) => Math.round(r.top))).size }
-    })
-    expect(drawn, `the name in the lead at ${size.width}x${size.height}`).toEqual({ size: true, ownLine: true, tail: expect.stringMatching(/^[mw]{3}\.simplex\.$/), tailLines: 1 })
-  }
 })
 
 test("a refused link reads as a line under its field, and a refused code in a box under its own, at both sizes", async ({ page }) => {

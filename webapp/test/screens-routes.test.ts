@@ -15,6 +15,7 @@ describe("viewOf", () => {
     ["", "/trademarks", "trademarks"],
     ["", "/code", "code"],
     ["", "/code/x", "search"],
+    ["", "/cancel", "cancel"],
     ["", "/edit/reg-1_a", "edit"],
     ["", "/", "search"],
     ["", "/register", "search"],
@@ -59,6 +60,7 @@ describe("the pages with paths of their own", () => {
     ["/register", "", "search"],
     ["/code", "", "code"],
     ["/names", "", "names"],
+    ["/cancel", "", "cancel"],
     ["/", "", "home"],
     ["/registers", "", "home"],
     ["/register", "/checkout", "checkout"],
@@ -71,7 +73,7 @@ describe("the pages with paths of their own", () => {
   }
 
   it("are drawn in place when a link of the page leads to them, as are the routes after the hash and the query", () => {
-    for (const link of ["/", "/register", "/code", "/names", "/register#?name=x", "/code#?from=order", "/#/checkout", "/?order=inv1"]) expect(IN_PAGE_LINK.test(link), link).toBe(true)
+    for (const link of ["/", "/register", "/code", "/names", "/cancel", "/register#?name=x", "/code#?from=order", "/#/checkout", "/?order=inv1"]) expect(IN_PAGE_LINK.test(link), link).toBe(true)
     for (const link of ["/registers", "/register/", "/sw.js", "#invest", "https://simplex.chat/contact"]) expect(IN_PAGE_LINK.test(link), link).toBe(false)
   })
 
@@ -84,13 +86,16 @@ describe("the pages with paths of their own", () => {
 })
 
 describe("checkoutStepOf and checkoutUrl", () => {
-  const steps: [string, CheckoutStep][] = [["/checkout/links", "links"], ["/checkout/code", "code"], ["/checkout", "review"]]
+  const steps: [string, CheckoutStep][] = [["/checkout/links", "links"], ["/checkout/community", "community"], ["/checkout", "review"]]
   for (const [path, step] of steps) {
     it(`reads the ${step} step from "${path}", and its link leads back to that path`, () => {
       expect(checkoutStepOf(path)).toBe(step)
       expect(checkoutUrl(step)).toBe(`/#${path}`)
     })
   }
+  it("reads the review from the name code step's former path", () => {
+    expect(checkoutStepOf("/checkout/code")).toBe("review")
+  })
 })
 
 describe("Check your code's links", () => {

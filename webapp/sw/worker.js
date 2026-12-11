@@ -15,7 +15,7 @@ const CACHE = `names-${BUILD}`
 const SHELL = "/"
 const CONFIG = "/api/config"
 const PRECACHED = new Set(PRECACHE)
-const PATH_PAGES = new Set(["/register", "/code", "/names"])
+const PATH_PAGES = new Set(["/register", "/code", "/names", "/cancel"])
 
 // The whole routing decision, from the URL alone.
 function strategyFor(url) {
@@ -108,7 +108,8 @@ async function configFirst(event) {
     fresh = await fetch(event.request)
   } catch {}
   if (fresh?.ok) {
-    event.waitUntil(caches.open(CACHE).then((cache) => cache.put(CONFIG, fresh.clone())))
+    const copy = fresh.clone()
+    event.waitUntil(caches.open(CACHE).then((cache) => cache.put(CONFIG, copy)))
     return fresh
   }
   const hit = await (await caches.open(CACHE)).match(CONFIG, MATCH)

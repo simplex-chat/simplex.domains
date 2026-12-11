@@ -2,7 +2,7 @@ import { type APIRequestContext, expect, type Page } from "@playwright/test"
 import { labelHash } from "../src/crypto/registration.ts"
 import { hex } from "../src/crypto/wallet.ts"
 import {
-  AGREE, agreeToTerms, CHECKOUT_KEY, codeField, commandIn, control, keepOrder, MOCK, NAMES, onCommand, onStep, payButton, recordedFrames, recordFrames, registrationView, savedToReview, search, shot, startOrder, takenOrder, test, toCodeStep, toFullReview, toReview,
+  AGREE, agreeToTerms, CHECKOUT_KEY, codeField, commandIn, control, keepOrder, MOCK, NAMES, onCommand, onStep, payButton, recordedFrames, recordFrames, registrationView, search, shot, startOrder, takenOrder, test, toFullReview, toReview,
   uniqueLabel, useCode, waitRegistered,
 } from "./helpers.ts"
 
@@ -58,7 +58,7 @@ const PAYMENT_CALL = /^POST \/api\/names order$/
 async function noPaymentUi(page: Page): Promise<void> {
   const main = page.locator("body > main")
   await expect(main.getByRole("radio")).toHaveCount(0)
-  await expect(main.getByRole("button", { name: /^Pay |^Get a new invoice$|^Order the name again$/ })).toHaveCount(0)
+  await expect(main.getByRole("button", { name: /^Pay |^Get a new invoice$|^Order again$/ })).toHaveCount(0)
   await expect(main.getByRole("link", { name: /^Pay with / })).toHaveCount(0)
   await expect(main.getByRole("button", { name: /^Pay with / })).toHaveCount(0)
 }
@@ -281,8 +281,7 @@ test("a registration ended in its dispute period is shown with Register with cod
 
 test("a page opened before codes only, refused as it pays, says registration is by code and leads to a code", async ({ page, request }) => {
   await search(page, uniqueLabel("stale"))
-  await toCodeStep(page)
-  await savedToReview(page)
+  await toReview(page)
   await page.getByRole("radio", { name: "Bitcoin" }).click()
   await setMode(request, "codes")
   const seen = loads(page)
@@ -317,7 +316,7 @@ test("a checkout open as the service takes codes only loads again in codes mode 
   await toFullReview(page, label)
   await page.getByRole("radio", { name: "Bitcoin" }).click()
   const before = await checkoutKept(page)
-  expect(before.agreed && before.saved && before.contact && before.channel).toBeTruthy()
+  expect(before.agreed && before.contact && before.channel).toBeTruthy()
   await setMode(request, "codes")
   await reloadedOnView(page)
   await expect(onStep(page).getByRole("heading", { name: "Check your order" })).toBeVisible()

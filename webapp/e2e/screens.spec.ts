@@ -7,10 +7,10 @@ import { fromBase64url } from "../src/crypto/code.ts"
 import { checksumAddress, hex } from "../src/crypto/wallet.ts"
 import { newOwnerCode, walletOf } from "../src/flow.ts"
 import {
-  addNameCode, agreeToTerms, answersReserved, CHAIN, channelLink, CHECKOUT_KEY, checkoutOwnerCode, CODE_HEADING, codeField, COMMUNITY_HEADING, contactLink, contractsOwnerLists, control, fillLinks,
+  addNameCode, agreeToTerms, answersReserved, CHAIN, channelLink, CHECKOUT_KEY, checkoutOwnerCode, codeField, COMMUNITY_HEADING, contactLink, contractsOwnerLists, control, fillLinks,
   commandOf, keepOrder, type KeptOrder, LINKS_HEADING, MOCK, mockRegistration, NAMES, newClient, okPreview, onCommand, onStep, ownerSetsResolver, ownerSetsText, payButton, plainRead, previewsShown, registeredAnswer, registeredPhase,
-  REGISTRATION_MS, registrationOf, registrationView, SAVED,
-  savedToReview, search, searchName, selectedToReview, shownCode, startOrder, takenOrder, test, toCodeStep, toFullReview, toReview, useCode, waitRegistered, withMethods, withStripeKey,
+  REGISTRATION_MS, registrationOf, registrationView,
+  linksToReview, search, searchName, selectedToReview, startOrder, takenOrder, test, toFullReview, toLinksSkipped, toReview, useCode, waitRegistered, withMethods, withStripeKey,
 } from "./helpers.ts"
 
 const START_S = Date.UTC(2026, 10, 2, 8) / 1000
@@ -188,7 +188,7 @@ async function codeOrder(r: Reach, name: string, link: string | null = null): Pr
     await onStep(r.page).getByRole("textbox", { name: "Link", exact: true }).fill(link)
     await previewsShown(r.page)
     await press(r.page, "Continue")
-    await savedToReview(r.page)
+    await linksToReview(r.page)
   } else await toReview(r.page)
   await press(r.page, "Register with your code")
   await r.page.waitForURL(/\?registration=/)
@@ -210,7 +210,7 @@ async function withLink(r: Reach, name: string, kind: "contact" | "channel"): Pr
   await onStep(r.page).getByRole("textbox", { name: "Link", exact: true }).fill(kind === "contact" ? contactLink("LR") : channelLink("LR"))
   await previewsShown(r.page)
   await press(r.page, "Continue")
-  await savedToReview(r.page)
+  await linksToReview(r.page)
   await payButton(r.page).click()
   await r.page.waitForURL(/\?order=/)
   return new URL(r.page.url()).searchParams.get("order")!
@@ -469,7 +469,7 @@ screen(150, "home-available-code-short", async (r) => {
 screen(162, "home-available-terms-unreadable", async ({ page, request, id }) => {
   await control(request, "general-terms", { link: UNREADABLE_TERMS })
   await search(page, id)
-  await shown(page, "Names can't be ordered right now.")
+  await shown(page, "Names can't be registered right now.")
 })
 screen(164, "home-own-unpaid-order", async ({ page, id }) => {
   await startOrder(page, id, { method: "btc" })
@@ -632,7 +632,7 @@ screen(218, "home-select-code-short", async (r) => {
 })
 screen(220, "home-select-paid-other-price", async (r) => {
   await selectTo(r, `${r.id}-from`, "hsdear7")
-  await shown(r.page, "Your payment covers names at $100 for 2 years.")
+  await shown(r.page, "Your payment covers $100 for 2 years.")
 })
 const selectReview = async (r: Reach) => {
   await selectPaid(r, `${r.id}-from`)
@@ -711,7 +711,7 @@ screen(268, "home-select-terms-unreadable", async (r) => {
   await selectPaid(r, `${r.id}-from`)
   await control(r.request, "general-terms", { link: UNREADABLE_TERMS })
   await searchHere(r.page, r.id)
-  await shown(r.page, "Names can't be ordered right now.")
+  await shown(r.page, "Names can't be registered right now.")
 })
 
 // --- checkout
@@ -907,7 +907,7 @@ screen(1108, "checkout-links-both", async ({ page, id }) => {
 screen(1110, "checkout-links-kept-raw", async ({ page, id }) => {
   await givenLink(page, id, contactLink("K1"))
   await press(page, "Continue")
-  await heading(page, CODE_HEADING)
+  await heading(page, "Check your order")
   await page.route("**/api/link/preview", (route) => answer(route, 503, "unavailable"))
   await page.goto("/#/checkout/links")
   await page.reload()
@@ -969,28 +969,13 @@ screen(1130, "checkout-links-scan-dialog", async (r) => {
   await expect.poll(() => phone.locator("video").evaluate((v: HTMLVideoElement) => v.videoWidth)).toBeGreaterThan(0)
   return phone
 }, { sizes: ["phone"] })
-const codeStep = async (page: Page, name: string) => {
+// a checkout past its links, which makes its name code
+const pastLinks = async (page: Page, name: string) => {
   await search(page, name)
-  await toCodeStep(page)
+  await toLinksSkipped(page)
 }
-screen(1132, "checkout-code-unsaved", ({ page, id }) => codeStep(page, id))
-screen(1134, "checkout-code-saved", async ({ page, id }) => {
-  await codeStep(page, id)
-  await onStep(page).getByText(SAVED).click()
-})
-screen(1136, "checkout-code-shown", async ({ page, id }) => {
-  await codeStep(page, id)
-  await shownCode(page)
-})
-screen(1138, "checkout-code-no-storage", async ({ page, id }) => {
-  await page.addInitScript(() => Object.defineProperty(window, "localStorage", { get: () => { throw new DOMException("denied", "SecurityError") } }))
-  await codeStep(page, id)
-})
 const communityStep = async (page: Page, name: string) => {
-  await search(page, name)
-  await toCodeStep(page)
-  await onStep(page).getByText(SAVED).click()
-  await press(page, "Continue")
+  await pastLinks(page, name)
   await expect(onStep(page).getByRole("heading", { name: COMMUNITY_HEADING, level: 1 })).toBeVisible()
 }
 screen(1140, "checkout-community-loading", async ({ page }) => {
@@ -1188,9 +1173,9 @@ screen(1224, "checkout-status-failed-retrying", async (r) => {
   await press(r.page, "Try again")
   await expect(onStep(r.page).getByRole("button", { name: "Try again" })).toHaveAttribute("aria-busy", "true")
 })
-screen(1226, "checkout-status-unavailable", (r) => refusedOrder(r, () => control(r.request, "general-terms", { link: UNREADABLE_TERMS }), "Names can't be ordered right now"))
+screen(1226, "checkout-status-unavailable", (r) => refusedOrder(r, () => control(r.request, "general-terms", { link: UNREADABLE_TERMS }), "Names can't be registered right now"))
 screen(1228, "checkout-status-unavailable-retrying", async (r) => {
-  await refusedOrder(r, () => control(r.request, "general-terms", { link: UNREADABLE_TERMS }), "Names can't be ordered right now")
+  await refusedOrder(r, () => control(r.request, "general-terms", { link: UNREADABLE_TERMS }), "Names can't be registered right now")
   await r.page.route(NAMES, onCommand("order", held))
   await press(r.page, "Try again")
   await expect(onStep(r.page).getByRole("button", { name: "Try again" })).toHaveAttribute("aria-busy", "true")
@@ -1314,7 +1299,7 @@ screen(2026, "order-registering-lapsed", async (r) => { await lapsedOrder(r, r.i
 screen(2028, "order-lapsed-no-record", async (r) => {
   const { invoiceId } = await lapsedOrder(r, r.id)
   const other = await elsewhere(r, `/?order=${invoiceId}`)
-  await heading(other, "The name code is not in this browser")
+  await heading(other, "The name key is not in this browser")
   return other
 })
 const BALANCE = { amount: 10000, refunded: 0 }
@@ -1550,6 +1535,13 @@ screen(2148, "order-confirming-crypto", async (r) => {
   await control(r.request, `confirming/${invoiceId}`)
   await heading(r.page, "Confirming your payment")
 })
+screen(2149, "order-confirming-name-key", async (r) => {
+  const { invoiceId } = await startOrder(r.page, r.id, { method: "btc" })
+  await control(r.request, `confirming/${invoiceId}`)
+  await heading(r.page, "Confirming your payment")
+  await press(r.page, "Show name key")
+  await expect(r.page.getByTestId("owner-code")).toBeVisible()
+})
 screen(2150, "order-confirming-crypto-settle", async (r) => {
   const order = await kept(r, `reg-${r.id}`, `inv-${r.id}`, r.id)
   const view = registrationView(order)
@@ -1561,6 +1553,13 @@ screen(2150, "order-confirming-crypto-settle", async (r) => {
   await r.page.route(NAMES, onCommand("readRegistration", (route) => route.fulfill({ json: view }), `reg-${r.id}`))
   await r.page.goto(`/?order=inv-${r.id}`)
   await shown(r.page, "Waiting for the payment to settle")
+})
+screen(2151, "order-confirming-name-key-no-storage", async (r) => {
+  await r.page.addInitScript(NO_STORAGE)
+  const { invoiceId } = await startOrder(r.page, r.id, { method: "btc" })
+  await control(r.request, `confirming/${invoiceId}`)
+  await heading(r.page, "Confirming your payment")
+  await shown(r.page, "Browser storage disabled.")
 })
 const cardSubmitted = async (page: Page, name: string) => {
   const { invoiceId } = await startOrder(page, name, { method: "card" })
@@ -1618,7 +1617,7 @@ screen(2166, "order-paid-by-invoice-record", async (r) => {
 screen(2172, "order-not-on-device", async (r) => {
   const { invoiceId } = await committedUnsigned(r, r.id)
   const other = await elsewhere(r, `/?order=${invoiceId}`)
-  await heading(other, "The name code is not in this browser")
+  await heading(other, "The name key is not in this browser")
   return other
 })
 screen(2174, "order-registered-links", async (r) => {
@@ -1786,7 +1785,7 @@ screen(2244, "order-reorder-name-unchecked", async ({ page, id }) => {
   await press(page, "Cancel this invoice")
   await heading(page, "Invoice closed")
   await page.route("**/api/name/**", (route) => answer(route, 503, "unavailable"))
-  await press(page, "Order the name again")
+  await press(page, "Order again")
   await shown(page, "A new invoice was not created.")
 })
 screen(2246, "order-price-changed", async (r) => {
@@ -1977,7 +1976,7 @@ const registered = async (r: Reach, name: string, links: { contact: string; chan
     else await linkField(r.page).fill(links.contact)
     await previewsShown(r.page)
     await press(r.page, "Continue")
-    await savedToReview(r.page)
+    await linksToReview(r.page)
   } else await toReview(r.page)
   await press(r.page, "Register with your code")
   await r.page.waitForURL(/\?registration=/)
@@ -2107,7 +2106,7 @@ screen(3046, "names-rows-registered", async (r) => {
   await answerName(r.page, "rows-expired", registeredFor(expired, r.now - 86400))
   await r.page.route(`**/api/name/${hex(labelHash("rows-answer-failed"))}*`, (route) => answer(route, 503, "unavailable"))
   await yourNames(r.page, ["rows-chats", "rows-expired"])
-  await listRow(r.page, "rows-code-shown").getByRole("button", { name: "Name code" }).click()
+  await listRow(r.page, "rows-code-shown").getByRole("button", { name: "Name key" }).click()
   await expect(listRow(r.page, "rows-code-shown").locator("svg").first()).toBeVisible()
 }, { covers: REGISTERED_ROWS, timeout: 400_000 })
 
@@ -2153,11 +2152,11 @@ screen(3052, "names-rows-pending", async (r) => {
   const owners: Record<string, string> = {}
   for (const name of ["rows-pending-other", "rows-pending-none", "rows-pending-unchecked", "rows-pending-finding"]) {
     const tab = await r.page.context().newPage()
-    await codeStep(tab, name)
+    await pastLinks(tab, name)
     owners[name] = checksumAddress(walletOf(await checkoutOwnerCode(tab))!.address).toLowerCase()
     await tab.close()
   }
-  await codeStep(r.page, "rows-pending-here")
+  await pastLinks(r.page, "rows-pending-here")
   await r.page.route(NAMES, onCommand("find", (route) => {
     const { binding } = route.request().postDataJSON() as { binding: string }
     const owner = checksumAddress(fromBase64url(binding).slice(0, 20)).toLowerCase()
@@ -2173,7 +2172,7 @@ screen(3052, "names-rows-pending", async (r) => {
 }, { covers: PENDING_ROWS, timeout: 300_000 })
 
 screen(3054, "names-pending-held", async (r) => {
-  await codeStep(r.page, r.id)
+  await pastLinks(r.page, r.id)
   const ownerCode = await checkoutOwnerCode(r.page)
   await control(r.request, "search", { findLimitSeconds: 60 })
   const tab = await r.page.context().newPage()
@@ -2332,7 +2331,7 @@ screen(3118, "names-check-from-order", async (r) => {
   await control(r.request, `settle/${invoiceId}`)
   await waitRegistered(r.page, r.id)
   const other = await elsewhere(r, `/?order=${invoiceId}`)
-  await press(other, "Enter your name code")
+  await press(other, "Enter your name key")
   await codeField(other).fill(ownerCode)
   await verdict(other)
   return other
@@ -2367,7 +2366,7 @@ screen(3120, "names-edit-loading", async (r) => {
 })
 screen(3122, "names-edit-no-code", async ({ page }) => {
   await page.goto("/#/edit/nosuchname")
-  await shown(page, "The name code is not in this browser")
+  await shown(page, "The name key is not in this browser")
 })
 screen(3124, "names-edit-unreadable", async (r) => {
   await kept(r, `reg-${r.id}`, null, r.id)
@@ -2398,7 +2397,7 @@ screen(3130, "names-edit-expired-from", async (r) => {
 })
 screen(3132, "names-edit-expired-taken", async (r) => {
   await editFaked(r, { phase: registeredPhase(r.now - 100 * 86400) }, (order) => registeredFor(order, r.now + YEAR_S, OTHER_OWNER))
-  await shown(r.page, "This name has another owner")
+  await shown(r.page, "This name was registered by someone else")
 })
 screen(3133, "names-edit-ended", async (r) => {
   const { registrationId } = await codeOrder(r, r.id)
@@ -2410,7 +2409,7 @@ screen(3133, "names-edit-ended", async (r) => {
 screen(3134, "names-edit-other-owner", async (r) => {
   const expiresAt = START_S + 2 * YEAR_S
   await editFaked(r, { phase: registeredPhase(expiresAt) }, (order) => registeredFor(order, expiresAt, OTHER_OWNER))
-  await shown(r.page, "This name has another owner")
+  await shown(r.page, "This name is controlled by another key")
 })
 screen(3136, "names-edit-elsewhere", async (r) => {
   const registrationId = await registered(r, r.id)
@@ -2589,7 +2588,7 @@ screen(3200, "landing", async ({ page }) => {
   await page.goto("/")
   await expect(page.locator("body > main > .launch")).toBeVisible()
 })
-for (const [slot, panel, title] of [[3202, "invest", "Invest to claim your name before the sale"], [3204, "trademarks", "Own a trademark?"],
+for (const [slot, panel, title] of [[3202, "invest", "Invest to claim your name before launch"], [3204, "trademarks", "Own a trademark?"],
   [3208, "updates", "Get launch updates"]] as const) {
   screen(slot, `landing-${panel}`, async ({ page }) => {
     await page.goto(`/#${panel}`)
@@ -2616,7 +2615,7 @@ const queued = async (r: Reach) => {
   await payButton(r.page).click()
   await r.page.waitForURL(/\?registration=/)
   await heading(r.page, QUEUE_HEADING)
-  await expect(r.page.locator("body > .sale-line")).toContainText("1 order waiting")
+  await expect(r.page.locator("body > .sale-line")).toHaveText(/^Registration opens in [\d:]+$/)
 }
 screen(3212, "presale-home", async (r) => {
   await presale(r)
@@ -2628,18 +2627,18 @@ screen(3212, "presale-home", async (r) => {
 screen(3213, "presale-home-waiting", async (r) => {
   await queued(r)
   await r.page.locator("body > header a.brand").click()
-  await expect(r.page.locator(".home .cd-waiting")).toHaveText("1 order waiting")
-  await expect(r.page.locator(".home .cd-waiting")).toBeVisible()
+  await expect(r.page.locator(".home .cd-clock")).toBeVisible()
+  await expect(r.page.locator(".home")).not.toContainText("waiting")
 })
 screen(3214, "presale-queue", async (r) => {
   await queued(r)
-  await shown(r.page, /^Your order: 1 of \d+$/)
+  await shown(r.page, "Please keep this page open, the invoice will be shown here.")
 })
 screen(3216, "presale-queue-opening", async (r) => {
   await queued(r)
   await presale(r, -60, false)
   await r.page.reload()
-  await shown(r.page, "The sale is opening…")
+  await shown(r.page, "Registration is opening…")
 })
 screen(3218, "presale-queue-closed", async (r) => {
   await queued(r)
@@ -2684,6 +2683,10 @@ screen(3227, "presale-home-opening", async (r) => {
   await r.page.goto("/")
   await expect(nameField(r.page)).toBeVisible()
   await expect(r.page.locator(".home .cd-clock")).toBeHidden()
+})
+screen(3228, "cancel-form", async ({ page }) => {
+  await page.goto("/cancel")
+  await heading(page, "Cancel name resolution")
 })
 screen(3240, "checkout-review-method-off", async (r) => {
   await withMethods(r.page, () => ["card", "xmr"])

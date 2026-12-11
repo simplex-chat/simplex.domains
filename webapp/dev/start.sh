@@ -1,11 +1,11 @@
 #!/bin/bash
-# Starts the local backend for the names webapp: a chain with the contracts of simplex-mainnet-v2.2, the server of their terms' texts on
+# Starts the local backend for the names webapp: a chain with the contracts dev/Dockerfile pins, the server of their terms' texts on
 # 127.0.0.1:8098 and the mock names service. Then run `npm run dev` for the page. Ctrl-C stops everything.
 #
-#   ENS_CONTRACTS_DIR  a compiled ens-contracts checkout (simplex-mainnet-v2.2)
+#   ENS_CONTRACTS_DIR  a compiled ens-contracts checkout, at the commit dev/Dockerfile pins
 #   TERMS_HOST         the address the terms' texts are served on (default: 127.0.0.1)
 #   ANVIL              Foundry's anvil (default: anvil)
-#   MIN_COMMITMENT_AGE seconds every registration waits after its commit (default: 60, as ens-contracts' deploy scripts)
+#   MIN_COMMITMENT_AGE seconds every registration waits after its commit (default: 60, as the contracts' deploy scripts)
 #   ANVIL_HOST         the address anvil listens on (default: 127.0.0.1)
 #   SLOTS              backends side by side, one per e2e worker: slot i has its chain on 8545+i, its deployment in
 #                      dev/local-chain-i.json and its mock on 8099+i (default: one, in dev/local-chain.json)
