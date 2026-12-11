@@ -1,4 +1,5 @@
 // The router: one page per route, redrawn on navigation.
+import { startAnalytics } from "./analytics.ts"
 import { loadConfig, loadedSite, modeOf, presaleStarted, refreshSale, saleOf } from "./config.ts"
 import { el } from "./dom.ts"
 import { pageMode, setPageMode } from "./mode.ts"
@@ -126,6 +127,7 @@ function start(): void {
     e.preventDefault()
     go(href)
   })
+  startAnalytics()
   render()
   void config.then(followServedMode)
   void config.then(followSale)

@@ -6,6 +6,7 @@ import { serviceWorker } from "./sw/plugin.ts"
 
 const MOCK = process.env.MOCK_URL ?? "http://127.0.0.1:8099"
 const SIGNUP_ORIGIN = "https://chat.us2.list-manage.com"
+const ANALYTICS_ORIGIN = "https://api.simplex.chat"
 
 const INLINE_SCRIPT = /<script>([\s\S]*?)<\/script>/g
 const hashOf = (script: string) => `'sha256-${createHash("sha256").update(script).digest("base64")}'`
@@ -14,7 +15,7 @@ const policyOf = (html: string, apiOrigin: string) => [
   "default-src 'self'",
   `script-src 'self' ${[...html.matchAll(INLINE_SCRIPT)].map((m) => hashOf(m[1])).join(" ")} https://js.stripe.com https://*.js.stripe.com`,
   "frame-src https://js.stripe.com https://*.js.stripe.com https://hooks.stripe.com",
-  `connect-src 'self'${apiOrigin ? ` ${apiOrigin}` : ""} https://api.stripe.com`,
+  `connect-src 'self'${apiOrigin ? ` ${apiOrigin}` : ""} https://api.stripe.com ${ANALYTICS_ORIGIN}`,
   "img-src 'self' data: https://*.stripe.com",
   "style-src 'self'",
   "base-uri 'none'",
