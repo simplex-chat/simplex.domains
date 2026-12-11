@@ -13,7 +13,7 @@ import { ranOut, registrableAgain } from "../screens/names.ts"
 import { checkoutUrl, CODE_URL, NAMES_URL, searchUrl } from "../screens/routes.ts"
 import {
   type Answer, codeCover, coverOf, initialSearch, type Opening, reduce, returnedTo, screenOf, searchDue, type SearchEvent,
-  orderCode, type OrderRead, ownOrders, type OwnOrders, type SearchKind, searchLocked, type SearchState,
+  type OrderRead, ownOrders, type OwnOrders, type SearchKind, searchLocked, type SearchState,
 } from "../screens/search.ts"
 import * as session from "../session.ts"
 import * as store from "../store.ts"
@@ -179,7 +179,7 @@ function checkOut(s: SearchState, label: string, answer: flow.Quote, closedCode:
   const chain = flow.chainOf(site)
   const code = codeFor(s, label)
   const taken = s.order
-  const { ownerCode, saved } = taken ? { ownerCode: taken.ownerCode, saved: true } : orderCode(closedCode)
+  const ownerCode = taken ? taken.ownerCode : closedCode
   const order = taken ? { registrationId: taken.registrationId, method: taken.method, paid: taken.paid } : undefined
   const started = session.checkout()
   const quote = { price: answer.price, years: taken?.years ?? answer.years, termStart: site.termStart, chain, terms: answer.terms, community: answer.community }
@@ -189,12 +189,12 @@ function checkOut(s: SearchState, label: string, answer: flow.Quote, closedCode:
     const accepted = started.accepted && api.currentTerms(started) === api.currentTerms(answer)
     session.updateCheckout(label, {
       ...quote, agreed, accepted, termsChanged: undefined, searchAt: historyPlace(), code, codeError: undefined, codeHere: undefined, ownerCode: ownerCode ?? started.ownerCode,
-      saved: started.saved || saved, order,
+      order,
     })
     return go(checkoutUrl("links"))
   }
   session.setCheckout({
-    label, ...quote, contact: taken?.contact ?? "", channel: taken?.channel ?? "", method: "btc", code, ownerCode, saved, agreed: false,
+    label, ...quote, contact: taken?.contact ?? "", channel: taken?.channel ?? "", method: "btc", code, ownerCode, agreed: false,
     searchAt: historyPlace(), step: "links", order,
   })
   go(checkoutUrl("links"))

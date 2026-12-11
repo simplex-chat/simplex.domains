@@ -1,6 +1,6 @@
 import { expect, type Locator, type Page } from "@playwright/test"
 import {
-  CODE_HEADING, contactLink, control, LINKS_HEADING, NAMES, okPreview, onCommand, onStep, payButton, recordedFrames, recordFrames, registrationOf, savedToReview, search, startOrder, test, toReview, uniqueLabel,
+  contactLink, control, LINKS_HEADING, linksToReview, NAMES, okPreview, onCommand, onStep, payButton, recordedFrames, recordFrames, registrationOf, search, startOrder, test, toReview, uniqueLabel,
 } from "./helpers.ts"
 
 const SIZES = [{ width: 1280, height: 800 }, { width: 390, height: 844 }]
@@ -42,9 +42,7 @@ test("Back is in the window and reached by the keyboard on every screen that has
   await expect(onStep(page).getByRole("heading", { name: LINKS_HEADING })).toBeVisible()
   await backReady(page, "Links")
   await onStep(page).getByRole("button", { name: "Skip for now" }).click()
-  await expect(onStep(page).getByRole("heading", { name: "Save your name code" })).toBeVisible()
-  await backReady(page, "Save your name code")
-  await savedToReview(page)
+  await linksToReview(page)
   await backReady(page, "Check your order")
   // an order refused for a rate limit shows its own screen, with Back to the search
   const limited = onCommand("order", (route) => route.fulfill({ status: 429, headers: { "retry-after": "30" }, json: { type: "rate_limited" } }))
@@ -122,11 +120,11 @@ test("a whole-screen swap shows one screen in every frame, never the old one bes
   await recordFrames(page, SCREENS_SHOWN)
   const swaps: [string, () => Promise<unknown>][] = [
     [LINKS_HEADING, () => page.getByRole("button", { name: "Register" }).click()],
-    [CODE_HEADING, () => onStep(page).getByRole("button", { name: "Skip for now" }).click()],
+    ["Check your order", () => onStep(page).getByRole("button", { name: "Skip for now" }).click()],
     ["Your names", () => page.locator("body > header").getByRole("link", { name: "Your names" }).click()],
     ["Check your code", () => page.getByRole("link", { name: "Add a code" }).click()],
     ["Your names", () => page.goBack()],
-    [CODE_HEADING, () => page.getByRole("button", { name: "Continue checkout" }).first().click()],
+    ["Check your order", () => page.getByRole("button", { name: "Continue checkout" }).first().click()],
   ]
   for (const [heading, swap] of swaps) {
     await swap()

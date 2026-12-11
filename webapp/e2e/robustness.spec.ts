@@ -1,7 +1,7 @@
 import { expect, type Page, type Route } from "@playwright/test"
 import {
-  channelLink, commandIn, contactLink, recordedFrames, recordFrames, CHECKOUT_KEY, checkoutOwnerCode, CODE_HEADING, codeField, control, mockRegistration, NAMES, okPreview, onCommand, onStep, payButton, REGISTRATION_MS, registeredAnswer, registrationOf, savedToReview, search, selectedToReview, shot,
-  shownCode, startOrder, restoreOrder, takenOrder, test, toCodeStep, toReview, uniqueLabel, useCode, waitRegistered, keepOrder, registeredPhase, registrationView, withStripeKey,
+  channelLink, commandIn, contactLink, recordedFrames, recordFrames, CHECKOUT_KEY, codeField, control, LINKS_HEADING, mockRegistration, NAMES, okPreview, onCommand, onStep, payButton, REGISTRATION_MS, registeredAnswer, registrationOf, search, selectedToReview, shot,
+  shownCode, startOrder, restoreOrder, takenOrder, test, toLinksSkipped, toReview, uniqueLabel, useCode, waitRegistered, keepOrder, registeredPhase, registrationView, withStripeKey,
 } from "./helpers.ts"
 import { MAX_LABEL_LENGTH } from "../src/names.ts"
 import { fromBase64url } from "../src/crypto/code.ts"
@@ -202,8 +202,8 @@ test("a registered order opened in a browser without its code offers restore", a
   const other = await browser.newContext()
   const page2 = await other.newPage()
   await page2.goto(`/?order=${invoiceId}`)
-  await expect(onStep(page2).getByRole("heading", { name: "The name code is not in this browser" })).toBeVisible()
-  await page2.getByRole("button", { name: "Enter your name code" }).click()
+  await expect(onStep(page2).getByRole("heading", { name: "The name key is not in this browser" })).toBeVisible()
+  await page2.getByRole("button", { name: "Enter your name key" }).click()
   await codeField(page2).fill(ownerCode)
   await page2.getByRole("button", { name: "Add to Your names" }).click()
   // back on the order's page, which now has the code
@@ -253,38 +253,16 @@ test("Your names tells part-paid and confirming orders from unpaid ones, and a n
   await shot(page, "N12e-history-phases")
 })
 
-test("full storage that still reads is warned about on the name code step, which shows the only copy of the code", async ({ browser }) => {
-  const context = await browser.newContext()
-  await context.addInitScript(() => {
-    const setItem = Storage.prototype.setItem
-    Storage.prototype.setItem = function (key: string, value: string) {
-      if (this === window.localStorage && key.startsWith("simplex-names")) throw new DOMException("full", "QuotaExceededError")
-      return setItem.call(this, key, value)
-    }
-  })
-  const page = await context.newPage()
-  await search(page, uniqueLabel("full"))
-  await toCodeStep(page)
-  await expect(onStep(page).getByText("This code could not be saved in this browser")).toBeVisible()
-  await expect(onStep(page).getByText("Please save a copy now.")).toBeVisible()
-  await expect(await shownCode(page)).toHaveText(await checkoutOwnerCode(page))
-  await savedToReview(page)
-  await payButton(page).click()
-  await expect(page.getByRole("heading", { name: "Pay with Bitcoin" })).toBeVisible()
-  await expect(onStep(page).getByTestId("owner-code"), "the code was saved before paying, so the payment page leaves it out").toHaveCount(0)
-  await context.close()
-})
-
 test("Forget everything also drops the tab's unfinished checkout", async ({ page }) => {
   await search(page, uniqueLabel("forget"))
-  await toCodeStep(page)
+  await toLinksSkipped(page)
   await page.goto("/#/names")
   await page.getByText("Forget everything in this browser").click()
   await page.getByRole("button", { name: "Forget everything" }).click()
   await page.goto("/#/checkout")
   await expect(page.getByRole("heading", { name: "Your SimpleX domain" })).toBeVisible()
   // each step's address leads to the search once its checkout is gone
-  await page.goto("/#/checkout/code")
+  await page.goto("/#/checkout/links")
   await expect(page.getByRole("heading", { name: "Your SimpleX domain" })).toBeVisible()
   await page.goto("/#/names")
   await expect(page.getByText("No names in this browser yet", { exact: true })).toBeVisible()
@@ -396,7 +374,7 @@ test("a code Your names could not check is checked again while the page stays op
 
 test("Forget everything asks over the records stored now, another tab's included", async ({ page, request }) => {
   await search(page, uniqueLabel("fgt"))
-  await toCodeStep(page)
+  await toLinksSkipped(page)
   await page.goto("/#/names")
   await expect(page.locator(".list-row")).toHaveCount(1)
   const { code } = await control(request, "code", { minLength: 6 }) as { code: string }
@@ -513,7 +491,7 @@ test("Back from a paused order keeps the order paused", async ({ page }) => {
   await payButton(page).click()
   await expect(page.locator(".outcome .notice span[aria-hidden=true]")).toHaveText(/^Too many attempts\. Please try again in \d+ seconds\.$/)
   await page.goBack()
-  await expect(page.getByRole("heading", { name: CODE_HEADING })).toBeVisible()
+  await expect(page.getByRole("heading", { name: LINKS_HEADING })).toBeVisible()
   await page.goForward()
   await expect(page.getByRole("heading", { name: "Check your order" })).toBeVisible()
   await expect(payButton(page)).toBeDisabled()
@@ -597,7 +575,7 @@ test("an order the page before request keys recorded is read and cancelled in th
 
 test("Find the order shows a wait met elsewhere in the tab", async ({ page, request }) => {
   await search(page, uniqueLabel("findh"))
-  await toCodeStep(page)
+  await toLinksSkipped(page)
   await control(request, "search", { findLimitSeconds: 20 })
   // another tab, which does not hold this checkout, looks for its order
   const other = await page.context().newPage()
@@ -710,7 +688,7 @@ for (const other of ["Monero", "a code"]) {
 
 test("a Continue checkout drawn before its checkout ended draws the list anew rather than open a checkout that is gone", async ({ page }) => {
   await search(page, uniqueLabel("ended"))
-  await toCodeStep(page)
+  await toLinksSkipped(page)
   await page.goto("/#/names")
   const resume = page.getByRole("button", { name: "Continue checkout" })
   await expect(resume).toBeVisible()

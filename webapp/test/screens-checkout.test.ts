@@ -18,7 +18,7 @@ const BAKERS = { for: "bakers and pastry chefs", years: 2 }
 function checkout(change: Partial<Checkout> = {}): Checkout {
   return {
     label: "alice1", price: 1500, years: 2, termStart: Date.UTC(2027, 0, 1) / 1000, chain: CHAIN, terms: TERMS, community: null, contact: "", channel: "", method: "btc", code: null, ownerCode: "SN-AAAAA-BBBBB-CCCCC-DDDDD-EEEEE-FFFFF",
-    saved: true, agreed: false, searchAt: 0, step: "review", ...change,
+    agreed: false, searchAt: 0, step: "review", ...change,
   }
 }
 
@@ -29,8 +29,7 @@ const CONTACT = "https://smp8.simplex.im/a#x"
 const CHANNEL = "https://smp9.simplex.im/c#y"
 
 const STATES: Record<CheckoutKind, CheckoutState> = {
-  links: open({ step: "links", checkout: checkout({ saved: false }) }),
-  code: open({ step: "code", checkout: checkout({ saved: false }) }),
+  links: open({ step: "links", checkout: checkout({ ownerCode: null }) }),
   community: open({ step: "community", checkout: checkout({ community: BAKERS }) }),
   review: open(),
   "status:price-changed": open({ checkout: checkout({ price: 2500 }), refusal: "price-changed" }),
@@ -47,7 +46,6 @@ const STATES: Record<CheckoutKind, CheckoutState> = {
 describe("screenOf", () => {
   const cases: [string, CheckoutState, CheckoutKind][] = [
     ["the links step", STATES.links, "links"],
-    ["the name code step", STATES.code, "code"],
     ["a community name's terms step", STATES.community, "community"],
     ["the review", open(), "review"],
     ["the review with its order on its way", open({ sending: true, busy: true }), "review"],
@@ -87,7 +85,6 @@ describe("changeOf", () => {
   it("gives each change of the stored checkout", () => {
     expect(changeOf(s, { type: "link-set", kind: "contact", link: CONTACT })).toEqual({ contact: CONTACT })
     expect(changeOf(s, { type: "link-set", kind: "channel", link: CHANNEL })).toEqual({ channel: CHANNEL })
-    expect(changeOf(s, { type: "saved", saved: false })).toEqual({ saved: false })
     expect(changeOf(s, { type: "agreed", agreed: true })).toEqual({ agreed: true })
     expect(changeOf(s, { type: "method-chosen", method: "xmr" })).toEqual({ method: "xmr" })
     expect(changeOf(s, { type: "order-refused", reason: "code", error: "This code was already used." })).toEqual({ code: null, codeError: "This code was already used." })
@@ -132,19 +129,13 @@ describe("reduce", () => {
     })
   })
   it("opened takes the step the page is on", () => {
-    expect(reduce(s, opened(s, { step: "code" })).step).toBe("code")
+    expect(reduce(s, opened(s, { step: "links" })).step).toBe("links")
   })
   it("link-set keeps the link typed, an emptied field too", () => {
     const links = STATES.links
     const set = reduce(links, { type: "link-set", kind: "contact", link: CONTACT })
     expect(set).toEqual({ ...links, checkout: { ...links.checkout, contact: CONTACT } })
     expect(reduce(set, { type: "link-set", kind: "contact", link: "" })).toEqual(links)
-  })
-  it("saved ticks and unticks the box that lets the buyer go on to the review", () => {
-    const code = STATES.code
-    const ticked = reduce(code, { type: "saved", saved: true })
-    expect(ticked).toEqual({ ...code, checkout: { ...code.checkout, saved: true } })
-    expect(reduce(ticked, { type: "saved", saved: false })).toEqual(code)
   })
   it("agreed ticks and unticks the terms box that lets the buyer send the order", () => {
     const review = STATES.review
@@ -270,24 +261,17 @@ describe("a code on the review outside codes-only mode", () => {
 })
 
 describe("stepFor", () => {
-  it("opens each step asked for once the name code is saved", () => {
-    for (const step of ["links", "code", "review"] as const) expect(stepFor(checkout(), step)).toBe(step)
-  })
-  it("sends a review asked for before the code is saved, or made, to the name code step", () => {
-    expect(stepFor(checkout({ saved: false }), "review")).toBe("code")
-    expect(stepFor(checkout({ ownerCode: null, saved: false }), "review")).toBe("code")
-    expect(stepFor(checkout({ ownerCode: null, saved: true }), "review")).toBe("code")
+  it("opens each step asked for, before the name code is made too", () => {
+    for (const step of ["links", "review"] as const) {
+      expect(stepFor(checkout(), step)).toBe(step)
+      expect(stepFor(checkout({ ownerCode: null }), step)).toBe(step)
+    }
   })
   it("sends a community name's review to its terms step until they are accepted, which only a community name has", () => {
     expect(stepFor(checkout({ community: BAKERS }), "review")).toBe("community")
     expect(stepFor(checkout({ community: BAKERS, accepted: true }), "review")).toBe("review")
     expect(stepFor(checkout({ community: BAKERS }), "community")).toBe("community")
-    expect(stepFor(checkout({ community: BAKERS, saved: false }), "community"), "before the code is saved").toBe("code")
     expect(stepFor(checkout(), "community"), "a plain name").toBe("review")
-  })
-  it("leaves the links and the code step open before the code is saved", () => {
-    expect(stepFor(checkout({ saved: false }), "links")).toBe("links")
-    expect(stepFor(checkout({ ownerCode: null, saved: false }), "code")).toBe("code")
   })
 })
 

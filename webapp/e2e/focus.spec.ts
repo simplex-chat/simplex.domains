@@ -1,10 +1,10 @@
 import { expect, type Page } from "@playwright/test"
-import { codeField, commandIn, control, NAMES, onCommand, onStep, payButton, REGISTRATION_MS, search, startOrder, test, toCodeStep, toReview, uniqueLabel, useCode } from "./helpers.ts"
+import { codeField, commandIn, control, NAMES, onCommand, onStep, payButton, REGISTRATION_MS, search, startOrder, test, toLinksSkipped, toReview, uniqueLabel, useCode } from "./helpers.ts"
 
-// the name code step makes a name code as it opens, which Your names lists as pending
+// the step after the links makes a name code, which Your names lists as pending
 async function openCodeStep(page: Page, label: string): Promise<void> {
   await search(page, label)
-  await toCodeStep(page)
+  await toLinksSkipped(page)
 }
 
 const DRAWN_BEFORE = "data-drawn-before"
@@ -84,7 +84,7 @@ test("a name code the service finds no order for says so as its verdict, offers 
   const ownerCode = await page.evaluate(() => Object.keys(localStorage).find((k) => k.startsWith("simplex-names:pending:"))!.split(":").pop()!)
   await page.goto("/#/code")
   await codeField(page).fill(ownerCode)
-  await expect(page.locator(".code-entry .verdict.bad")).toHaveText("No order was found for this name code.")
+  await expect(page.locator(".code-entry .verdict.bad")).toHaveText("No order was found for this name key.")
   await expect(page.getByRole("button", { name: "Add to Your names" })).toHaveCount(0)
   await expect(codeField(page)).toBeFocused()
 })

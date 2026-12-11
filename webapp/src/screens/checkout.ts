@@ -32,7 +32,6 @@ export interface CheckoutState {
 export type CheckoutEvent =
   | { type: "opened"; step: CheckoutStep; checkout: Checkout; sending: boolean; waiting: WaitingOrder | null; hold: Hold | null }
   | { type: "link-set"; kind: LinkKind; link: string }
-  | { type: "saved"; saved: boolean }
   | { type: "agreed"; agreed: boolean }
   | { type: "accepted"; accepted: boolean }
   | { type: "community-read"; hash: string; text: string | null }
@@ -65,7 +64,6 @@ export const payingMethod = ({ open, checkout }: CheckoutState) => methodToPay(c
 export function changeOf({ checkout, codesOnly, open }: CheckoutState, e: CheckoutEvent): Partial<Checkout> | null {
   switch (e.type) {
     case "link-set": return e.kind === "contact" ? { contact: e.link } : { channel: e.link }
-    case "saved": return { saved: e.saved }
     case "agreed": return { agreed: e.agreed, termsChanged: undefined }
     case "accepted": return { accepted: e.accepted }
     case "method-chosen": return e.method === checkout.method || !usableMethods(open, checkout).includes(e.method) ? null : { method: e.method }
@@ -88,7 +86,6 @@ export function reduce(s: CheckoutState, e: CheckoutEvent): CheckoutState {
   switch (e.type) {
     case "opened": return { ...s, step: e.step, checkout: e.checkout, sending: e.sending, busy: false, waiting: e.waiting, hold: e.hold, refusal: null }
     case "link-set":
-    case "saved":
     case "agreed":
     case "accepted":
     case "method-chosen":
@@ -116,10 +113,8 @@ export function codeEntry(c: Checkout, codesOnly: boolean): "field" | null {
 // the open code field takes the payment choices' place, and the order waits for a code there that covers the name
 export const awaitsCode = (c: Checkout, codesOnly: boolean) => codeEntry(c, codesOnly) === "field" && c.code === null
 
-// the review opens once the name code is saved and a community name's terms are accepted on their own step, which only a
-// community name has
+// the review opens once a community name's terms are accepted on their own step, which only a community name has
 export function stepFor(c: Checkout, asked: CheckoutStep): CheckoutStep {
-  if ((asked === "community" || asked === "review") && !(c.ownerCode && c.saved)) return "code"
   if (asked === "community" && !c.community) return "review"
   return asked === "review" && c.community && !c.accepted ? "community" : asked
 }

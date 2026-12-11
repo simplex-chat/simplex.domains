@@ -5,7 +5,7 @@ import { createHash } from "node:crypto"
 import { expect, type APIRequestContext, type Locator, type Page } from "@playwright/test"
 import {
   ACCEPT, acceptCommunityTerms, AGREE, agreeToTerms, commandIn, COMMUNITY_HEADING, control, enterCodeFromOrder, MOCK, NAMES, onCommand, onStep, payButton, REGISTRATION_MS, registrationOf, restoreOrder, search,
-  SAVED, startOrder, takenOrder, test, toCodeStep, toReview, uniqueLabel, waitRegistered, withStripeKey, acceptedOnChain, COMMUNITY_TERMS, COMMUNITY_TERMS_HASH, PLAIN_TERMS,
+  startOrder, takenOrder, test, toLinksSkipped, toReview, uniqueLabel, waitRegistered, withStripeKey, acceptedOnChain, COMMUNITY_TERMS, COMMUNITY_TERMS_HASH, PLAIN_TERMS,
 } from "./helpers.ts"
 import { keccak256, toHex } from "viem"
 import * as api from "../src/api.ts"
@@ -129,9 +129,7 @@ test("a community name shows its marker after the name, a button whose popup say
 
 test("a community name's order shows its community terms on their own step before Check your order, Continue waiting for their tick, and its ⓘ says what the name is for", async ({ page }) => {
   await search(page, COMMUNITY_LABEL)
-  await toCodeStep(page)
-  await onStep(page).getByText(SAVED).click()
-  await onStep(page).getByRole("button", { name: "Continue" }).click()
+  await toLinksSkipped(page)
   await expect(onStep(page).getByRole("heading", { name: COMMUNITY_HEADING })).toBeVisible()
   const text = onStep(page).locator(".terms-text")
   const onChain = await termsOnChain(page)
@@ -186,9 +184,7 @@ for (const [host, file, commitPage] of [
     })
     await page.route(`**/api/terms/${hash}`, (route) => route.fulfill({ json: { link, text } }))
     await search(page, COMMUNITY_LABEL)
-    await toCodeStep(page)
-    await onStep(page).getByText(SAVED).click()
-    await onStep(page).getByRole("button", { name: "Continue" }).click()
+    await toLinksSkipped(page)
     // the terms' own heading has the step's words too
     await expect(onStep(page).getByRole("heading", { name: COMMUNITY_HEADING, level: 1 })).toBeVisible()
     await expect(onStep(page).locator(".terms-text h3")).toHaveText("Community terms")

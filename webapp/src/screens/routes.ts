@@ -1,9 +1,9 @@
 export type View = "home" | "search" | "checkout" | "order" | "names" | "edit" | "trademarks" | "code" | "cancel"
-export type CheckoutStep = "links" | "code" | "community" | "review"
+export type CheckoutStep = "links" | "community" | "review"
 export type Panel = "invest" | "trademarks" | "updates"
 
 export const EDIT_PATH = /^\/edit\/([\w-]+)$/
-const CHECKOUT_PATH = /^\/checkout(?:\/(links|code|community))?$/
+const CHECKOUT_PATH = /^\/checkout(?:\/(links|community)|\/code)?$/
 const PANELS: readonly string[] = ["invest", "trademarks", "updates"] satisfies Panel[]
 
 export const HOME_URL = "/"

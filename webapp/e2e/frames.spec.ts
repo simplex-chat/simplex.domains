@@ -1,6 +1,6 @@
 import { expect, type Page } from "@playwright/test"
 import {
-  agreeToTerms, CODE_HEADING, contactLink, control, LINKS_HEADING, okPreview, onStep, payButton, recordedFrames, recordFrames, REGISTRATION_MS, SAVED, search, startOrder,
+  agreeToTerms, contactLink, control, LINKS_HEADING, okPreview, onStep, payButton, recordedFrames, recordFrames, REGISTRATION_MS, search, startOrder,
   takenHeading, test, toFullReview, toReview, uniqueLabel,
 } from "./helpers.ts"
 
@@ -84,20 +84,15 @@ test("the purchase steps and other screens swap without a near-empty frame", asy
     await register.click()
     await heading(page, LINKS_HEADING)
   })
-  await expectNoEmptyFrame(page, "links to name code", async () => {
+  await expectNoEmptyFrame(page, "links to review", async () => {
     await onStep(page).getByRole("button", { name: "Skip for now" }).click()
-    await heading(page, CODE_HEADING)
-  })
-  await onStep(page).getByText(SAVED).click()
-  await expectNoEmptyFrame(page, "name code to review", async () => {
-    await onStep(page).getByRole("button", { name: "Continue" }).click()
     await heading(page, "Check your order")
   })
-  await expectNoEmptyFrame(page, "review back to name code", async () => {
+  await expectNoEmptyFrame(page, "review back to links", async () => {
     await page.goBack()
-    await heading(page, CODE_HEADING)
+    await heading(page, LINKS_HEADING)
   })
-  await expectNoEmptyFrame(page, "name code forward to review", async () => {
+  await expectNoEmptyFrame(page, "links forward to review", async () => {
     await page.goForward()
     await heading(page, "Check your order")
   })

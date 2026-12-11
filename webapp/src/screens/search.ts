@@ -122,9 +122,6 @@ export async function ownOrders(orders: OrderRecord[], read: (o: OrderRecord) =>
   return { open: null, closed }
 }
 
-// A new order keeps the code of the name's closed order, which the buyer saved for it.
-export const orderCode = (closed: string | null): { ownerCode: string | null; saved: boolean } => ({ ownerCode: closed, saved: closed !== null })
-
 // In codes-only mode a plain search opens only with the tab's prepaid code, and only for the names that code covers; a
 // name selected for a code order is bounded by the order's own code.
 export const searchLocked = (codesOnly: boolean, s: SearchState, code: AppliedCode | null) => codesOnly && s.opening === "plain" && code === null
