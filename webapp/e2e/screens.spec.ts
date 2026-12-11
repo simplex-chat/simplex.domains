@@ -655,7 +655,7 @@ screen(240, "checkout-select-terms-changed", async (r) => {
   await selectReview(r)
   await control(r.request, "general-terms", { text: TERMS_TEXT })
   await press(r.page, "Register with your payment")
-  await shown(r.page, "The Names Conditions changed.")
+  await shown(r.page, "Please accept the updated Names Conditions.")
 })
 const selectionRefusals: [number, string, number, string, Record<string, unknown>?][] = [
   [242, "checkout-select-refused-taken", 409, "name_taken"],
@@ -1014,7 +1014,7 @@ screen(1150, "checkout-community-terms-changed", async ({ page, request, id }) =
   await toReview(page)
   await control(request, "community", { label: id, for: "screens of the names page" })
   await payButton(page).click()
-  await shown(page, "The Names Conditions changed.")
+  await shown(page, "Please accept the updated Names Conditions.")
 })
 screen(1152, "checkout-community-popup-for", async ({ page }) => {
   await communityStep(page, "bakers")
@@ -1293,8 +1293,8 @@ const goneWhileTermsWait = async (r: Reach, gone: Record<string, unknown>, says:
 }
 
 screen(2022, "order-registering-name-registered-meanwhile", (r) =>
-  goneWhileTermsWait(r, registeredTo(OTHER_OWNER, START_S + 2 * YEAR_S), "The Names Conditions changed."))
-screen(2024, "order-registering-name-reserved-meanwhile", (r) => goneWhileTermsWait(r, { found: { type: "reserved" } }, "The Names Conditions changed."))
+  goneWhileTermsWait(r, registeredTo(OTHER_OWNER, START_S + 2 * YEAR_S), "Please accept the updated Names Conditions."))
+screen(2024, "order-registering-name-reserved-meanwhile", (r) => goneWhileTermsWait(r, { found: { type: "reserved" } }, "Please accept the updated Names Conditions."))
 screen(2026, "order-registering-lapsed", async (r) => { await lapsedOrder(r, r.id) })
 screen(2028, "order-lapsed-no-record", async (r) => {
   const { invoiceId } = await lapsedOrder(r, r.id)
