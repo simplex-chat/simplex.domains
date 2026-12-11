@@ -1,8 +1,8 @@
-// The checkout's steps: the links the name opens, its name code, a community name's community terms, and Check your order
-// with how it pays, and Pay.
+// The checkout's steps: the links the name opens, a community name's community terms, and Check your order with how it
+// pays, and Pay.
 import * as api from "../api.ts"
 import { loadedSite, refreshSale } from "../config.ts"
-import { alertBox, announce, btn, codeDisplay, el, line, link, nameText, setAction, tippedAction } from "../dom.ts"
+import { alertBox, announce, btn, el, line, link, nameText, setAction, tippedAction } from "../dom.ts"
 import * as flow from "../flow.ts"
 import { dollars, methodName } from "../format.ts"
 import type { Method } from "../icons.ts"
@@ -28,7 +28,6 @@ import { loadNextRouteAfresh } from "./served-mode.ts"
 import { CANT_SHOW, commitLink, communityCheck, NO_ORDERS, termsChangedLine, termsCheck, termsText } from "./terms.ts"
 
 const CHECKOUT_NOTE = "checkout-note"
-const SAVED_LABEL = "I have saved my name code"
 // the dApp that registers a name paid for in ETH
 const DAPP_URL = "https://app.simplex.domains"
 const SENT_FRESH_MS = 600_000
@@ -53,13 +52,13 @@ let state: CheckoutState
 let shown: CheckoutKind | null = null
 let pageRoute = -1
 
-// The name code is made as its step opens and kept as pending, so Your names lists it before any order exists.
+// The name code is made once the links are passed and kept as pending, so Your names lists it before any order exists.
 export function checkoutPage(asked: CheckoutStep): void {
   const stored = session.checkout()
   if (!stored) return redirect(SEARCH_URL)
   const step = stepFor(stored, asked)
   if (step !== asked) return redirect(checkoutUrl(step))
-  session.setCheckout({ ...stored, step, ownerCode: stored.ownerCode ?? (step === "code" ? flow.newOwnerCode() : null) })
+  session.setCheckout({ ...stored, step, ownerCode: stored.ownerCode ?? (step === "links" ? null : flow.newOwnerCode()) })
   const c = session.checkout()!
   // a name code that already has an order, as one ordered again, is no pending code
   if (c.ownerCode && !store.orders().some((o) => o.ownerCode === c.ownerCode)) store.addPending({ ownerCode: c.ownerCode, label: c.label, tld: c.chain.tld, createdAt: new Date().toISOString() })
@@ -237,8 +236,7 @@ function continueButton(onclick: () => void, held = false, busy = false): HTMLBu
   return next
 }
 
-// Continue waits for a link being checked, once, busy and saying so; a link refused takes focus. Until the code is saved,
-// the review opens the name code step instead.
+// Continue waits for a link being checked, once, busy and saying so; a link refused takes focus.
 let awaitingChecks = false
 async function linksDone(fields: HTMLElement[]): Promise<void> {
   if (awaitingChecks) return
@@ -267,18 +265,6 @@ function buildLinks(s: CheckoutState): HTMLElement {
     el("span", { class: "label" }, "Link"), links.node)
 }
 
-function buildCode(s: CheckoutState): HTMLElement {
-  const c = s.checkout
-  const box = el("input", { type: "checkbox", checked: c.saved, disabled: s.sending, "data-focus": "saved" })
-  box.addEventListener("change", () => { if (!state.sending && !act({ type: "saved", saved: box.checked })) refresh() })
-  return screen({ title: "Save your name code", lead: ["It is the only key to ", nameText(c.label, c.chain.tld, "."), " If you lose it, it cannot be recovered."], back: checkoutUrl("links"),
-    action: continueButton(() => go(checkoutUrl("review")), !c.saved) },
-    codeDisplay(c.ownerCode!, "owner-code", true),
-    store.canPersist() ? el("p", { class: "note center" }, "It may be lost when the window is closed.")
-      : alertBox("danger", "alert", "This code could not be saved in this browser", "Please save a copy now."),
-    el("label", { class: "check" }, box, el("span", { class: "box" }), SAVED_LABEL))
-}
-
 // A community name's terms, read from the chain, and its own tick, which Continue waits for.
 function buildCommunity(s: CheckoutState): HTMLElement {
   const c = s.checkout
@@ -288,7 +274,7 @@ function buildCommunity(s: CheckoutState): HTMLElement {
   const text = !read ? el("p", { class: "note center" }, "Loading the terms…")
     : read.text === null ? line("bad", "alert", CANT_SHOW)
     : [termsText(read.text), commitLink(c.terms, c.chain.chainId)]
-  return screen({ title: "Community terms", lead: [nameText(c.label, c.chain.tld), " is a community name.", el("br"), "By registering it, you accept these conditions."], back: checkoutUrl("code"),
+  return screen({ title: "Community terms", lead: [nameText(c.label, c.chain.tld), " is a community name.", el("br"), "By registering it, you accept these conditions."], back: checkoutUrl("links"),
     action: continueButton(() => go(checkoutUrl("review")), !c.accepted) },
     c.termsChanged ? termsChangedLine("continue") : null,
     text,
@@ -300,7 +286,7 @@ function buildReview(s: CheckoutState, signal: AbortSignal): HTMLElement {
   const blocked = blockedBy(s)
   // the other way to pay ends the note under the methods
   const eth = el("a", { class: "nowrap", href: DAPP_URL, target: "_blank", rel: "noopener" }, "Pay with ETH")
-  return screen({ title: "Check your order", back: checkoutUrl(c.community ? "community" : "code"), action: payButton(s, blocked !== null) },
+  return screen({ title: "Check your order", back: checkoutUrl(c.community ? "community" : "links"), action: payButton(s, blocked !== null) },
     el("div", { class: "review" }, orderCard(c, s.codesOnly),
       !c.codeError ? null : c.order ? line("bad", "alert", c.codeError) : s.codesOnly ? line("bad", "alert", `${c.codeError} Enter another code.`)
         : line("bad", "alert", `${c.codeError} Pay here, or `, el("a", { href: CODE_URL }, "check another code"), "."),
@@ -356,7 +342,6 @@ function buildCodesOnly(): HTMLElement {
 
 const BUILDERS: Record<CheckoutKind, Builder<CheckoutState>> = {
   links: buildLinks,
-  code: buildCode,
   community: buildCommunity,
   review: buildReview,
   "status:price-changed": buildPriceChanged,

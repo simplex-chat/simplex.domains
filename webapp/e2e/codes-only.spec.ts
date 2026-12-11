@@ -2,7 +2,7 @@ import { type APIRequestContext, expect, type Page } from "@playwright/test"
 import { labelHash } from "../src/crypto/registration.ts"
 import { hex } from "../src/crypto/wallet.ts"
 import {
-  AGREE, agreeToTerms, CHECKOUT_KEY, codeField, commandIn, control, keepOrder, MOCK, NAMES, onCommand, onStep, payButton, recordedFrames, recordFrames, registrationView, savedToReview, search, shot, startOrder, takenOrder, test, toCodeStep, toFullReview, toReview,
+  AGREE, agreeToTerms, CHECKOUT_KEY, codeField, commandIn, control, keepOrder, MOCK, NAMES, onCommand, onStep, payButton, recordedFrames, recordFrames, registrationView, search, shot, startOrder, takenOrder, test, toFullReview, toReview,
   uniqueLabel, useCode, waitRegistered,
 } from "./helpers.ts"
 
@@ -281,8 +281,7 @@ test("a registration ended in its dispute period is shown with Register with cod
 
 test("a page opened before codes only, refused as it pays, says registration is by code and leads to a code", async ({ page, request }) => {
   await search(page, uniqueLabel("stale"))
-  await toCodeStep(page)
-  await savedToReview(page)
+  await toReview(page)
   await page.getByRole("radio", { name: "Bitcoin" }).click()
   await setMode(request, "codes")
   const seen = loads(page)

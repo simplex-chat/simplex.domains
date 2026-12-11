@@ -1,10 +1,10 @@
 import { expect, type Page } from "@playwright/test"
-import { codeField, commandIn, control, NAMES, onCommand, onStep, payButton, REGISTRATION_MS, search, startOrder, test, toCodeStep, toReview, uniqueLabel, useCode } from "./helpers.ts"
+import { codeField, commandIn, control, NAMES, onCommand, onStep, payButton, REGISTRATION_MS, search, startOrder, test, toLinksSkipped, toReview, uniqueLabel, useCode } from "./helpers.ts"
 
-// the name code step makes a name code as it opens, which Your names lists as pending
+// the step after the links makes a name code, which Your names lists as pending
 async function openCodeStep(page: Page, label: string): Promise<void> {
   await search(page, label)
-  await toCodeStep(page)
+  await toLinksSkipped(page)
 }
 
 const DRAWN_BEFORE = "data-drawn-before"

@@ -5,8 +5,8 @@ import { dateOf } from "../src/format.ts"
 import { LINK_MAX_BYTES } from "../src/names.ts"
 import { CARD_FORM_TIMEOUT_MS } from "../src/stripe.ts"
 import {
-  addNameCode, blockTimeOf, chainExpiry, channelLink, CHECKOUT_KEY, checkoutOwnerCode, CODE_HEADING, codeField, commandIn, contactLink, enterCodeFromOrder, control, fakeRegisteredName, fillLinks, FIT_SIZES, LINKS_HEADING, MOCK, mockRegistration, NAMES, onCommand, onStep, oracleQuote, payButton, plainRead, previewsShown, REGISTRATION_MS,
-  offCentre, orderOwnerCode, qrText, registeredAnswer, registrationOf, restoreOrder, SAVED, AGREE, agreeToTerms, savedToReview, search, searchName, shot, shownCode, SLOW_FETCH_MS, startOrder, test, TERMS, toCodeStep, toFullReview, toReview, uniqueLabel, waitRegistered, withStripeKey, AVAILABLE_BRIEF, TAKEN_BRIEF,
+  addNameCode, blockTimeOf, chainExpiry, channelLink, CHECKOUT_KEY, checkoutOwnerCode, codeField, commandIn, contactLink, enterCodeFromOrder, control, fakeRegisteredName, fillLinks, FIT_SIZES, LINKS_HEADING, MOCK, mockRegistration, NAMES, onCommand, onStep, oracleQuote, payButton, plainRead, previewsShown, REGISTRATION_MS,
+  offCentre, orderOwnerCode, qrText, registeredAnswer, registrationOf, restoreOrder, AGREE, agreeToTerms, linksToReview, search, searchName, shot, shownCode, SLOW_FETCH_MS, startOrder, test, TERMS, toFullReview, toReview, uniqueLabel, waitRegistered, withStripeKey, AVAILABLE_BRIEF, TAKEN_BRIEF,
 } from "./helpers.ts"
 
 // the card form these tests pay with is the dev server's stand-in; a production build loads Stripe's own
@@ -306,19 +306,10 @@ test("a purchase walks the steps a buyer expects, and the links set before payin
   await expect(step.getByRole("button", { name: /^Add a/ }), "one link of each kind").toHaveCount(0)
   await step.getByRole("button", { name: "Continue" }).click()
 
-  await expect(step.getByRole("heading", { name: CODE_HEADING })).toBeFocused()
-  const ownerCode = await checkoutOwnerCode(page)
-  await expect(step.getByTestId("owner-code"), "the name code is hidden until shown").not.toHaveText(ownerCode)
-  await expect(await shownCode(page)).toHaveText(ownerCode)
-  expect(await page.evaluate((c) => localStorage.getItem(`simplex-names:pending:${c}`) !== null, ownerCode), "the code is kept in this browser as its step opens").toBe(true)
-  await expect(step.getByText(`It is the only key to ${label}.simplex. If you lose it, it cannot be recovered.`)).toBeVisible()
-  const next = step.getByRole("button", { name: "Continue" })
-  await expect(next, "Continue waits for the box").toBeDisabled()
-  await step.getByText(SAVED).click()
-  await expect(next).toBeEnabled()
-  await next.click()
-
   await expect(step.getByRole("heading", { name: "Check your order" })).toBeFocused()
+  const ownerCode = await checkoutOwnerCode(page)
+  expect(await page.evaluate((c) => localStorage.getItem(`simplex-names:pending:${c}`) !== null, ownerCode), "the code is kept in this browser once the links are passed").toBe(true)
+  await expect(step.getByTestId("owner-code"), "the name code is shown only once the order is paid").toHaveCount(0)
   // the order, then how it pays and what to know before paying, in one column, and under it the line a wait would say
   expect(await step.locator(".review > *").evaluateAll((nodes) => nodes.map((n) => n.className))).toEqual(["card order", "pay-with", "notes"])
   await expect(step.locator(".screen-body > .review + [role=status] + .mid")).toHaveCount(1)
@@ -345,10 +336,7 @@ test("a purchase walks the steps a buyer expects, and the links set before payin
   await agreeToTerms(page)
   await expect(payButton(page)).toBeEnabled()
 
-  // Back walks the steps in reverse, the box still ticked and the links kept
-  await step.getByRole("link", { name: "Back" }).click()
-  await expect(step.getByRole("heading", { name: CODE_HEADING })).toBeFocused()
-  await expect(step.getByRole("checkbox", { name: SAVED })).toBeChecked()
+  // Back walks the steps in reverse, the links kept
   await step.getByRole("link", { name: "Back" }).click()
   await expect(step.getByRole("heading", { name: LINKS_HEADING })).toBeFocused()
   await expect(step.getByRole("textbox", { name: "Link", exact: true })).toHaveValue(contact)
@@ -365,7 +353,8 @@ test("a purchase walks the steps a buyer expects, and the links set before payin
   const invoiceId = new URL(page.url()).searchParams.get("order")!
   await control(request, `settle/${invoiceId}`)
   await expect(page.getByRole("heading", { name: `Registering ${label}.simplex` })).toBeVisible({ timeout: REGISTRATION_MS })
-  await expect(page.getByTestId("owner-code"), "the code was saved before paying").toHaveCount(0)
+  await expect(page.getByTestId("owner-code"), "the name key waits for its link").toBeHidden()
+  await expect(page.getByRole("button", { name: "Show name key" })).toBeVisible()
   await expect(page.getByRole("checkbox")).toHaveCount(0)
 
   await waitRegistered(page, label)
@@ -438,6 +427,21 @@ test("a purchase walks the steps a buyer expects, and the links set before payin
   await link.blur()
   await expect(page.locator(".link-field").first().locator(".entity")).toBeVisible({ timeout: 10_000 })
   await page.unrouteAll({ behavior: "wait" })
+})
+
+test("a paid order's page shows its name key on Show name key, and hides it again", async ({ page, request }) => {
+  const { invoiceId, ownerCode } = await startOrder(page, uniqueLabel("key"), { method: "btc" })
+  await expect(page.getByRole("heading", { name: "Pay with Bitcoin" })).toBeVisible()
+  await expect(page.getByRole("button", { name: "Show name key" }), "no key before the payment").toHaveCount(0)
+  await control(request, `confirming/${invoiceId}`)
+  await expect(page.getByRole("heading", { name: "Confirming your payment" })).toBeVisible()
+  const key = page.getByTestId("owner-code")
+  await expect(key).toBeHidden()
+  await page.getByRole("button", { name: "Show name key" }).click()
+  await expect(key).toHaveText(ownerCode)
+  await expect(onStep(page).getByText("You need this key to control your name and edit the links. Never share it with us or anybody.")).toBeVisible()
+  await page.getByRole("button", { name: "Hide name key" }).click()
+  await expect(key).toBeHidden()
 })
 
 // where each part of the review stands, which nothing shown over it may change
@@ -533,7 +537,7 @@ test("a link's late preview never fills the field once it holds another link, wh
   await link.fill(first)
   await previewsShown(page)
   await onStep(page).getByRole("button", { name: "Continue" }).click()
-  await expect(onStep(page).getByRole("heading", { name: CODE_HEADING })).toBeVisible()
+  await expect(onStep(page).getByRole("heading", { name: "Check your order" })).toBeVisible()
   // the Links step drawn anew asks for the kept link's preview, held until the field asks for another link's, which the service takes long to fetch
   await page.reload()
   await control(request, "search", { fetchDelays: { [second]: SLOW_FETCH_MS } })
@@ -606,7 +610,7 @@ test("Continue pressed while a link is checked is busy where it stands, says so,
   await expect(next).toHaveAccessibleName("Checking link…")
   expect(await next.boundingBox(), "the busy button keeps its place and size").toEqual(before)
   await expect(page.locator("body > .sr-only[role=status]")).toHaveText("Checking link…")
-  await expect(onStep(page).getByRole("heading", { name: CODE_HEADING })).toBeVisible()
+  await expect(onStep(page).getByRole("heading", { name: "Check your order" })).toBeVisible()
   expect(JSON.parse(await page.evaluate((key) => sessionStorage.getItem(key)!, CHECKOUT_KEY)).contact, "the link checked last goes on").toBe(slow)
   await control(request, "search", { fetchDelays: {} })
 })
@@ -645,8 +649,8 @@ test("Skip for now shows only while no link is given, and a link edited keeps it
   await expect.poll(stored, "a field emptied empties its link").toEqual(expect.objectContaining({ contact: "", channel: "" }))
   await expect(skip).toBeVisible()
   await skip.click()
-  await expect(step.getByRole("heading", { name: CODE_HEADING })).toBeFocused()
-  await savedToReview(page)
+  await expect(step.getByRole("heading", { name: "Check your order" })).toBeFocused()
+  await linksToReview(page)
   await expect(step.locator(".card.order .chat")).toHaveCount(0)
 })
 
@@ -689,15 +693,6 @@ test("a link whose host the service does not fetch is taken with the kind's defa
   await expect(entity.locator("img")).toHaveCount(0)
   await expect(entity.locator("svg")).toHaveCount(1)
   await expect(onStep(page).getByRole("button", { name: "Continue" })).toBeEnabled()
-})
-
-test("Check your order asked for before the name code is saved opens the name code step instead", async ({ page }) => {
-  await search(page, uniqueLabel("gate"))
-  await toCodeStep(page)
-  expect(await page.evaluate((key) => JSON.parse(sessionStorage.getItem(key)!).saved, CHECKOUT_KEY)).toBe(false)
-  await page.goto("/#/checkout")
-  await expect(onStep(page).getByRole("heading", { name: CODE_HEADING })).toBeVisible()
-  expect(new URL(page.url()).hash).toBe("#/checkout/code")
 })
 
 test("Continue on the links step waits for a link being checked, and takes focus to one refused", async ({ page }) => {
@@ -907,7 +902,7 @@ test("a cancelled invoice leads back to its name to order again, and expired inv
   await expect(page.locator(".list-row", { hasText: `${label}.simplex` }).first().locator(".chip")).toHaveText(/Invoice (expired|cancelled)/)
 })
 
-test("a name searched again after its invoice was cancelled keeps that order's name code, saved already", async ({ page }) => {
+test("a name searched again after its invoice was cancelled keeps that order's name code", async ({ page }) => {
   const label = uniqueLabel("keep")
   const { invoiceId, ownerCode } = await startOrder(page, label, { method: "btc" })
   await page.getByRole("button", { name: "Cancel this invoice" }).click()
@@ -917,16 +912,10 @@ test("a name searched again after its invoice was cancelled keeps that order's n
   await onStep(page).getByRole("button", { name: "Register" }).click()
   await expect(onStep(page).getByRole("heading", { name: LINKS_HEADING })).toBeVisible()
   expect(await checkoutOwnerCode(page), "the cancelled order's name code").toBe(ownerCode)
-  // saved already, so the links step goes on to Check your order, past the code step
   await onStep(page).getByRole("button", { name: "Skip for now" }).click()
   await expect(onStep(page).getByRole("heading", { name: "Check your order" })).toBeVisible()
-  await page.goto("/#/checkout/code")
-  await expect(onStep(page).getByRole("heading", { name: CODE_HEADING })).toBeVisible()
-  await expect(onStep(page).getByRole("checkbox", { name: SAVED })).toBeChecked()
-  await expect(await shownCode(page)).toHaveText(ownerCode)
 
   // the cancelled order is not live, so the same code orders the name again
-  await onStep(page).getByRole("button", { name: "Continue" }).click()
   await agreeToTerms(page)
   await payButton(page).click()
   await page.waitForURL((url) => (url.searchParams.get("order") ?? invoiceId) !== invoiceId)

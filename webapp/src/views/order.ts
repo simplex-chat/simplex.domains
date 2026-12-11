@@ -23,7 +23,7 @@ import { type MountedCard, mountCard, publishableKey } from "../stripe.ts"
 import { saleWords } from "./chrome.ts"
 import { CODES_ONLY_LINE, CODES_ONLY_TITLE } from "./codes.ts"
 import { linkChat } from "./links.ts"
-import { NAME_CODE_NOTE, seenRegistered } from "./names.ts"
+import { seenRegistered } from "./names.ts"
 import { holdEnd, holdEnder, holdFrom, holdNotice, tabHold } from "./hold.ts"
 import { loadNextRouteAfresh, UNKEPT_TICKS } from "./served-mode.ts"
 import { NO_ORDERS, rowName, termsBox } from "./terms.ts"
@@ -867,7 +867,7 @@ function closedAction(s: OrderState, closed: ClosedCase): HTMLElement {
   return newInvoiceButton(s, closed === "received" && !record.cancelled ? "quiet" : "", reorder)
 }
 
-// A cancelled order is ordered again on Check your order, with the same name code, saved already, and the same links.
+// A cancelled order is ordered again on Check your order, with the same name code and the same links.
 async function orderAgain(record: store.OrderRecord): Promise<void> {
   const gen = opened
   dispatch({ type: "reorder-started" })
@@ -883,7 +883,7 @@ async function orderAgain(record: store.OrderRecord): Promise<void> {
   session.setCheckout({
     label: record.label, price: quote.price, years: quote.years, termStart: readSite().termStart, chain: flow.chainOf(readSite()), contact: record.contact, channel: record.channel,
     terms: quote.terms, community: quote.community,
-    method: record.method === "code" ? "btc" : record.method, code: null, ownerCode: record.ownerCode, saved: true, agreed: false, searchAt: historyPlace(), step: "review",
+    method: record.method === "code" ? "btc" : record.method, code: null, ownerCode: record.ownerCode, agreed: false, searchAt: historyPlace(), step: "review",
   })
   go(checkoutUrl("review"))
 }
@@ -1021,7 +1021,24 @@ function buildConfirming(s: OrderState): HTMLElement {
     : alertBox("info", "clock", "Waiting for Stripe to\u00a0confirm", "Payment received. Waiting for Stripe, usually under a minute.")
   // a card Stripe has not confirmed can still be cancelled while nothing is paid, as an unpaid crypto invoice can
   const cancel = !coin && !invoice.amountPaid ? cancelLink(s) : null
-  return screen({ title: coin ? "Confirming your payment" : "Paying by card", lead: orderLine(s), alt: cancel }, notice, referenceLine(invoice.invoiceId), actionNote(s, null))
+  return screen({ title: coin ? "Confirming your payment" : "Paying by card", lead: orderLine(s), alt: cancel }, notice, referenceLine(invoice.invoiceId),
+    api.holdsPayment(invoice) ? nameKey(s) : null, actionNote(s, null))
+}
+
+const NAME_KEY_NOTE = "You need this key to control your name and edit the links. Never share it with us or anybody."
+
+// a paid order's name key, shown on a tap; the same node through the page's draws, so it stays as the buyer left it
+function nameKey(s: OrderState): HTMLElement | null {
+  const code = s.record?.ownerCode
+  if (!code) return null
+  return kept("name-key", () => {
+    const key = el("div", { hidden: true }, el("p", { class: "note center" }, NAME_KEY_NOTE), codeDisplay(code, "owner-code"))
+    const toggle = link("Show name key", () => {
+      key.hidden = !key.hidden
+      toggle.textContent = key.hidden ? "Show name key" : "Hide name key"
+    })
+    return el("div", { class: "name-key center" }, toggle, key)
+  })
 }
 
 function enterCardAgain(): void {
@@ -1191,6 +1208,7 @@ function buildRegistering(s: OrderState, signal: AbortSignal): HTMLElement {
     el("div", { class: "countdown" }, clockNode, el("p", {}, note, el("span", { class: "sizer", "aria-hidden": "true" }, STALL_NOTE))),
     refused ? alertBox("danger", "alert", "The name could not be signed", "Please try again.") : null,
     referenceLine(s.invoice?.invoiceId ?? view.id),
+    nameKey(s),
     termsAskedAgain(s) ? agreement(s, "reveal") : null)
 }
 
@@ -1243,7 +1261,7 @@ function buildRegistered(s: OrderState): HTMLElement {
   return screen({ title: [label ? gradName(label, tld) : "The name", " is\u00a0registered"], lead: registeredLead(view) },
     code ? [el("div", { class: "card use" }, el("h2", {}, "Use your name in the app"),
       el("p", {}, "In SimpleX, open Your SimpleX address, tap Set SimpleX name and enter ", nameText(label ?? "", tld, "."), " For a channel, set it in the channel's profile.")),
-    el("p", { class: "note center" }, NAME_CODE_NOTE),
+    el("p", { class: "note center" }, NAME_KEY_NOTE),
     codeDisplay(code, "owner-code", true, (shown) => refill(qr, shown && nameCodeQr(code))),
     // under the code and over its QR, so showing the code moves it and nothing above it
     el("div", { class: "yours-edit center" }, btn(linksAction(hasLinks(s.record!, null)), "quiet small", () => go(editUrl(view.id)))), qr] : null)

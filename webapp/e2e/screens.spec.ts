@@ -7,10 +7,10 @@ import { fromBase64url } from "../src/crypto/code.ts"
 import { checksumAddress, hex } from "../src/crypto/wallet.ts"
 import { newOwnerCode, walletOf } from "../src/flow.ts"
 import {
-  addNameCode, agreeToTerms, answersReserved, CHAIN, channelLink, CHECKOUT_KEY, checkoutOwnerCode, CODE_HEADING, codeField, COMMUNITY_HEADING, contactLink, contractsOwnerLists, control, fillLinks,
+  addNameCode, agreeToTerms, answersReserved, CHAIN, channelLink, CHECKOUT_KEY, checkoutOwnerCode, codeField, COMMUNITY_HEADING, contactLink, contractsOwnerLists, control, fillLinks,
   commandOf, keepOrder, type KeptOrder, LINKS_HEADING, MOCK, mockRegistration, NAMES, newClient, okPreview, onCommand, onStep, ownerSetsResolver, ownerSetsText, payButton, plainRead, previewsShown, registeredAnswer, registeredPhase,
-  REGISTRATION_MS, registrationOf, registrationView, SAVED,
-  savedToReview, search, searchName, selectedToReview, shownCode, startOrder, takenOrder, test, toCodeStep, toFullReview, toReview, useCode, waitRegistered, withMethods, withStripeKey,
+  REGISTRATION_MS, registrationOf, registrationView,
+  linksToReview, search, searchName, selectedToReview, startOrder, takenOrder, test, toFullReview, toLinksSkipped, toReview, useCode, waitRegistered, withMethods, withStripeKey,
 } from "./helpers.ts"
 
 const START_S = Date.UTC(2026, 10, 2, 8) / 1000
@@ -188,7 +188,7 @@ async function codeOrder(r: Reach, name: string, link: string | null = null): Pr
     await onStep(r.page).getByRole("textbox", { name: "Link", exact: true }).fill(link)
     await previewsShown(r.page)
     await press(r.page, "Continue")
-    await savedToReview(r.page)
+    await linksToReview(r.page)
   } else await toReview(r.page)
   await press(r.page, "Register with your code")
   await r.page.waitForURL(/\?registration=/)
@@ -210,7 +210,7 @@ async function withLink(r: Reach, name: string, kind: "contact" | "channel"): Pr
   await onStep(r.page).getByRole("textbox", { name: "Link", exact: true }).fill(kind === "contact" ? contactLink("LR") : channelLink("LR"))
   await previewsShown(r.page)
   await press(r.page, "Continue")
-  await savedToReview(r.page)
+  await linksToReview(r.page)
   await payButton(r.page).click()
   await r.page.waitForURL(/\?order=/)
   return new URL(r.page.url()).searchParams.get("order")!
@@ -907,7 +907,7 @@ screen(1108, "checkout-links-both", async ({ page, id }) => {
 screen(1110, "checkout-links-kept-raw", async ({ page, id }) => {
   await givenLink(page, id, contactLink("K1"))
   await press(page, "Continue")
-  await heading(page, CODE_HEADING)
+  await heading(page, "Check your order")
   await page.route("**/api/link/preview", (route) => answer(route, 503, "unavailable"))
   await page.goto("/#/checkout/links")
   await page.reload()
@@ -969,28 +969,9 @@ screen(1130, "checkout-links-scan-dialog", async (r) => {
   await expect.poll(() => phone.locator("video").evaluate((v: HTMLVideoElement) => v.videoWidth)).toBeGreaterThan(0)
   return phone
 }, { sizes: ["phone"] })
-const codeStep = async (page: Page, name: string) => {
-  await search(page, name)
-  await toCodeStep(page)
-}
-screen(1132, "checkout-code-unsaved", ({ page, id }) => codeStep(page, id))
-screen(1134, "checkout-code-saved", async ({ page, id }) => {
-  await codeStep(page, id)
-  await onStep(page).getByText(SAVED).click()
-})
-screen(1136, "checkout-code-shown", async ({ page, id }) => {
-  await codeStep(page, id)
-  await shownCode(page)
-})
-screen(1138, "checkout-code-no-storage", async ({ page, id }) => {
-  await page.addInitScript(() => Object.defineProperty(window, "localStorage", { get: () => { throw new DOMException("denied", "SecurityError") } }))
-  await codeStep(page, id)
-})
 const communityStep = async (page: Page, name: string) => {
   await search(page, name)
-  await toCodeStep(page)
-  await onStep(page).getByText(SAVED).click()
-  await press(page, "Continue")
+  await toLinksSkipped(page)
   await expect(onStep(page).getByRole("heading", { name: COMMUNITY_HEADING, level: 1 })).toBeVisible()
 }
 screen(1140, "checkout-community-loading", async ({ page }) => {
@@ -1550,6 +1531,13 @@ screen(2148, "order-confirming-crypto", async (r) => {
   await control(r.request, `confirming/${invoiceId}`)
   await heading(r.page, "Confirming your payment")
 })
+screen(2149, "order-confirming-name-key", async (r) => {
+  const { invoiceId } = await startOrder(r.page, r.id, { method: "btc" })
+  await control(r.request, `confirming/${invoiceId}`)
+  await heading(r.page, "Confirming your payment")
+  await press(r.page, "Show name key")
+  await expect(r.page.getByTestId("owner-code")).toBeVisible()
+})
 screen(2150, "order-confirming-crypto-settle", async (r) => {
   const order = await kept(r, `reg-${r.id}`, `inv-${r.id}`, r.id)
   const view = registrationView(order)
@@ -1977,7 +1965,7 @@ const registered = async (r: Reach, name: string, links: { contact: string; chan
     else await linkField(r.page).fill(links.contact)
     await previewsShown(r.page)
     await press(r.page, "Continue")
-    await savedToReview(r.page)
+    await linksToReview(r.page)
   } else await toReview(r.page)
   await press(r.page, "Register with your code")
   await r.page.waitForURL(/\?registration=/)

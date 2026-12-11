@@ -350,28 +350,21 @@ export const orderOwnerCode = (page: Page, invoiceId: string) => page.evaluate((
   .find((o) => o?.invoiceId === id)?.ownerCode as string | undefined, invoiceId)
 
 export const LINKS_HEADING = "Your name's links"
-export const CODE_HEADING = "Save your name code"
-export const SAVED = "I have saved my name code"
 export const AGREE = /^I accept the SimpleX Names Conditions of Use/
 export const COMMUNITY_HEADING = "Community terms"
 export const ACCEPT = /^I accept the Names Conditions/
 
-// An available name's Register, then Skip for now, up to the name code step, which makes the code.
-export async function toCodeStep(page: Page): Promise<void> {
+// An available name's Register, then Skip for now, to the step after the links, which makes the name code.
+export async function toLinksSkipped(page: Page): Promise<void> {
   await onStep(page).getByRole("button", { name: "Register" }).click()
   await expect(onStep(page).getByRole("heading", { name: LINKS_HEADING })).toBeVisible()
   await onStep(page).getByRole("button", { name: "Skip for now" }).click()
-  await expect(onStep(page).getByRole("heading", { name: CODE_HEADING })).toBeVisible()
+  await expect(onStep(page).getByRole("heading", { name: "Check your order" }).or(onStep(page).getByRole("heading", { name: COMMUNITY_HEADING }))).toBeVisible()
 }
 
-// On from the name code step, its box ticked, to Check your order, through a community name's terms step, accepted, or a
-// plain name's terms agreed to unless `agree` is false.
-export async function savedToReview(page: Page, agree = true): Promise<void> {
-  const box = onStep(page).getByRole("checkbox", { name: SAVED })
-  // a code step gone back to keeps its box ticked
-  if (!await box.isChecked()) await onStep(page).getByText(SAVED).click()
-  await expect(box).toBeChecked()
-  await onStep(page).getByRole("button", { name: "Continue" }).click()
+// On from the links step to Check your order, through a community name's terms step, accepted, or a plain name's terms
+// agreed to unless `agree` is false.
+export async function linksToReview(page: Page, agree = true): Promise<void> {
   const review = onStep(page).getByRole("heading", { name: "Check your order" })
   const community = onStep(page).getByRole("heading", { name: COMMUNITY_HEADING })
   await expect(review.or(community)).toBeVisible()
@@ -400,10 +393,10 @@ async function tick(page: Page, name: RegExp): Promise<void> {
   await expect(onStep(page).getByRole("checkbox", { name, checked: false })).toHaveCount(0)
 }
 
-// An available name's Register, through the links skipped and the name code saved, to Check your order.
+// An available name's Register, through the links skipped, to Check your order.
 export async function toReview(page: Page, agree = true): Promise<void> {
-  await toCodeStep(page)
-  await savedToReview(page, agree)
+  await toLinksSkipped(page)
+  await linksToReview(page, agree)
 }
 
 export async function selectedToReview(page: Page, label: string): Promise<void> {
@@ -437,7 +430,7 @@ export async function fillLinks(page: Page, contact: string, channel: string): P
   await step.getByRole("textbox", { name: "Channel" }).fill(channel)
 }
 
-// Search, Register, both links and the name code saved, to Check your order: the review at its fullest.
+// Search, Register and both links, to Check your order: the review at its fullest.
 export async function toFullReview(page: Page, label: string): Promise<void> {
   await search(page, label)
   const step = onStep(page)
@@ -445,8 +438,7 @@ export async function toFullReview(page: Page, label: string): Promise<void> {
   await fillLinks(page, contactLink("R1"), channelLink("R2"))
   await previewsShown(page)
   await step.getByRole("button", { name: "Continue" }).click()
-  await expect(step.getByRole("heading", { name: CODE_HEADING })).toBeVisible()
-  await savedToReview(page)
+  await linksToReview(page)
   // the review's rise ends before it is measured
   await page.evaluate(() => Promise.all(document.getAnimations().map((a) => a.finished.catch(() => undefined))))
 }

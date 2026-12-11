@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest"
 import type { SearchAnswer, Terms } from "../src/api.ts"
 import { type Hold, NO_LEAD } from "../src/screens/hold.ts"
 import {
-  codeCover, coverOf, initialSearch, type Opening, orderCode, type OrderRead, ownOrders, reduce, returnedTo, searchDue, type SearchEvent,
+  codeCover, coverOf, initialSearch, type Opening, type OrderRead, ownOrders, reduce, returnedTo, searchDue, type SearchEvent,
   searchLocked, type SearchKind, type SearchState, screenOf,
 } from "../src/screens/search.ts"
 import type { OrderRecord } from "../src/store.ts"
@@ -341,16 +341,6 @@ describe("ownOrders", () => {
     const unread = order("r1", { ownerCode: CODES.a })
     const older = order("r2", { ownerCode: CODES.b })
     expect(await ownOrders([unread, older], reader({ r2: unpaid("expired") }).read)).toEqual({ open: null, closed: older })
-  })
-})
-
-describe("orderCode", () => {
-  const CLOSED = "SN-CCCCC-CCCCC-CCCCC-CCCCC-CCCCC-CCCCC"
-  it("leaves a new name code to the code step when nothing names one", () => {
-    expect(orderCode(null)).toEqual({ ownerCode: null, saved: false })
-  })
-  it("keeps a closed order's name code, which the buyer saved already", () => {
-    expect(orderCode(CLOSED)).toEqual({ ownerCode: CLOSED, saved: true })
   })
 })
 

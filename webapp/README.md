@@ -24,8 +24,10 @@ Layout and frames:
 - The window holds the header, the screen and the invest note.
 - The footer is below the fold, as on the badges store.
 - The home holds the window alone, with its own links in place of the invest note and the footer.
-- The purchase steps follow one another: search, Links, name code, Community terms for a community name,
+- The purchase steps follow one another: search, Links, Community terms for a community name,
   Check your order, and payment.
+- The name code is made once the Links step is passed. A paid order's page shows it on Show name key,
+  and the page of a registered name shows it as its name key.
 - Each step is a frame of one height, as the mockup draws it: 540 px on a laptop and 640 px on a phone.
 - Each screen like a step has the same frame: an order's outcome, Check your code and Edit links.
 - So Back, the heading, the main button and the link under it stand at the same place on every step,

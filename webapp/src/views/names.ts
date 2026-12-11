@@ -304,7 +304,7 @@ function codeToggle(id: string, shown: boolean): HTMLElement {
   return toggle
 }
 
-export const NAME_CODE_NOTE = "You need this code to control your name and edit the links. Never share it with us or anybody."
+const NAME_CODE_NOTE ="You need this code to control your name and edit the links. Never share it with us or anybody."
 
 const rowCode = (code: string) => el("div", { class: "row-code" },
   el("p", { class: "note" }, NAME_CODE_NOTE),

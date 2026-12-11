@@ -86,13 +86,16 @@ describe("the pages with paths of their own", () => {
 })
 
 describe("checkoutStepOf and checkoutUrl", () => {
-  const steps: [string, CheckoutStep][] = [["/checkout/links", "links"], ["/checkout/code", "code"], ["/checkout", "review"]]
+  const steps: [string, CheckoutStep][] = [["/checkout/links", "links"], ["/checkout/community", "community"], ["/checkout", "review"]]
   for (const [path, step] of steps) {
     it(`reads the ${step} step from "${path}", and its link leads back to that path`, () => {
       expect(checkoutStepOf(path)).toBe(step)
       expect(checkoutUrl(step)).toBe(`/#${path}`)
     })
   }
+  it("reads the review from the name code step's former path", () => {
+    expect(checkoutStepOf("/checkout/code")).toBe("review")
+  })
 })
 
 describe("Check your code's links", () => {

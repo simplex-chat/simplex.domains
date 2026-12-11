@@ -7,8 +7,8 @@ import { checksumAddress } from "../src/crypto/wallet.ts"
 import { walletOf } from "../src/flow.ts"
 import { dateOf } from "../src/format.ts"
 import {
-  agreeToTerms, answersReserved, blockTimeOf, chainExpiry, channelLink, CHECKOUT_KEY, CODE_HEADING, codeField, commandIn, contactLink, control, fakeRegisteredName, fillLinks, FIT_SIZES, keepOrder, LINKS_HEADING, MOCK, NAMES, offCentre, onCommand, onStep,
-  payButton, previewsShown, qrText, registrationView, savedToReview, search, searchName, selectedToReview, sevenLetters, shot, shownCode, SLOW_FETCH_MS, startOrder, takenHeading, test, textChangesOf, toCodeStep, restoreOrder, toReview, uniqueLabel,
+  agreeToTerms, answersReserved, blockTimeOf, chainExpiry, channelLink, CHECKOUT_KEY, codeField, commandIn, contactLink, control, fakeRegisteredName, fillLinks, FIT_SIZES, keepOrder, LINKS_HEADING, linksToReview, MOCK, NAMES, offCentre, onCommand, onStep,
+  payButton, previewsShown, qrText, registrationView, search, searchName, selectedToReview, sevenLetters, shot, shownCode, SLOW_FETCH_MS, startOrder, takenHeading, test, textChangesOf, toLinksSkipped, restoreOrder, toReview, uniqueLabel,
   useCode, waitRegistered,
   acceptedOnChain, COMMUNITY_TERMS_HASH, contractsOwnerLists, GENERAL_TERMS_HASH,
 } from "./helpers.ts"
@@ -67,8 +67,7 @@ async function payWithCode(page: Page, label: string, code: string, links: Links
     await fillLinks(page, links.contact, links.channel)
     await previewsShown(page)
     await onStep(page).getByRole("button", { name: "Continue" }).click()
-    await expect(onStep(page).getByRole("heading", { name: CODE_HEADING })).toBeVisible()
-    await savedToReview(page)
+    await linksToReview(page)
   } else await toReview(page)
   await expect(total(page)).toHaveText(FREE_TOTAL)
   await onStep(page).getByRole("button", { name: REGISTER_WITH_CODE }).click()
@@ -537,10 +536,9 @@ test("the tab's code pays for each name it covers until it is taken off, which t
   await search(page, label)
   await toReview(page)
   await expect(total(page)).toHaveText(FREE_TOTAL)
-  // Back through the name code and links steps to the search, and on again
+  // Back through the links step to the search, and on again
   await page.goBack()
-  await expect(onStep(page).getByRole("heading", { name: CODE_HEADING })).toBeVisible()
-  await page.goBack()
+  await expect(onStep(page).getByRole("heading", { name: LINKS_HEADING })).toBeVisible()
   await page.goBack()
   await expect(page.getByLabel("Name", { exact: true })).toHaveValue(label)
   await onStep(page).getByRole("button", { name: "Register" }).click()
@@ -692,7 +690,7 @@ test("an owner code made at checkout is kept in Your names until its order exist
   await page.goto("/register")
   await page.getByLabel("Name", { exact: true }).fill(label)
   await page.getByLabel("Name", { exact: true }).press("Enter")
-  await toCodeStep(page)
+  await toLinksSkipped(page)
   // another tab, which does not hold this checkout, looks for its order
   const other = await page.context().newPage()
   await other.goto("/#/names")
@@ -708,7 +706,7 @@ test("an owner code made at checkout is kept in Your names until its order exist
 test("Your names continues this tab's unfinished checkout at the step it was left on", async ({ page }) => {
   const label = uniqueLabel("cont")
   await search(page, label)
-  await toCodeStep(page)
+  await toLinksSkipped(page)
   const row = page.locator(".list-row", { hasText: `${label}.simplex` })
   const resume = async (heading: string) => {
     await page.goto("/#/names")
@@ -717,11 +715,8 @@ test("Your names continues this tab's unfinished checkout at the step it was lef
     await row.getByRole("button", { name: "Continue checkout" }).click()
     await expect(onStep(page).getByRole("heading", { name: heading })).toBeVisible()
   }
-  await resume(CODE_HEADING)
-  await savedToReview(page)
   await resume("Check your order")
   // the order's links are read here, and changed on its Links step, by Back
-  await onStep(page).getByRole("link", { name: "Back" }).click()
   await onStep(page).getByRole("link", { name: "Back" }).click()
   await expect(onStep(page).getByRole("heading", { name: LINKS_HEADING })).toBeVisible()
   await resume(LINKS_HEADING)
@@ -1102,7 +1097,7 @@ for (const width of [FITS_FROM_PX, 390, NARROWEST_PX]) {
 test("Check your code opened again shows a prepaid code typed there, never a name code", async ({ page, request }) => {
   const { code } = await control(request, "code", { minLength: 6 }) as { code: string }
   await search(page, uniqueLabel("keepnot"))
-  await toCodeStep(page)
+  await toLinksSkipped(page)
   const ownerCode = await page.evaluate((key) => JSON.parse(sessionStorage.getItem(key)!).ownerCode as string, CHECKOUT_KEY)
   const header = page.locator("body > header")
   const reopen = async () => {

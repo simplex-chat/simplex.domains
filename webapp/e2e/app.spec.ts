@@ -1,5 +1,5 @@
 import { expect } from "@playwright/test"
-import { codeField, lineStarts, NAMES, onCommand, onStep, recordedFrames, recordFrames, registrationOf, search, shot, startOrder, test, toCodeStep, uniqueLabel } from "./helpers.ts"
+import { codeField, control, lineStarts, NAMES, onCommand, onStep, recordedFrames, recordFrames, registrationOf, search, shot, startOrder, test, toLinksSkipped, uniqueLabel, waitRegistered } from "./helpers.ts"
 
 // Firefox reports a preload not used about ten seconds after its page loads
 const PRELOAD_REPORT_MS = 12_000
@@ -28,9 +28,11 @@ test("no page leaves a font preload unused in Firefox, whether a tab's first pag
   }
 })
 
-test("a name code is drawn on one line inside its box on a phone, shown or hidden, down to 360 px", async ({ page }) => {
-  await search(page, uniqueLabel("wrap"))
-  await toCodeStep(page)
+test("a name code is drawn on one line inside its box on a phone, shown or hidden, down to 360 px", async ({ page, request }) => {
+  const label = uniqueLabel("wrap")
+  const { invoiceId } = await startOrder(page, label, { method: "btc" })
+  await control(request, `settle/${invoiceId}`)
+  await waitRegistered(page, label)
   const code = onStep(page).getByTestId("owner-code")
   for (const width of [390, 360]) {
     await page.setViewportSize({ width, height: 800 })
@@ -49,7 +51,7 @@ const NOTE_SIZES = [{ width: 1280, height: 900 }, { width: 390, height: 844 }, {
 test("on a phone, Forget's two answers are an equal pair, both in view", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 })
   await search(page, uniqueLabel("pair"))
-  await toCodeStep(page)
+  await toLinksSkipped(page)
   // a code under the name makes the list reach past the window, as a browser that has bought some has
   await page.evaluate(() => localStorage.setItem("simplex-names:code:SN6-PAIR", JSON.stringify({ code: "SN6-Z6VPA-7YPF0-XN8B4-9S1ZD", minLength: 6, years: 2, addedAt: new Date().toISOString() })))
   await page.goto("/#/names")
