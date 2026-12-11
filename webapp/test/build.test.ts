@@ -57,7 +57,7 @@ describe("the page's own policy", () => {
     const html = await pageOf(API_ORIGIN)
     const policy = policyIn(html)
     expect(policy, "a meta element first in the head").not.toBeNull()
-    expect(policy).toContain(`connect-src 'self' ${API_ORIGIN} https://api.stripe.com;`)
+    expect(policy).toContain(`connect-src 'self' ${API_ORIGIN} https://api.stripe.com https://api.simplex.chat;`)
     const hashes = inlineHashes(html)
     expect(hashes.length, "the inline scripts").toBeGreaterThan(0)
     for (const hash of hashes) expect(policy).toContain(hash)
@@ -70,7 +70,7 @@ describe("the page's own policy", () => {
 
   it("asks the page's own origin in a build that names no API origin", async () => {
     const html = await pageOf(null)
-    expect(policyIn(html)).toContain("connect-src 'self' https://api.stripe.com;")
+    expect(policyIn(html)).toContain("connect-src 'self' https://api.stripe.com https://api.simplex.chat;")
     expect(html).toContain('<link rel="preload" href="/api/config"')
   }, BUILD_MS)
 

@@ -372,6 +372,7 @@ describe("service worker answers", () => {
     const w = await installed()
     for (const path of ["/api/name/ab", "/control/search", "https://js.stripe.com/v3/", "/assets/index-OLD.js"]) expect(w.request(path), path).toBeNull()
     expect(w.request("/", "POST")).toBeNull()
+    expect(w.request("https://api.simplex.chat/api/event", "POST"), "a page view").toBeNull()
   })
 
   it("leaves a request for the shell that is not a page load to the network", async () => {

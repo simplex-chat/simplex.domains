@@ -13,6 +13,7 @@ The page talks only to the names service under `/api`, at the origin its build n
 - `src/screens/`: each view's state and the reducer that moves it, with no clock, DOM, storage or network.
 - `src/views/`: `shell.ts`, the frame between `index.html`'s header and its invest note and footer (`draw` puts a screen in, `kept` keeps a node a reader types into across redraws, `screen` and `outcome` build the two kinds of screen, `asStep` gives a screen the steps' frame); `chrome.ts`, the phone's menu and the header's active code; and the views: `countdown.ts` (the home: the time left to the sale, and its panels at `#invest`, `#trademarks` and `#updates`; `#testing`, linked by released apps, opens the home), `search.ts` (the search, at `/register`), `checkout.ts` (the Links, name code, Community terms and Check your order steps), `order.ts` (payment, registration and every ending) and `names.ts` (Your names, Check your code, Edit links, and the cancellation form at `/cancel`, which no page links to). `chats.ts` draws the chats a name opens, as the app's default pictures, and their popup after the app's connection alert; `links.ts` holds the link field that the Links step and Edit links share; `codes.ts` the code field of Check your code and of Check your order.
 - `src/stripe.ts`: Stripe's Payment Element, mounted when the page carries a publishable key.
+- `src/analytics.ts`: page views and clicks on links to other sites, sent to SimpleX's Plausible (Page views).
 - `src/scan.ts` and `src/views/scan.ts`: a phone's camera reading a link's QR code into the Link field, by the browser's `BarcodeDetector` where it reads QR codes, otherwise by jsQR (Apache-2.0), which is served from the page's own origin and runs only when it first reads a frame; the service worker caches it with the rest of the build, so a page opened before a deploy still reads codes after it. The scan button shows only on a phone with a camera; a camera refused or missing says so, and Paste stays.
 - `dev/`: the local chain deployment, its dummy terms (`dev/fixtures/terms/`), the server of their texts, the mock service and `start.sh`.
 - `test/`: unit tests (vitest). `e2e/`: browser tests (Playwright) against the dev backend.
@@ -275,6 +276,25 @@ coin link shows a tooltip on hover, tap or keyboard focus, and a disabled Pay or
 - A testing link, `/register#token=<token>&opens=<ISO 8601 UTC time>`, keeps the token and the time in the tab's `sessionStorage` and drops them from the address. The tab shows the presale as started and the sale opening at that time, or open without `opens`, until the sale itself is open (`saleOf` in `src/config.ts`); each order sends them as `testingToken` and `testingOpensAt`, and the service makes their invoices from that time, or at once.
 - An order the service answers with `{"registrationId"}` waits for its invoice: its page, `/?registration=<id>`, shows the order and its payment methods as Check your order does, with a line to keep the page open, and the time to `opensAt` until the sale is open, in place of Pay, and follows it; the buyer can choose another method there, and the service changes the order in its place. Cancel this order takes it out of the queue, with the `cancelWaiting` command, and the page then says that the order is cancelled. Once the order's view gives `payment.invoiceId`, the page stores it and opens the invoice at `/?order=<invoice>`; Your names reads it the same way. The page of a waiting order closed at its turn shows that its name was reserved before its invoice was ready; for one closed by `/unavailable`, it shows, as at Pay, that the name is no longer available.
 
+## Page views
+
+The page sends its views to SimpleX's Plausible, site `simplex.domains`, at `https://api.simplex.chat/api/event`.
+Plausible's tracker, `@plausible-analytics/tracker`, is bundled into the build.
+
+- Only a page at simplex.domains in its own tab sends events. The dev server, the tests' servers and other hosts send
+  none.
+- A view is counted when the screen's path changes (`countPage` in `src/analytics.ts`). A redraw, or another order's
+  page after an order's page, is not a new view.
+- An event names the screen by a fixed path, never by its address:
+  - `/order` for an order's page, `/?order=…` or `/?registration=…`;
+  - `/edit` for Edit links;
+  - `/register` for the search;
+  - `/` for the home and its panels;
+  - the route's own path for the checkout steps, `/names`, `/trademarks`, `/code` and `/cancel`.
+- The query and the hash, which hold names, order references and codes, are never sent.
+- The referrer is sent as its origin.
+- A click on a link to another site sends the link's origin and path.
+
 ## Hosting
 
 `npm run build` writes a static site to `dist/`. The workflow's `pages` job deploys it to GitHub Pages at simplex.domains on each push to master that changes the paths the workflow watches, and on a dispatch of the workflow on master, built with `VITE_API_ORIGIN=https://api.simplex.domains`, the origin whose `/api` the page asks; a build without `VITE_API_ORIGIN` asks its own origin, as the copy in the service's image does. A build with `VITE_MOVED_TO` set to the page's address shows a line under the header on every screen: the page has moved to that address, and the name codes from Your names are entered there in Check your code. The host it is served from needs:
@@ -283,7 +303,24 @@ coin link shows a tooltip on hover, tap or keyboard focus, and a disabled Pay or
 - `/sw.js` served from the site's root, as JavaScript. It is the service worker `sw/plugin.ts` writes into the build: it keeps this build's shell and files in one cache per build, so the page and Your names open offline. The shell is network first, with no deadline, as it decides the build: the cached shell is served only when the network fails or the server answers an error, and each fresh shell that names this build's entry module replaces it. A page load of `/register`, `/code`, `/names` or `/cancel` gets the same shell. `GET /api/config`, on the page's origin or on the API's (`VITE_API_ORIGIN`), is network first too, each answer kept, so the page opens offline in the last mode the service gave; the build's files are cache first; the rest of `/api/*`, a request for `/` that is not a page load, other origins and anything else go to the network untouched. The page registers it in the production build only, past the HTTP cache. To take it out, serve a `sw.js` whose install deletes every cache and calls `self.registration.unregister()`.
 - Brotli or gzip for HTML, JS, CSS and `favicon.ico`.
 - A 404 for unknown paths. `/register`, `/code`, `/names` and `/cancel` are `register.html`, `code.html`, `names.html` and `cancel.html`, copies of the shell that GitHub Pages serves at those paths, and Caddy with `try_files {path} {path}.html`; the app's other routes live in the hash and the query.
-- The page's policy, which the build writes into a production build as the first element of its head, `<meta http-equiv="Content-Security-Policy">`: `default-src 'self'; script-src 'self' 'sha256-i5ar+ITNdQiucbmin4/AN6DAY5LbAWeq3at+RiFoUoY=' 'sha256-lxURZtAGLIPkeIfIfFjl4UIJp4ElJWSbFqE1ktKB8hk=' 'sha256-JBoZYwUwSpbUWhdYRqgZX6lBfXYjCGbiFhbuNk+tMkU=' https://js.stripe.com https://*.js.stripe.com; frame-src https://js.stripe.com https://*.js.stripe.com https://hooks.stripe.com; connect-src 'self' <VITE_API_ORIGIN> https://api.stripe.com; img-src 'self' data: https://*.stripe.com; style-src 'self'; base-uri 'none'; form-action https://chat.us2.list-manage.com` (the hashes are index.html's inline font preload, theme and first frame scripts, and change with them). The specs that CI runs with `BASE_URL` at `vite preview` (CI) report no violation in Chromium, Firefox and WebKit, without Stripe.js. Stripe.js loaded with a test key and a mock client secret mounts its frames with no violation in the three; a live Stripe key and 3-D Secure are still to be checked. A meta policy cannot forbid framing, so a page loaded in another page's frame draws only a line to open it in its own tab. A host that sends headers adds `Content-Security-Policy: frame-ancestors 'none'`, `Strict-Transport-Security: max-age=63072000; includeSubDomains`, `X-Content-Type-Options: nosniff` and `Cross-Origin-Opener-Policy: same-origin-allow-popups`.
+- The page's policy, which the build writes into a production build as the first element of its head,
+  `<meta http-equiv="Content-Security-Policy">`:
+
+  ```
+  default-src 'self'; script-src 'self' 'sha256-i5ar+ITNdQiucbmin4/AN6DAY5LbAWeq3at+RiFoUoY=' 'sha256-lxURZtAGLIPkeIfIfFjl4UIJp4ElJWSbFqE1ktKB8hk=' 'sha256-JBoZYwUwSpbUWhdYRqgZX6lBfXYjCGbiFhbuNk+tMkU=' https://js.stripe.com https://*.js.stripe.com; frame-src https://js.stripe.com https://*.js.stripe.com https://hooks.stripe.com; connect-src 'self' <VITE_API_ORIGIN> https://api.stripe.com https://api.simplex.chat; img-src 'self' data: https://*.stripe.com; style-src 'self'; base-uri 'none'; form-action https://chat.us2.list-manage.com
+  ```
+
+  - The hashes are index.html's inline font preload, theme and first frame scripts, and change with them.
+  - `https://api.simplex.chat` receives the page views (Page views).
+  - The specs that CI runs with `BASE_URL` at `vite preview` (CI) report no violation in Chromium, Firefox and WebKit,
+    without Stripe.js.
+  - Stripe.js loaded with a test key and a mock client secret mounts its frames with no violation in the three.
+    A live Stripe key and 3-D Secure are still to be checked.
+  - A meta policy cannot forbid framing, so a page loaded in another page's frame draws only a line to open it in its
+    own tab.
+  - A host that sends headers adds `Content-Security-Policy: frame-ancestors 'none'`,
+    `Strict-Transport-Security: max-age=63072000; includeSubDomains`, `X-Content-Type-Options: nosniff` and
+    `Cross-Origin-Opener-Policy: same-origin-allow-popups`.
 - The service's `/api` on another origin answers the page's origin with `Access-Control-Allow-Origin` and `Access-Control-Expose-Headers: Date, Retry-After`, which the page reads, and a preflight with `Access-Control-Allow-Methods: GET, POST` and `Access-Control-Allow-Headers: content-type, simplex-session, simplex-signature`. The mock answers so, and also allows `x-forwarded-for`, which the browser tests send to be clients of their own; the workflow's step "API on its own origin" runs `e2e/pages.spec.ts` against a build that asks the mock across origins.
 - Stripe.js runs on the page's own origin, which keeps the owner codes and prepaid codes in `localStorage`; the CSP admits scripts only from this origin and Stripe's script hosts, and the page loads Stripe.js only on the card screen. The owner accepted this on 2026-10-20, rather than a Checkout redirect or a separate card origin.
 - The Stripe publishable key at `GET /api/config`, beside the mode. The service must create each PaymentIntent with `payment_method_types: ["card"]`: the page mounts the Payment Element with Apple Pay, Google Pay and Link off and keeps room for the card form alone, and a form that Stripe cannot load, or that has not loaded after 20 s, leads to the card-not-confirmed page.

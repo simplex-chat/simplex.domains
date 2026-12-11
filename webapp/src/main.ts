@@ -1,4 +1,5 @@
 // The router: one page per route, redrawn on navigation.
+import { countPage, startAnalytics } from "./analytics.ts"
 import { loadConfig, loadedSite, modeOf, presaleStarted, refreshSale, saleOf } from "./config.ts"
 import { el } from "./dom.ts"
 import { pageMode, setPageMode } from "./mode.ts"
@@ -34,6 +35,7 @@ function render(): void {
   const [hashPath, hashQuery = ""] = location.hash.replace(/^#/, "").split("?")
   const path = routePath(location.pathname, hashPath)
   const view = viewOf(query, path)
+  countPage(view, path)
   if (view !== "home" && !configRead) return renderOnRead()
   nextRoute()
   switch (view) {
@@ -126,6 +128,7 @@ function start(): void {
     e.preventDefault()
     go(href)
   })
+  startAnalytics()
   render()
   void config.then(followServedMode)
   void config.then(followSale)
