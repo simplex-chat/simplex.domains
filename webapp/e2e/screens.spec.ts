@@ -1554,6 +1554,13 @@ screen(2150, "order-confirming-crypto-settle", async (r) => {
   await r.page.goto(`/?order=inv-${r.id}`)
   await shown(r.page, "Waiting for the payment to settle")
 })
+screen(2151, "order-confirming-name-key-no-storage", async (r) => {
+  await r.page.addInitScript(NO_STORAGE)
+  const { invoiceId } = await startOrder(r.page, r.id, { method: "btc" })
+  await control(r.request, `confirming/${invoiceId}`)
+  await heading(r.page, "Confirming your payment")
+  await shown(r.page, "Browser storage disabled.")
+})
 const cardSubmitted = async (page: Page, name: string) => {
   const { invoiceId } = await startOrder(page, name, { method: "card" })
   await onStep(page).getByRole("button", { name: /^Pay \$/ }).click()

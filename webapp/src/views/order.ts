@@ -1035,7 +1035,7 @@ function nameKey(s: OrderState): HTMLElement | null {
       key.hidden = !key.hidden
       toggle.textContent = key.hidden ? "Show name key" : "Hide name key"
     })
-    return el("div", { class: "name-key center" }, toggle, key)
+    return el("div", { class: "name-key center" }, store.canPersist() ? null : el("span", { class: "bad" }, "Browser storage disabled. "), toggle, key)
   })
 }
 
