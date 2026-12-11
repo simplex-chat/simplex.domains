@@ -662,6 +662,7 @@ html:not(.theming) .notice.name-check { transition: background-color 200ms, bord
 .code-display .masked { color: var(--ink-soft); }
 .code-buttons { display: flex; gap: 6px; }
 .screen-body > .ref { text-align: center; }
+.name-key .bad { color: var(--danger-fg); }
 .card.use { display: grid; gap: 12px; }
 .card.use h2 { font: 700 19px/1.3 var(--body); }
 .card.use p { color: var(--ink-soft); }
