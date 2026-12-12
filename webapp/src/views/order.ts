@@ -685,7 +685,6 @@ function buildPayCrypto(s: OrderState, signal: AbortSignal): HTMLElement {
     insteadLine(inv),
     turnOff(payDetails, nameTaken()),
     keepNote(),
-    partial ? nameKey(s) : null,
     // a wait the tab is in shows why the link does nothing until it is over
     actionNote(s, partial ? null : signal))
 }
