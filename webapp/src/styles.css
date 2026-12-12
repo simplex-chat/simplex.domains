@@ -339,8 +339,8 @@ html.dark .cd-big { color: oklch(0.97 0.014 260); }
 .screen.step:not(:has(> .actions-row)) { grid-template-rows: auto minmax(0, 1fr); }
 /* the card page is as tall as its content, so Pay and what follows it stay under Stripe's form as the form grows */
 .screen.step:has(> .screen-body > .stripe) { height: auto; grid-template-rows: auto; }
-/* a step grows under its content to hold a name code's QR, shown under everything */
-.screen.step:has(> .screen-body > .code-qr svg) { height: auto; min-height: calc(var(--step-h) + var(--screen-top)); }
+/* a step grows under its content to hold a name key's QR, shown under everything, or a name key shown on a paid order's page */
+.screen.step:is(:has(> .screen-body > .code-qr svg), :has(> .screen-body > .name-key > div:not([hidden]))) { height: auto; min-height: calc(var(--step-h) + var(--screen-top)); }
 /* Check your order and a crypto payment grow under content that does not fit their frame */
 .screen.step:is(:has(> .screen-body > .mid > .above), :has(> .screen-body > .card.pay)) { height: auto; min-height: calc(var(--step-h) + var(--screen-top)); }
 /* a crypto payment's content fits down to the frame's foot, or down to 12 px above its link; its empty status takes no room */

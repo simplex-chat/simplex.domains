@@ -287,7 +287,7 @@ test("a double click acts once, whatever the redrawn page puts under the pointer
   await search(page, uniqueLabel("dbl"))
   await page.getByRole("button", { name: "Register" }).dblclick()
   await expect(page.getByRole("heading", { name: LINKS_HEADING })).toBeVisible()
-  // the second click did not go on to the name code step, nor into a link field
+  // the second click did not go on past the links step, nor into a link field
   expect(new URL(page.url()).hash).toBe("#/checkout/links")
   await expect(onStep(page).getByRole("textbox", { name: "Link", exact: true })).not.toBeFocused()
   await expect(onStep(page).getByRole("button", { name: "Skip for now" })).toBeEnabled()

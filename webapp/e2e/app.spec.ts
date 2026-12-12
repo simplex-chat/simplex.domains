@@ -120,7 +120,7 @@ test("Add to Your names keeps its place while it reads the code's orders, saying
   const busy = await recordedFrames<[number, string]>(page)
   expect(busy.length, "frames drawn while it looked").toBeGreaterThan(0)
   expect([...new Set(busy.map(([at]) => at))], "the button's top while it looked").toEqual([Math.round(top)])
-  expect([...new Set(busy.map(([, words]) => words))]).toEqual(["Finding the code's orders…"])
+  expect([...new Set(busy.map(([, words]) => words))]).toEqual(["Finding the name key's orders…"])
 })
 
 test("on a phone, Forget's question glides into view rather than jumping there", async ({ page, browserName }) => {

@@ -194,7 +194,7 @@ const masked = (code: string) => code.split("-").map((group, i) => i ? MASK.repe
 // each Show and Hide.
 export function codeDisplay(code: string, testId?: string, hidden = false, onShown?: (shown: boolean) => void): HTMLElement {
   const text = el("span", { class: "code-text", "data-testid": testId }, ...(hidden ? [masked(code)] : codeText(code)))
-  const buttons = el("span", { class: "code-buttons" }, copyButton(code, "field-copy", "Copy code"))
+  const buttons = el("span", { class: "code-buttons" }, copyButton(code, "field-copy", "Copy key"))
   if (hidden) {
     const show = el("button", { class: "field-copy", type: "button", onclick: () => {
       const shown = text.classList.contains("masked")
