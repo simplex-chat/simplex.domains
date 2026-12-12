@@ -18,7 +18,7 @@ const COMMUNITY_LABEL = "bakers"
 const TAKEN_COMMUNITY = "bakehouse"
 const ACCEPT_WORDS = "I accept the Names Conditions and will use this name to benefit its community."
 const PLAIN_WORDS = "I accept the SimpleX Names Conditions of Use."
-const TERMS_CHANGED = "The Names Conditions changed. Please accept them to continue."
+const TERMS_CHANGED = "Please accept the updated Names Conditions."
 // what the popup says of every community name after what the name is for
 const POPUP_END = "Whoever controls it agrees to use it to benefit this community, not as the brand of one person or business."
 // what the tests put a name on the list for

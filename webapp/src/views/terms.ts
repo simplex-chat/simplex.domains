@@ -3,7 +3,7 @@ import { el, icon, line, nameText, nameTitle } from "../dom.ts"
 import { blocksOf, spansOf } from "../markdown.ts"
 import { POPUP_TITLE, showPopup } from "./shell.ts"
 
-const TERMS_CHANGED = "The Names Conditions changed. Please accept them to continue."
+const TERMS_CHANGED = "Please accept the updated Names Conditions."
 const INFO_KEY = "community-info"
 const TERMS_KEY = "community-terms"
 export const CANT_SHOW = "The Names Conditions can't be shown now. Try again in a moment."
@@ -87,7 +87,7 @@ export function termsChecks(a: Agreement, agree: (agreed: boolean) => void, acce
 }
 
 export function termsChangedLine(focus: string): HTMLElement {
-  const notice = line("warn", "alert", TERMS_CHANGED)
+  const notice = line("", "info", TERMS_CHANGED)
   notice.tabIndex = -1
   notice.dataset.focus = focus
   return notice
