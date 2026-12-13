@@ -138,7 +138,7 @@ test("a phone's header is the symbol and a menu button, whose menu over the page
   await button.click()
   const menu = page.getByRole("navigation", { name: "Menu" })
   await expect(menu).toBeVisible()
-  await expect(menu.getByRole("link")).toHaveText(["Find a name", "Check your code", "Your names", "Invest on Wefunder", "Trademark owners", "simplex.chat/contact"])
+  await expect(menu.getByRole("link")).toHaveText(["Find a name", "Check your code", "Your names", "Invest on Wefunder", "Trademark owners", "About"])
   await shot(page, "N0-phone-menu")
   // a capture leaves the window a laptop's
   await page.setViewportSize(PHONE)
@@ -189,7 +189,7 @@ test("a field's placeholder reads at the contrast of body text in either theme",
 })
 
 // the open menu's items, in their order
-const MENU_ITEMS = ["Find a name", "Check your code", "Your names", "Invest on Wefunder", "Trademark owners", "simplex.chat/contact", "Dark theme"]
+const MENU_ITEMS = ["Find a name", "Check your code", "Your names", "Invest on Wefunder", "Trademark owners", "About", "Dark theme"]
 // the name of what has focus, and whether the open menu is the topmost thing at its middle, as a reader would see it
 const focused = (page: Page) => page.evaluate(() => {
   const at = document.activeElement as HTMLElement

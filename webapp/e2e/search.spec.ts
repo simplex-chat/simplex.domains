@@ -83,7 +83,7 @@ test("the window holds the home down to its invest note, with the footer below t
       .toEqual({ invest: viewport.height, footer: viewport.height, scroll: viewport.height })
   }
   await expect(page.locator("body > .invest").getByRole("link", { name: "Learn more on Wefunder" })).toHaveAttribute("href", /^https:\/\/wefunder\.com\/simplex\.chat/)
-  await expect(page.locator("body > footer").getByRole("link")).toHaveText(["Trademark owners", "Privacy policy", "simplex.chat/contact"])
+  await expect(page.locator("body > footer").getByRole("link")).toHaveText(["Trademarks", "Privacy", "About"])
 })
 
 test("the search is one pill with Search inside it, and each answer is one row of one height, on a laptop and on a phone", async ({ page }) => {
@@ -218,9 +218,9 @@ test("without storage the order still registers", async ({ browser, request }) =
   await context.close()
 })
 
-test("the footer's Trademark owners link opens the trademark page", async ({ page }) => {
+test("the footer's Trademarks link opens the trademark page", async ({ page }) => {
   await page.goto("/register")
-  await page.locator("body > footer").getByRole("link", { name: "Trademark owners" }).click()
+  await page.locator("body > footer").getByRole("link", { name: "Trademarks" }).click()
   await expect(page.getByRole("heading", { name: "Trademark owners" })).toBeVisible()
   expect(new URL(page.url()).hash).toBe("#/trademarks")
 })

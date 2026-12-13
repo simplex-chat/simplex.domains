@@ -44,7 +44,7 @@ function pathPages(): Plugin {
     generateBundle(_, bundle) {
       const shell = bundle["index.html"]
       if (shell?.type !== "asset") return this.error("the build has no index.html")
-      for (const page of PATH_PAGES) this.emitFile({ type: "asset", fileName: `${page}.html`, source: shell.source })
+      for (const page of [...PATH_PAGES, "404"]) this.emitFile({ type: "asset", fileName: `${page}.html`, source: shell.source })
     },
   }
 }
