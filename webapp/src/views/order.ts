@@ -1,6 +1,6 @@
 // An order's page (?order=<invoice>) or a code registration's (?registration=<id>): payment, registration, and every ending.
 import * as api from "../api.ts"
-import { loadedSite, namesSite, readSite, refreshSale, saleOf } from "../config.ts"
+import { loadedSite, namesSite, readSite } from "../config.ts"
 import { alertBox, announce, btn, codeDisplay, copyButton, el, gradName, icon, type Kid, link, nameCodeQr, nameText, refill, setAction, tippedAction, type Tone, waitOut, withTip } from "../dom.ts"
 import * as flow from "../flow.ts"
 import { bonusDays, bonusHint, clock, dateOf, dollars, freeDays, methodName, SEP, termEnd, timeOf } from "../format.ts"
@@ -20,7 +20,6 @@ import { hasLinks, linksAction } from "../screens/names.ts"
 import * as session from "../session.ts"
 import * as store from "../store.ts"
 import { type MountedCard, mountCard, publishableKey } from "../stripe.ts"
-import { saleWords } from "./chrome.ts"
 import { CODES_ONLY_LINE, CODES_ONLY_TITLE } from "./codes.ts"
 import { linkChat } from "./links.ts"
 import { NAME_KEY_NOTE, seenRegistered } from "./names.ts"
@@ -417,19 +416,8 @@ function withMethodNote(s: OrderState): OrderState {
   return s.note || !offMethods().includes(method) ? s : { ...s, note: unavailableNote(method, s.record?.label ?? "") }
 }
 
-function waitingNote(s: OrderState): [string, string, string] {
-  const words = saleWords(saleOf(loadedSite()))
-  if (s.view!.phase.type !== "waiting" || !words) return ["", "", ""]
-  return [words.lead, words.time, words.time ? "." : ""]
-}
-
 function buildWaiting(s: OrderState, signal: AbortSignal): HTMLElement {
   const phase = s.view!.phase
-  const parts = [el("span", {}), el("span", { class: "time" }), el("span", {})]
-  const tick = () => waitingNote(s).forEach((text, i) => { if (parts[i].textContent !== text) parts[i].textContent = text })
-  tick()
-  const timer = setInterval(tick, 1000)
-  signal.addEventListener("abort", () => clearInterval(timer), { once: true })
   holdEnds(signal)(s.hold !== null)
   const record = s.record!
   const method = s.view!.payment.type === "invoice" ? s.view!.payment.method : null
@@ -445,7 +433,7 @@ function buildWaiting(s: OrderState, signal: AbortSignal): HTMLElement {
       orderCardOf({ label: record.label, tld: readSite().tld, community: s.view!.community, links: record, years: api.termYears(s.view!.community, s.view!.years), termStart: readSite().termStart,
         total: dollars(s.view!.price), hint: null }),
       method && el("section", { class: "pay-with" }, methodRadios(method, off, disabled, choose)),
-      el("div", { class: "queue" }, phase.type !== "waiting" && el("p", { class: "queue-place" }, "The invoice is being prepared"), el("p", {}, ...parts),
+      el("div", { class: "queue" }, phase.type !== "waiting" && el("p", { class: "queue-place" }, "The invoice is being prepared"),
         el("p", { class: "lead" }, "Please keep this page open, the invoice will be shown here."))),
     actionNote(s, signal),
     referenceLine(s.view!.id))
@@ -978,7 +966,6 @@ async function cancelWaiting(): Promise<void> {
   try {
     await api.cancelWaiting(heldSigner(), record.registrationId)
     answer(gen, { type: "cancel-answered" })
-    void refreshSale()
     reread(gen)
   } catch (e) {
     if (e instanceof api.ApiError) store.updateOrder(record.registrationId, { cancelled: false })
@@ -1094,7 +1081,7 @@ async function placeAgain(gen: number, record: store.OrderRecord, signed: Return
   const terms = termsOrAsk(gen, record, signed, quote)
   if (terms === null) return
   const built = await flow.orderRequest(flow.draftAgain(record, quote, terms, method))
-  const res = await api.createOrder(flow.signerOf(record.ownerCode), built.request, method, price, readSite().chainId, session.testing())
+  const res = await api.createOrder(flow.signerOf(record.ownerCode), built.request, method, price, readSite().chainId)
   const ids = res.type === "invoice" ? { invoiceId: res.invoice.invoiceId, registrationId: res.invoice.registration.id } : { invoiceId: null, registrationId: res.registrationId }
   const next = store.orderUrl(ids)
   // the old record is the stored owner code until the new one is stored too

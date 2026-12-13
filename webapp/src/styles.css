@@ -120,7 +120,7 @@ html.dark {
 html { background: var(--page-color); }
 /* the window holds the header, the page and the invest note; the footer is below the fold, as the badges store's */
 body { --footer-h: 78px; position: relative; isolation: isolate; min-height: calc(100dvh + var(--footer-h)); display: grid;
-  grid-template: "header" auto "moved" auto "sale" auto "main" 1fr "invest" auto "footer" var(--footer-h);
+  grid-template: "header" auto "moved" auto "main" 1fr "invest" auto "footer" var(--footer-h);
   font: 500 var(--fs-body)/1.5 var(--body); color: var(--ink);
   -webkit-font-smoothing: antialiased; text-rendering: optimizeLegibility; text-wrap: pretty; }
 /* the two themes' grounds, one over the other, so a switch of theme fades between them */
@@ -197,32 +197,16 @@ html.framed body > main:empty { min-height: calc(var(--step-h) + var(--screen-to
 
 .moved { grid-area: moved; padding: 12px clamp(16px, 3.4vw, 44px); font-size: var(--fs-small); text-align: center; }
 .own-tab { padding: 24px 16px; text-align: center; }
-.sale-line { grid-area: sale; margin: 0; padding: 10px clamp(16px, 3.4vw, 44px); font-size: var(--fs-small); font-variant-numeric: tabular-nums; text-align: center; }
-body:has(> main > .home) > .sale-line { display: none; }
 .screen:has(> .screen-body .queue) .screen-head h1 { grid-column: 1 / -1; }
 .queue { display: grid; gap: 6px; justify-items: center; text-align: center; font-variant-numeric: tabular-nums; }
 .queue p { margin: 0; }
 .queue-place { font-size: var(--fs-h2); font-weight: 700; }
 
-.cd-clock { --colon: rgba(0, 83, 208, .28); }
-html.dark .cd-clock { --colon: rgba(112, 240, 249, .34); }
-.cd-headline, .cd-clock { flex: none; animation: cd-rise .6s cubic-bezier(.2, .7, .2, 1) both; }
-.cd-clock { animation-delay: .08s; }
+.cd-headline { flex: none; animation: cd-rise .6s cubic-bezier(.2, .7, .2, 1) both; }
 @keyframes cd-rise { from { opacity: 0; transform: translateY(16px); } to { opacity: 1; transform: none; } }
 .cd-headline { display: flex; flex-direction: column; align-items: center; width: 100%; max-width: 600px; margin-inline: auto; container-type: inline-size; }
 .cd-headline h1 { font-size: clamp(28px, 10.3cqw, 66px); line-height: 1.02; letter-spacing: -.025em; font-kerning: none; white-space: nowrap; }
 .cd-sub { font-weight: 500; font-size: clamp(11px, 3.92cqw, 26px); margin-top: 3cqw; font-kerning: none; white-space: nowrap; color: var(--ink-soft); }
-.cd-clock { display: flex; flex-direction: column; align-items: center; gap: clamp(10px, 1.5vh, 18px); width: 100%; max-width: 1100px; margin-inline: auto; }
-.cd-count { display: flex; align-items: center; justify-content: space-between; gap: clamp(4px, 1vw, 16px); padding-bottom: clamp(30px, 4vh, 46px); width: 100%; }
-.cd-grp { position: relative; display: flex; justify-content: center; }
-.cd-big { font: 700 var(--fs-count)/.9 var(--display); letter-spacing: -.03em; font-variant-numeric: tabular-nums; font-feature-settings: "tnum" 1; }
-html.dark .cd-big { color: oklch(0.97 0.014 260); }
-.cd-lbl { position: absolute; top: 100%; left: 50%; transform: translateX(-50%); margin-top: clamp(10px, 1.5vh, 18px); font-weight: 600; font-size: var(--fs-label); letter-spacing: .18em; text-transform: uppercase; color: var(--ink-soft); }
-.cd-sep { display: flex; flex-direction: column; justify-content: center; gap: clamp(7px, 1.5vw, 16px); }
-.cd-sep i { width: clamp(6px, 1.1vw, 12px); aspect-ratio: 1; border-radius: 50%; background: var(--colon); display: block; }
-.cd-saleline, .cd-line { font-weight: 600; font-size: var(--fs-label); letter-spacing: .18em; text-transform: uppercase; color: var(--ink-soft); }
-.cd-line { font-variant-numeric: tabular-nums; }
-.cd-line b { color: var(--ink); font-weight: 700; letter-spacing: .06em; }
 
 /* the primary button, a field's companion at a control's height, its width its label's */
 .btn { --spin: var(--primary-ink); position: relative; display: inline-flex; align-items: center; justify-content: center; gap: 8px; height: var(--control-h);
@@ -316,17 +300,7 @@ html.dark .cd-big { color: oklch(0.97 0.014 260); }
 /* the home, as the direction 1 mockup: the headline under the header, the search, and below it the room its answers take,
    kept from the start; an answer taller than the room grows it downwards, so nothing above it moves */
 .home { --room: 156px; flex: 1 0 auto; display: flex; flex-direction: column; align-items: center; padding: 32px 16px; text-align: center; }
-.home :is(.cd-headline, .cd-clock) { animation: none; }
-.home .cd-clock { --cd-fixed: 75px; --fs-count: clamp(28px, min(12vw, (100cqh - var(--cd-fixed)) / .9), 72px); --fs-label: clamp(12px, 1.6vw, 13px); flex: 1 0 auto; justify-content: flex-end; gap: 6px; min-height: 57px; max-width: 560px; padding-top: 8px; container-type: size; }
-.home .cd-count { padding-bottom: 22px; }
-.home .cd-lbl { margin-top: 6px; }
-.home .cd-sep { gap: calc(var(--fs-count) * .15); }
-.home .cd-sep i { width: max(6px, calc(var(--fs-count) * .11)); }
-.cd-line { display: none; }
-@container (max-height: 100px) or ((max-height: 115px) and (max-width: 488px)) {
-  .home .cd-clock > :is(.cd-saleline, .cd-count) { display: none; }
-  .home .cd-line { display: block; }
-}
+.home .cd-headline { animation: none; }
 .home > .notice { width: 100%; max-width: var(--column); margin-top: 24px; }
 .search { width: 100%; max-width: var(--column); display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; margin-top: 36px; text-align: left; }
 .search-field { padding: 0 5px 0 20px; }
@@ -739,7 +713,6 @@ a[aria-disabled="true"] { opacity: .6; cursor: default; }
   .invest { padding-bottom: 20px; }
   .actions-row > :is(.btn, .tip-slot) { width: 100%; min-width: 0; }
   .home { --room: 178px; padding-top: 48px; }
-  .home .cd-clock { --cd-fixed: 91px; }
   .search { margin-top: 28px; }
   /* an available name takes its own line, its price and Register under it */
   .row.buy { flex-wrap: wrap; row-gap: 10px; padding-block: 14px; }

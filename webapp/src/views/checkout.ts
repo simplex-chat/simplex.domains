@@ -1,7 +1,7 @@
 // The checkout's steps: the links the name opens, a community name's community terms, and Check your order with how it
 // pays, and Pay.
 import * as api from "../api.ts"
-import { loadedSite, refreshSale } from "../config.ts"
+import { loadedSite } from "../config.ts"
 import { alertBox, announce, btn, el, line, link, nameText, setAction, tippedAction } from "../dom.ts"
 import * as flow from "../flow.ts"
 import { dollars, methodName } from "../format.ts"
@@ -423,11 +423,10 @@ async function sendOrder(): Promise<void> {
         store.saveOrder({ ...flow.recordFor(draft, built, "code", 0, { registrationId: res.registrationId, invoiceId: null }), years: c.code.years, prepaidCode: c.code.display })
         return done(store.orderUrl({ invoiceId: null, registrationId: res.registrationId }))
       }
-      const res = await api.createOrder(flow.signerOf(draft.ownerCode), built.request, method, c.price, c.chain.chainId, session.testing())
+      const res = await api.createOrder(flow.signerOf(draft.ownerCode), built.request, method, c.price, c.chain.chainId)
       const ids = res.type === "invoice" ? { registrationId: res.invoice.registration.id, invoiceId: res.invoice.invoiceId } : { registrationId: res.registrationId, invoiceId: null }
       const paidBy = res.type === "invoice" ? flow.paidWith(res.invoice) : { method, paid: c.price }
       store.saveOrder({ ...flow.recordFor(draft, built, paidBy.method, paidBy.paid, ids), years: c.years })
-      if (res.type === "waiting") void refreshSale()
       done(store.orderUrl(ids))
     } catch (e) {
       if (!(e instanceof api.ApiError && e.code === "order_exists")) throw e
