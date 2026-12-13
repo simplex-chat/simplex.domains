@@ -1,10 +1,8 @@
 export type View = "home" | "search" | "checkout" | "order" | "names" | "edit" | "trademarks" | "code" | "cancel"
 export type CheckoutStep = "links" | "community" | "review"
-export type Panel = "invest" | "trademarks" | "updates"
 
 export const EDIT_PATH = /^\/edit\/([\w-]+)$/
 const CHECKOUT_PATH = /^\/checkout(?:\/(links|community)|\/code)?$/
-const PANELS: readonly string[] = ["invest", "trademarks", "updates"] satisfies Panel[]
 
 export const HOME_URL = "/"
 export const SEARCH_URL = "/register"
@@ -14,8 +12,6 @@ const PATH_PAGE = new RegExp(`^/(${PATH_PAGES.join("|")})$`)
 export const IN_PAGE_LINK = new RegExp(`^/($|#|\\?|(${PATH_PAGES.join("|")})($|#))`)
 export const routePath = (pathname: string, hashPath: string) => hashPath === "" ? PATH_PAGE.exec(pathname)?.[0] ?? "" : hashPath
 export const searchUrl = (params: URLSearchParams) => `${SEARCH_URL}#?${params}`
-export const panelOf = (path: string): Panel | null => PANELS.includes(path) ? path as Panel : null
-export const panelUrl = (panel: Panel) => `#${panel}`
 
 export function viewOf(query: URLSearchParams, path: string): View {
   if (query.get("order") || query.get("registration")) return "order"

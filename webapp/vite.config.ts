@@ -5,7 +5,6 @@ import { PATH_PAGES } from "./src/screens/routes.ts"
 import { serviceWorker } from "./sw/plugin.ts"
 
 const MOCK = process.env.MOCK_URL ?? "http://127.0.0.1:8099"
-const SIGNUP_ORIGIN = "https://chat.us2.list-manage.com"
 const ANALYTICS_ORIGIN = "https://api.simplex.chat"
 
 const INLINE_SCRIPT = /<script>([\s\S]*?)<\/script>/g
@@ -19,7 +18,7 @@ const policyOf = (html: string, apiOrigin: string) => [
   "img-src 'self' data: https://*.stripe.com",
   "style-src 'self'",
   "base-uri 'none'",
-  `form-action ${SIGNUP_ORIGIN}`,
+  "form-action 'none'",
 ].join("; ")
 
 function sitePage(apiOrigin: string): Plugin {
@@ -44,7 +43,7 @@ function pathPages(): Plugin {
     generateBundle(_, bundle) {
       const shell = bundle["index.html"]
       if (shell?.type !== "asset") return this.error("the build has no index.html")
-      for (const page of PATH_PAGES) this.emitFile({ type: "asset", fileName: `${page}.html`, source: shell.source })
+      for (const page of [...PATH_PAGES, "404"]) this.emitFile({ type: "asset", fileName: `${page}.html`, source: shell.source })
     },
   }
 }

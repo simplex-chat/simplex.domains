@@ -554,12 +554,8 @@ const signingTerms = (sent: Promise<unknown>, chainId: number) => sent.catch((e:
 
 export type Ordered = { type: "invoice"; invoice: InvoiceView } | { type: "waiting"; registrationId: string }
 
-// the testing token, and the time from which test orders get invoices, at once without one
-export interface Testing { token: string; opensAt?: number }
-
-export const createOrder = (signer: Signer, order: SentOrder, method: Method, price: number, chainId: number, testing: Testing | null = null) =>
-  checked<Record<string, unknown>>(signingTerms(names(signer, { type: "order", order: orderFields(order), method, price, reveal: order.reveal,
-    ...(testing ? { testingToken: testing.token, ...(testing.opensAt === undefined ? {} : { testingOpensAt: testing.opensAt }) } : {}) }), chainId),
+export const createOrder = (signer: Signer, order: SentOrder, method: Method, price: number, chainId: number) =>
+  checked<Record<string, unknown>>(signingTerms(names(signer, { type: "order", order: orderFields(order), method, price, reveal: order.reveal }), chainId),
     (a) => isInvoice(a) || (isText(a.registrationId) && Object.keys(a).length === 1))
     .then((a): Ordered => isInvoice(a) ? { type: "invoice", invoice: clampDue(a as unknown as InvoiceView) } : { type: "waiting", registrationId: a.registrationId as string })
 export const registerWithCode = (signer: Signer, order: SentOrder, code: string, chainId: number) =>

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest"
-import { type CheckoutStep, checkoutStepOf, checkoutUrl, CODE_FROM_ORDER_URL, CODE_URL, EDIT_PATH, editUrl, fromOrder, HOME_URL, IN_PAGE_LINK, panelOf, panelUrl, routePath, SEARCH_URL, searchUrl, type View, viewOf } from "../src/screens/routes.ts"
+import { type CheckoutStep, checkoutStepOf, checkoutUrl, CODE_FROM_ORDER_URL, CODE_URL, EDIT_PATH, editUrl, fromOrder, HOME_URL, IN_PAGE_LINK, routePath, SEARCH_URL, searchUrl, type View, viewOf } from "../src/screens/routes.ts"
 
 describe("viewOf", () => {
   const cases: [string, string, View][] = [
@@ -37,19 +37,12 @@ describe("viewOf", () => {
   }
 })
 
-describe("the home's panels", () => {
-  it("are opened by the countdown's own links, which the home route reads back", () => {
-    for (const panel of ["invest", "trademarks", "updates"] as const) {
-      const path = panelUrl(panel).slice("#".length)
-      expect(panelOf(path)).toBe(panel)
-      expect(viewOf(new URLSearchParams(), path)).toBe("home")
-    }
-    expect(panelOf("")).toBeNull()
-    expect(panelOf("/trademarks")).toBeNull()
-    expect(panelOf("testing"), "the test names' panel, retired; its address opens the home").toBeNull()
+describe("the home", () => {
+  it("is opened by the addresses of the retired panels", () => {
+    for (const path of ["invest", "trademarks", "updates", "testing"]) expect(viewOf(new URLSearchParams(), path)).toBe("home")
   })
 
-  it("leave the home for the search at its own address", () => {
+  it("leaves the home for the search at its own address", () => {
     expect(viewOf(new URLSearchParams(), routePath(HOME_URL, ""))).toBe("home")
     expect(viewOf(new URLSearchParams(), routePath(SEARCH_URL, ""))).toBe("search")
   })

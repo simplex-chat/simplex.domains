@@ -1771,7 +1771,7 @@ export function controlMode(body: Record<string, unknown>): Record<string, unkno
 
 export const modeNow = () => ({ mode: control.mode })
 
-export const siteConfig = (): { stripePublishableKey: null; names: NamesSite } => ({
+export const siteConfig = (): { stripePublishableKey: null; names: NamesSite & { sale?: ReturnType<typeof saleView> } } => ({
   stripePublishableKey: null,
   names: { codesOnly: control.mode === "codes", chainId: deployment.chainId, resolver: deployment.resolver, sponsor: deployment.sponsor, tld: deployment.tld, termStart: TERM_START_S,
     ...(control.sale ? { sale: saleView(control.sale) } : {}), methods: ["card", "btc", "xmr"] },
