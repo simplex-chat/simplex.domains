@@ -1,8 +1,6 @@
 // The header's parts that change: the phone's menu, which its button opens over the page, and the tab's active code.
-import { serviceSeconds } from "../api.ts"
-import { loadedSite, presaleStarted, type Sale, saleOf } from "../config.ts"
 import { el } from "../dom.ts"
-import { dollars, longClock } from "../format.ts"
+import { dollars } from "../format.ts"
 import { CODE_URL, NAMES_URL, PATH_PAGES, routePath, viewOf } from "../screens/routes.ts"
 import { codeCover } from "../screens/search.ts"
 import * as session from "../session.ts"
@@ -12,7 +10,7 @@ import { onDrawn, onPageLeft, refresh } from "./shell.ts"
 const menuButton = () => document.querySelector<HTMLButtonElement>(".menu-button")!
 const menu = () => document.querySelector<HTMLElement>("#menu")!
 const PHONE = "(max-width: 520px)"
-const COVERED = "body > .moved, body > .sale-line, body > main, body > .invest, body > footer"
+const COVERED = "body > .moved, body > main, body > .invest, body > footer"
 
 function setMenu(open: boolean): void {
   menu().hidden = !open
@@ -75,33 +73,6 @@ function markCurrent(): void {
     if (a.getAttribute("href") === here) a.setAttribute("aria-current", "page")
     else a.removeAttribute("aria-current")
   }
-}
-
-export interface SaleWords { lead: string; time: string }
-
-export function saleWords(sale: Sale | undefined): SaleWords | null {
-  if (!sale || !presaleStarted(sale) || sale.open) return null
-  const left = sale.opensAt - serviceSeconds()
-  return left > 0 ? { lead: "Registration opens in ", time: longClock(left) } : { lead: "Registration is opening…", time: "" }
-}
-
-const say = (node: HTMLElement, text: string) => { if (node.textContent !== text) node.textContent = text }
-
-export function saleLine(read: Promise<void>): HTMLElement {
-  const lead = el("span", {})
-  const time = el("span", { class: "time" })
-  const line = el("p", { class: "sale-line" }, lead, time)
-  const tick = () => {
-    const words = saleWords(saleOf(loadedSite()))
-    line.hidden = words === null
-    if (!words) return
-    say(lead, words.lead)
-    say(time, words.time)
-  }
-  tick()
-  void read.then(tick)
-  setInterval(tick, 1000)
-  return line
 }
 
 export function movedLine(site: string): HTMLElement {

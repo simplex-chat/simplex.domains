@@ -25,7 +25,6 @@ All screens: how each one makes people feel, the criterion the language audit ap
 | 17 | checkout-review-codes-only-refused (phone) | The language must be polite: "Please enter …". |
 | 18 | checkout-review-community-popup | Revise the community name popup: the fixed text in src/views/terms.ts `showCommunity` ("Its owner agrees to use it to benefit this community, not as the brand of one person or business.") and the community's description from the service ("This name is for …"). |
 | 20 | order-registering-wait (found by the screenshot test) | A countdown of 10:00 or more overflows its box: `.countdown b` has `min-width: 4ch` (styles.css), and "10:00" is 5 characters, so its last digit draws outside the box. |
-| 21 | order-pay-crypto-cancel-limited, order-pay-crypto-cancel-refused (phone) | At 390 px the notice covers "Cancel this invoice": the step's fixed height lets its content overflow into the actions row (found in the baselines). |
 | 26 | Your names, the row of an invoice closed with nothing received | "Nothing was charged · <date>" (src/views/names.ts `subLine`) is a bad text; reword it. |
 | 27 | checkout-status-too-many (desktop and phone), checkout-select-held | A pink square shows. The screen answers 429 with a 30-second wait, which the page counts down ("Try again in …"), so it is probably the screenshot test's mask over the seconds, as in item 12; to confirm. |
 | 28 | checkout-status-unavailable | Issue to be stated by the user. |

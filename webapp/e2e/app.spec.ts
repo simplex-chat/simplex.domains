@@ -69,7 +69,7 @@ test("offline, the footer scrolls clear of the note, and its last link takes a c
   await context.setOffline(true)
   try {
     await expect(page.locator(".offline-note")).toBeVisible()
-    const lastLink = page.locator("body > footer").getByRole("link", { name: "Trademark owners" })
+    const lastLink = page.locator("body > footer").getByRole("link", { name: "Trademarks" })
     for (const size of NOTE_SIZES) {
       await page.setViewportSize(size)
       // how far each of the footer's items reaches into the note, scrolled to the end once the window has its new
@@ -83,7 +83,7 @@ test("offline, the footer scrolls clear of the note, and its last link takes a c
         return { settled, overlaps: [...document.querySelectorAll("body > footer > *")].map((n) => n.getBoundingClientRect())
           .map((b) => Math.max(0, Math.ceil(Math.min(b.bottom, note.bottom) - Math.max(b.top, note.top)))) }
       }, size)
-      await expect.poll(overlaps, { message: `the footer's items under the note at ${size.width}x${size.height}` }).toEqual({ settled: true, overlaps: [0, 0] })
+      await expect.poll(overlaps, { message: `the footer's items under the note at ${size.width}x${size.height}` }).toEqual({ settled: true, overlaps: [0, 0, 0] })
       // WebKit hit-tests a mouse event against the last frame it drew, so the scroll is drawn first
       await page.evaluate(() => new Promise((drawn) => requestAnimationFrame(() => requestAnimationFrame(drawn))))
       const box = (await lastLink.boundingBox())!

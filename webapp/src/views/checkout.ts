@@ -1,7 +1,7 @@
 // The checkout's steps: the links the name opens, a community name's community terms, and Check your order with how it
 // pays, and Pay.
 import * as api from "../api.ts"
-import { loadedSite, refreshSale } from "../config.ts"
+import { loadedSite } from "../config.ts"
 import { alertBox, announce, btn, el, line, link, nameText, setAction, tippedAction } from "../dom.ts"
 import * as flow from "../flow.ts"
 import { dollars, methodName } from "../format.ts"
@@ -281,11 +281,18 @@ function buildCommunity(s: CheckoutState): HTMLElement {
     communityCheck({ ...c, community, changed: false, tld: c.chain.tld, chainId: c.chain.chainId, disabled: s.sending || !read?.text }, accept, true))
 }
 
+function dappUrl(c: session.Checkout): string {
+  const params = new URLSearchParams({ name: `${c.label}.${c.chain.tld}` })
+  if (c.contact) params.set("simplex.contact", c.contact)
+  if (c.channel) params.set("simplex.channel", c.channel)
+  return `${DAPP_URL}/register#${params}`
+}
+
 function buildReview(s: CheckoutState, signal: AbortSignal): HTMLElement {
   const c = s.checkout
   const blocked = blockedBy(s)
   // the other way to pay ends the note under the methods
-  const eth = el("a", { class: "nowrap", href: DAPP_URL, target: "_blank", rel: "noopener" }, "Pay with ETH")
+  const eth = el("a", { class: "nowrap", href: dappUrl(c), target: "_blank", rel: "noopener" }, "Pay with ETH")
   return screen({ title: "Check your order", back: checkoutUrl(c.community ? "community" : "links"), action: payButton(s, blocked !== null) },
     el("div", { class: "review" }, orderCard(c, s.codesOnly),
       !c.codeError ? null : c.order ? line("bad", "alert", c.codeError) : s.codesOnly ? line("bad", "alert", `${c.codeError} Enter another code.`)
@@ -416,11 +423,10 @@ async function sendOrder(): Promise<void> {
         store.saveOrder({ ...flow.recordFor(draft, built, "code", 0, { registrationId: res.registrationId, invoiceId: null }), years: c.code.years, prepaidCode: c.code.display })
         return done(store.orderUrl({ invoiceId: null, registrationId: res.registrationId }))
       }
-      const res = await api.createOrder(flow.signerOf(draft.ownerCode), built.request, method, c.price, c.chain.chainId, session.testing())
+      const res = await api.createOrder(flow.signerOf(draft.ownerCode), built.request, method, c.price, c.chain.chainId)
       const ids = res.type === "invoice" ? { registrationId: res.invoice.registration.id, invoiceId: res.invoice.invoiceId } : { registrationId: res.registrationId, invoiceId: null }
       const paidBy = res.type === "invoice" ? flow.paidWith(res.invoice) : { method, paid: c.price }
       store.saveOrder({ ...flow.recordFor(draft, built, paidBy.method, paidBy.paid, ids), years: c.years })
-      if (res.type === "waiting") void refreshSale()
       done(store.orderUrl(ids))
     } catch (e) {
       if (!(e instanceof api.ApiError && e.code === "order_exists")) throw e

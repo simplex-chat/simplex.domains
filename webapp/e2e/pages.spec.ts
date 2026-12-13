@@ -22,7 +22,7 @@ test("a build for an API on its own origin orders a name across origins, with no
   page.on("request", (r) => { if (new URL(r.url()).pathname.startsWith("/api/")) asked.add(new URL(r.url()).origin) })
   page.on("console", (m) => { if (m.type() === "error" && /Content.Security.Policy|CORS|Cross-Origin/i.test(m.text())) refused.push(m.text()) })
   await page.goto("/")
-  await expect(page.locator("body > main > .launch")).toBeVisible()
+  await expect(page.getByLabel("Name", { exact: true })).toBeVisible()
   await startOrder(page, uniqueLabel("cors"), { method: "btc" })
   await expect(onStep(page).getByRole("heading", { name: "Pay with Bitcoin" })).toBeVisible()
   expect([...asked], "every API request to the API's origin").toEqual([API_ORIGIN])

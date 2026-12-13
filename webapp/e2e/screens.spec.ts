@@ -39,7 +39,7 @@ function seedPageRandom(seed: string): void {
 
 const countdowns = (page: Page): Locator[] =>
   [page.locator("body > main .time"), page.locator("body > main .countdown b"), page.locator('body > main .sr-only + [aria-hidden="true"] > span'),
-    page.locator("body > main .pay-status .sized > span > span"), page.locator("video"), page.locator("body > main .cd-big"), page.locator("body > main .cd-line b"), page.locator("body > .sale-line .time")]
+    page.locator("body > main .pay-status .sized > span > span"), page.locator("video")]
 
 type Size = typeof SIZES[number][0]
 
@@ -655,7 +655,7 @@ screen(240, "checkout-select-terms-changed", async (r) => {
   await selectReview(r)
   await control(r.request, "general-terms", { text: TERMS_TEXT })
   await press(r.page, "Register with your payment")
-  await shown(r.page, "The Names Conditions changed.")
+  await shown(r.page, "Please accept the updated Names Conditions.")
 })
 const selectionRefusals: [number, string, number, string, Record<string, unknown>?][] = [
   [242, "checkout-select-refused-taken", 409, "name_taken"],
@@ -1014,7 +1014,7 @@ screen(1150, "checkout-community-terms-changed", async ({ page, request, id }) =
   await toReview(page)
   await control(request, "community", { label: id, for: "screens of the names page" })
   await payButton(page).click()
-  await shown(page, "The Names Conditions changed.")
+  await shown(page, "Please accept the updated Names Conditions.")
 })
 screen(1152, "checkout-community-popup-for", async ({ page }) => {
   await communityStep(page, "bakers")
@@ -1293,8 +1293,8 @@ const goneWhileTermsWait = async (r: Reach, gone: Record<string, unknown>, says:
 }
 
 screen(2022, "order-registering-name-registered-meanwhile", (r) =>
-  goneWhileTermsWait(r, registeredTo(OTHER_OWNER, START_S + 2 * YEAR_S), "The Names Conditions changed."))
-screen(2024, "order-registering-name-reserved-meanwhile", (r) => goneWhileTermsWait(r, { found: { type: "reserved" } }, "The Names Conditions changed."))
+  goneWhileTermsWait(r, registeredTo(OTHER_OWNER, START_S + 2 * YEAR_S), "Please accept the updated Names Conditions."))
+screen(2024, "order-registering-name-reserved-meanwhile", (r) => goneWhileTermsWait(r, { found: { type: "reserved" } }, "Please accept the updated Names Conditions."))
 screen(2026, "order-registering-lapsed", async (r) => { await lapsedOrder(r, r.id) })
 screen(2028, "order-lapsed-no-record", async (r) => {
   const { invoiceId } = await lapsedOrder(r, r.id)
@@ -2584,17 +2584,6 @@ screen(3198, "names-balance-ended", async (r) => {
   await faked(r, r.id, { ...failedFor("monthEnded"), balance: BALANCE }, {})
   await yourNames(r.page, [r.id])
 })
-screen(3200, "landing", async ({ page }) => {
-  await page.goto("/")
-  await expect(page.locator("body > main > .launch")).toBeVisible()
-})
-for (const [slot, panel, title] of [[3202, "invest", "Invest to claim your name before launch"], [3204, "trademarks", "Own a trademark?"],
-  [3208, "updates", "Get launch updates"]] as const) {
-  screen(slot, `landing-${panel}`, async ({ page }) => {
-    await page.goto(`/#${panel}`)
-    await expect(page.getByRole("dialog", { name: title })).toBeVisible()
-  })
-}
 screen(3210, "moved-line", async ({ page }) => {
   await page.goto("/register")
   await expect(nameField(page)).toBeVisible()
@@ -2605,8 +2594,7 @@ screen(3210, "moved-line", async ({ page }) => {
   await expect(page.locator("body > .moved")).toBeVisible()
 })
 const QUEUE_HEADING = "Your order is in the queue"
-const presale = (r: Reach, opensIn = 3600, saleOn = true) =>
-  control(r.request, "sale", { start: r.now + opensIn, presaleHours: 24, saleOn, token: null })
+const presale = (r: Reach) => control(r.request, "sale", { start: r.now + 3600, presaleHours: 24, saleOn: true, token: null })
 const queued = async (r: Reach) => {
   await presale(r)
   await search(r.page, r.id)
@@ -2615,30 +2603,10 @@ const queued = async (r: Reach) => {
   await payButton(r.page).click()
   await r.page.waitForURL(/\?registration=/)
   await heading(r.page, QUEUE_HEADING)
-  await expect(r.page.locator("body > .sale-line")).toHaveText(/^Registration opens in [\d:]+$/)
 }
-screen(3212, "presale-home", async (r) => {
-  await presale(r)
-  await r.page.goto("/")
-  await expect(nameField(r.page)).toBeVisible()
-  await expect(r.page.locator(".home .cd-clock")).toBeVisible()
-  await expect(r.page.locator("body > .sale-line")).toBeHidden()
-})
-screen(3213, "presale-home-waiting", async (r) => {
-  await queued(r)
-  await r.page.locator("body > header a.brand").click()
-  await expect(r.page.locator(".home .cd-clock")).toBeVisible()
-  await expect(r.page.locator(".home")).not.toContainText("waiting")
-})
 screen(3214, "presale-queue", async (r) => {
   await queued(r)
   await shown(r.page, "Please keep this page open, the invoice will be shown here.")
-})
-screen(3216, "presale-queue-opening", async (r) => {
-  await queued(r)
-  await presale(r, -60, false)
-  await r.page.reload()
-  await shown(r.page, "Registration is opening…")
 })
 screen(3218, "presale-queue-closed", async (r) => {
   await queued(r)
@@ -2649,7 +2617,6 @@ screen(3219, "presale-queue-cancelled", async (r) => {
   await queued(r)
   await press(r.page, "Cancel this order")
   await shown(r.page, "Nothing was paid for it.")
-  await expect(r.page.locator("body > .sale-line")).not.toContainText("order waiting")
 })
 screen(3220, "names-row-queue", async (r) => {
   await queued(r)
@@ -2669,20 +2636,7 @@ screen(3225, "names-row-queue-cancelled", async (r) => {
   await queued(r)
   await press(r.page, "Cancel this order")
   await shown(r.page, "Nothing was paid for it.")
-  await expect(r.page.locator("body > .sale-line")).not.toContainText("order waiting")
   await yourNames(r.page, [r.id])
-})
-screen(3226, "presale-home-answer", async (r) => {
-  await presale(r)
-  await search(r.page, r.id)
-  await expect(r.page.getByRole("button", { name: "Register" })).toBeVisible()
-  await expect(r.page.locator(".home .cd-clock")).toBeVisible()
-})
-screen(3227, "presale-home-opening", async (r) => {
-  await presale(r, -60, false)
-  await r.page.goto("/")
-  await expect(nameField(r.page)).toBeVisible()
-  await expect(r.page.locator(".home .cd-clock")).toBeHidden()
 })
 screen(3228, "cancel-form", async ({ page }) => {
   await page.goto("/cancel")
