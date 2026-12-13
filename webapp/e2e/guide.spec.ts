@@ -1,5 +1,5 @@
 import { expect, type Page, type Route } from "@playwright/test"
-import { mkdirSync } from "node:fs"
+import { mkdirSync, readFileSync } from "node:fs"
 import {
   channelLink, checkoutOwnerCode, codeField, contactLink, contractsOwnerPrices, control, FLAT_BACKGROUND, fixedState, fontsLoaded, LINKS_HEADING, linksToReview, okPreview, onStep, oraclePrices,
   payButton, previewsShown, REGISTRATION_MS, SCREENSHOTS, search, seedPageRandom, test, waitRegistered,
@@ -15,6 +15,7 @@ const CHANNEL_LINK = channelLink("MyChannel")
 const PREVIEWS = { contact: okPreview("contact", "My Store"), channel: okPreview("channel", "My Channel", { publicMemberCount: 1204 }) }
 const PRODUCTION_PRICES = { base: 5000n, exceptions: [] }
 const CODE_VERDICT = "Use this code to register a free name with 8 or more letters, for 2 years."
+const FLAT_STYLE = readFileSync(FLAT_BACKGROUND, "utf8")
 
 const kindOf = (link: string) => link.includes("/c#") ? "channel" : "contact"
 
@@ -28,7 +29,7 @@ async function namedChats(route: Route): Promise<void> {
 async function capture(page: Page, name: string): Promise<void> {
   await fontsLoaded(page)
   await page.mouse.move(0, 0)
-  await page.screenshot({ path: `${GUIDE_SCREENS}/${name}.png`, animations: "disabled", stylePath: FLAT_BACKGROUND })
+  await page.screenshot({ path: `${GUIDE_SCREENS}/${name}.png`, animations: "disabled", style: FLAT_STYLE })
 }
 
 const press = (page: Page, name: string) => onStep(page).getByRole("button", { name, exact: true }).click()
