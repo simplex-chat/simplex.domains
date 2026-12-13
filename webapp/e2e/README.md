@@ -39,7 +39,7 @@ A new state takes the next free time slot in `screens.spec.ts`; states run in th
 
 ## Guide
 
-`guide.spec.ts` walks the steps of the user guide, simplex-chat `docs/guide/register-simplex-name.md`, with the names `mystore` and `mychannel`. It fails when a button or a heading that the guide names is missing.
+`guide.spec.ts` walks the steps of the user guide, simplex-chat `docs/guide/register-simplex-name.md`, with the names `mystore` and `mychannel`. It fails when a button or a heading that the guide names, on the path it walks, is missing.
 
 - Each image of the guide is written to `screenshots/guide/<image>.png`, at 402×812: the page of an iPhone 17 Pro below its status bar. simplex-chat `scripts/docs/frame-guide-images.py` places it in the phone's frame.
 - The walk runs at a fixed time and seed, as the screens do, so every run draws the same pixels.

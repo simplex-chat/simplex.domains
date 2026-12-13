@@ -32,11 +32,19 @@ async function capture(page: Page, name: string): Promise<void> {
   await page.screenshot({ path: `${GUIDE_SCREENS}/${name}.png`, animations: "disabled", style: FLAT_STYLE })
 }
 
-const press = (page: Page, name: string) => onStep(page).getByRole("button", { name, exact: true }).click()
+async function press(page: Page, name: string): Promise<void> {
+  const button = onStep(page).getByRole("button", { name, exact: true })
+  await expect(button).toBeVisible()
+  await button.click()
+}
 
 async function menuLink(page: Page, name: string): Promise<void> {
-  await page.getByRole("button", { name: "Menu" }).click()
-  await page.locator("#menu").getByRole("link", { name }).click()
+  const menu = page.getByRole("button", { name: "Menu" })
+  await expect(menu).toBeVisible()
+  await menu.click()
+  const link = page.locator("#menu").getByRole("link", { name })
+  await expect(link).toBeVisible()
+  await link.click()
   await expect(onStep(page).getByRole("heading", { name })).toBeVisible()
 }
 
@@ -75,6 +83,7 @@ test("the user guide's screens, with the guide's buttons, at the size of an iPho
     await payButton(page).click()
     await page.waitForURL(/\?order=/)
     const invoiceId = new URL(page.url()).searchParams.get("order")!
+    await expect(onStep(page).getByRole("button", { name: /^Copy / }).first()).toBeVisible()
     await expect(onStep(page).getByRole("link", { name: "Open in wallet" }).first()).toBeVisible()
     await expect(onStep(page).getByRole("button", { name: "Cancel this invoice" })).toBeVisible()
     await control(request, `confirming/${invoiceId}`)
@@ -83,7 +92,13 @@ test("the user guide's screens, with the guide's buttons, at the size of an iPho
     await expect(page.getByTestId("owner-code")).toBeVisible()
     await capture(page, "name-key")
 
+    await menuLink(page, "Your names")
+    const open = page.locator(".list-row", { hasText: `${STORE}.simplex` }).first().getByRole("button", { name: "Open", exact: true })
+    await expect(open).toBeVisible()
+    await open.click()
+    await expect(onStep(page).getByRole("heading", { name: "Confirming your payment" })).toBeVisible()
     await control(request, `settle/${invoiceId}`)
+    await expect(onStep(page).getByRole("heading", { name: `Registering ${STORE}.simplex` })).toBeVisible({ timeout: REGISTRATION_MS })
     await waitRegistered(page, STORE)
     await expect(onStep(page).getByRole("button", { name: "Edit links" })).toBeVisible()
     await capture(page, "registered")
