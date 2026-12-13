@@ -711,6 +711,7 @@ a[aria-disabled="true"] { opacity: .6; cursor: default; }
   .screen-head .lead { grid-row: 3; }
   .screen-head:has(h1 .nt:not(.whole)) { --fs-h1: 22px; }
   .invest { padding-bottom: 20px; }
+  .invest p { font-size: var(--fs-small); }
   .actions-row > :is(.btn, .tip-slot) { width: 100%; min-width: 0; }
   .home { --room: 178px; padding-top: 48px; }
   .search { margin-top: 28px; }
