@@ -281,11 +281,18 @@ function buildCommunity(s: CheckoutState): HTMLElement {
     communityCheck({ ...c, community, changed: false, tld: c.chain.tld, chainId: c.chain.chainId, disabled: s.sending || !read?.text }, accept, true))
 }
 
+function dappUrl(c: session.Checkout): string {
+  const params = new URLSearchParams({ name: `${c.label}.${c.chain.tld}` })
+  if (c.contact) params.set("simplex.contact", c.contact)
+  if (c.channel) params.set("simplex.channel", c.channel)
+  return `${DAPP_URL}/register#${params}`
+}
+
 function buildReview(s: CheckoutState, signal: AbortSignal): HTMLElement {
   const c = s.checkout
   const blocked = blockedBy(s)
   // the other way to pay ends the note under the methods
-  const eth = el("a", { class: "nowrap", href: DAPP_URL, target: "_blank", rel: "noopener" }, "Pay with ETH")
+  const eth = el("a", { class: "nowrap", href: dappUrl(c), target: "_blank", rel: "noopener" }, "Pay with ETH")
   return screen({ title: "Check your order", back: checkoutUrl(c.community ? "community" : "links"), action: payButton(s, blocked !== null) },
     el("div", { class: "review" }, orderCard(c, s.codesOnly),
       !c.codeError ? null : c.order ? line("bad", "alert", c.codeError) : s.codesOnly ? line("bad", "alert", `${c.codeError} Enter another code.`)
