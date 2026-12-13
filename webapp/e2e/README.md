@@ -36,3 +36,20 @@ docker run --rm --network host --ipc host -v "$PWD/..:/work" -w /work/webapp -e 
 ```
 
 A new state takes the next free time slot in `screens.spec.ts`; states run in the order of their slots.
+
+## Guide
+
+`guide.spec.ts` walks the steps of the user guide, simplex-chat `docs/guide/register-simplex-name.md`, with the names `mystore` and `mychannel`. It fails when a button or a heading that the guide names is missing.
+
+- Each image of the guide is written to `screenshots/guide/<image>.png`, at 402×812: the page of an iPhone 17 Pro below its status bar. simplex-chat `scripts/docs/frame-guide-images.py` places it in the phone's frame.
+- The walk runs at a fixed time and seed, as the screens do, so every run draws the same pixels.
+- The oracle quotes $100 for 2 years for every name during the walk, as on simplex.domains, and its prices are set back after it.
+- It runs only in the `guide` project, which exists with `GUIDE=1`. CI runs it in the chromium job, step Guide screens, on the backend of step Screens, and uploads the artifact `guide-screens`.
+
+Locally, with Docker, on a fresh backend:
+
+```
+SLOTS=1 CHAIN_START=1793602800 MIN_COMMITMENT_AGE=5 MOCK_RESEND_MS=1000 ENS_CONTRACTS_DIR=<ens-contracts> dev/start.sh
+docker run --rm --network host --ipc host -v "$PWD/..:/work" -w /work/webapp -e GUIDE=1 -e SLOTS=1 \
+  mcr.microsoft.com/playwright:v1.64.1-noble npx playwright test --project=guide
+```

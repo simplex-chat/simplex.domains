@@ -226,6 +226,8 @@ The tests run with reduced motion, so screens swap at once, except one test in `
 
 `e2e/screens.spec.ts` compares the page in each of its states with committed screenshots; it runs only in the `screens` project, which exists with `SCREENS=1`, in Playwright's Docker image, as `e2e/README.md` says.
 
+`e2e/guide.spec.ts` writes the screens of the user guide to `screenshots/guide/`; it runs only in the `guide` project, which exists with `GUIDE=1`, as `e2e/README.md` says.
+
 With `SHOTS=1` the tests write every screen they reach to `screenshots/` (or `SCREENSHOTS_DIR`), on a desktop and a phone, light and dark; Firefox's and WebKit's go to `screenshots/firefox/` and `screenshots/webkit/`, WebKit's in light only.
 
 The service worker is in the production build only, so `e2e/offline.spec.ts` runs only against it and is skipped otherwise. The build carries the Content-Security-Policy given under Hosting, and a test fails on any violation a page reports. With slot 0 of the backend up, serve the build, which proxies `/api` to slot 0's mock, and point the tests at it from another shell; they then run in one worker:
