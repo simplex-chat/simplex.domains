@@ -1,13 +1,13 @@
 // The router: one page per route, redrawn on navigation.
 import { startAnalytics } from "./analytics.ts"
-import { loadConfig, loadedSite, modeOf, presaleStarted, refreshSale, saleOf } from "./config.ts"
+import { loadConfig, loadedSite, modeOf, refreshSale } from "./config.ts"
 import { el } from "./dom.ts"
 import { pageMode, setPageMode } from "./mode.ts"
 import { setTesting } from "./session.ts"
 import { checkoutStepOf, EDIT_PATH, fromOrder, IN_PAGE_LINK, orderReference, panelOf, routePath, viewOf } from "./screens/routes.ts"
 import { checkoutPage } from "./views/checkout.ts"
 import { movedLine, saleLine, setUpChrome } from "./views/chrome.ts"
-import { countdownPage } from "./views/countdown.ts"
+import { homePanel } from "./views/countdown.ts"
 import { cancelPage, checkCodePage, editPage, historyPage, trademarksPage } from "./views/names.ts"
 import { orderPage } from "./views/order.ts"
 import { searchPage } from "./views/search.ts"
@@ -35,14 +35,12 @@ function render(): void {
   const [hashPath, hashQuery = ""] = location.hash.replace(/^#/, "").split("?")
   const path = routePath(location.pathname, hashPath)
   const view = viewOf(query, path)
-  if (view !== "home" && !configRead) return renderOnRead()
+  if (!configRead) return renderOnRead()
   nextRoute()
   switch (view) {
     case "home": {
-      const sale = saleOf(loadedSite())
-      if (!configRead) renderOnRead()
-      else if (!panelOf(path) && sale && presaleStarted(sale)) return searchPage(new URLSearchParams(hashQuery))
-      return countdownPage(panelOf(path), query, new URLSearchParams(hashQuery))
+      searchPage(new URLSearchParams(hashQuery))
+      return homePanel(panelOf(path), query, new URLSearchParams(hashQuery))
     }
     case "order": return orderPage(query.get("order"), query.get("registration"))
     case "checkout": return checkoutPage(checkoutStepOf(path))

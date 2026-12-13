@@ -109,13 +109,12 @@ test("before the presale a search is by code only, and a testing link opens the 
   await page.waitForURL(/\?order=/, { timeout: 45_000 + INVOICE_MS })
 })
 
-test("the home is the countdown before the presale, and the search from it", async ({ page, request }) => {
+test("the home is the search, by code only before the presale", async ({ page, request }) => {
   await setSale(request, 48 * HOUR)
   await page.goto("/")
-  await expect(page.locator(".launch")).toBeVisible()
+  await expect(page.getByLabel("Name", { exact: true })).toBeDisabled()
   await setSale(request, HOUR)
   await page.goto("/")
-  await expect(page.getByLabel("Name", { exact: true })).toBeVisible()
-  await expect(page.locator(".launch")).toHaveCount(0)
+  await expect(page.getByLabel("Name", { exact: true })).toBeEnabled()
   await shot(page, "presale-home")
 })

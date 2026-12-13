@@ -83,7 +83,7 @@ test("the window holds the home down to its invest note, with the footer below t
       .toEqual({ invest: viewport.height, footer: viewport.height, scroll: viewport.height })
   }
   await expect(page.locator("body > .invest").getByRole("link", { name: "Learn more on Wefunder" })).toHaveAttribute("href", /^https:\/\/wefunder\.com\/simplex\.chat/)
-  await expect(page.locator("body > footer").getByRole("link")).toHaveText(["Trademark owners", "simplex.chat/contact"])
+  await expect(page.locator("body > footer").getByRole("link")).toHaveText(["Trademark owners", "Privacy policy", "simplex.chat/contact"])
 })
 
 test("the search is one pill with Search inside it, and each answer is one row of one height, on a laptop and on a phone", async ({ page }) => {

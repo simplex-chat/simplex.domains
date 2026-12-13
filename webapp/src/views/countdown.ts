@@ -1,9 +1,7 @@
 import { el, icon, type Kid } from "../dom.ts"
-import { externalMark, methodMark } from "../icons.ts"
-import { CODE_URL, HOME_URL, type Panel, panelUrl } from "../screens/routes.ts"
-import { CONTACT_EMAIL, draw, isShown, POPUP_TITLE, redirect, showDialog, SIMPLEX_SUPPORT } from "./shell.ts"
-
-const SALE_START = Date.UTC(2026, 11, 12, 18, 0, 0)
+import { externalMark } from "../icons.ts"
+import { HOME_URL, type Panel } from "../screens/routes.ts"
+import { CONTACT_EMAIL, POPUP_TITLE, redirect, showDialog, SIMPLEX_SUPPORT } from "./shell.ts"
 
 const WEFUNDER = "https://wefunder.com/simplex.chat"
 const DEFAULT_SOURCE = "domains"
@@ -55,32 +53,6 @@ export function clock(secondsLeft: () => number, startsAt: () => number, signal:
       group(minutes, el("span", { class: "cd-lbl" }, "min")), sep(), group(secs, el("span", { class: "cd-lbl" }, "sec"))))
 }
 
-const payButton = (mark: SVGElement, name: string) => el("button", { class: "cd-pay-btn", type: "button", disabled: true }, mark, name)
-
-function countdown(source: string, still: boolean, signal: AbortSignal): HTMLElement {
-  return el("section", { class: still ? "launch still" : "launch" },
-    el("div", { class: "cd-space" }),
-    el("div", { class: "cd-headline" },
-      el("h1", {}, "Your SimpleX domain"),
-      el("p", { class: "cd-sub" }, "One name for your public channel and contact address")),
-    el("div", { class: "cd-space cd-cap" }),
-    clock(() => Math.floor(Math.max(0, SALE_START - Date.now()) / 1000), () => SALE_START, signal),
-    el("div", { class: "cd-space cd-cap" }),
-    el("div", { class: "cd-cta" },
-      el("a", { class: "cd-pill", href: panelUrl("invest") }, "Invest to claim your name"),
-      el("p", { class: "cd-perk" }, "Invest in SimpleX Chat ", el("br", { class: "cd-perk-br" }), "to get a free name for 5 years"),
-      el("a", { class: "cd-code-link", href: CODE_URL }, "Register with code")),
-    el("div", { class: "cd-space" }),
-    el("div", { class: "cd-foot" },
-      el("div", { class: "cd-pay" },
-        el("span", { class: "cd-pay-note" }, "Pay at launch with"),
-        el("div", { class: "cd-pay-row" }, payButton(methodMark("xmr"), "Monero"), payButton(methodMark("btc"), "Bitcoin"), payButton(methodMark("card"), "Card"))),
-      el("div", { class: "cd-links" },
-        outside(wefunder(source), "", "Invest on Wefunder"),
-        el("span", { class: "cd-dot" }, "·"),
-        el("a", { href: panelUrl("trademarks") }, "Trademark owners"))))
-}
-
 const heading = (text: string) => el("h2", { id: POPUP_TITLE }, text)
 const cta = (href: string, text: string) => outside(href, "cd-pill cd-panel-cta", text)
 const panelLink = (href: string, text: string) => outside(href, "cd-panel-link", text, externalMark())
@@ -116,10 +88,8 @@ const showPanel = (panel: Panel, source: string) => showDialog((close) => el("di
   el("button", { class: "cd-close", type: "button", "aria-label": "Close", onclick: close }, icon("close")),
   ...panelKids(panel, source)), () => redirect(`${HOME_URL}${location.search}`))
 
-export function countdownPage(panel: Panel | null, query: URLSearchParams, hashQuery: URLSearchParams): void {
+export function homePanel(panel: Panel | null, query: URLSearchParams, hashQuery: URLSearchParams): void {
   const source = sourceOf(query, hashQuery)
-  const still = isShown("home")
-  draw("home", (signal) => countdown(source, still, signal))
   for (const link of document.querySelectorAll<HTMLAnchorElement>(`a[href^="${WEFUNDER}"]`)) link.href = wefunder(source)
   if (panel) showPanel(panel, source)
 }

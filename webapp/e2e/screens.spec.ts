@@ -2584,13 +2584,9 @@ screen(3198, "names-balance-ended", async (r) => {
   await faked(r, r.id, { ...failedFor("monthEnded"), balance: BALANCE }, {})
   await yourNames(r.page, [r.id])
 })
-screen(3200, "landing", async ({ page }) => {
-  await page.goto("/")
-  await expect(page.locator("body > main > .launch")).toBeVisible()
-})
 for (const [slot, panel, title] of [[3202, "invest", "Invest to claim your name before launch"], [3204, "trademarks", "Own a trademark?"],
   [3208, "updates", "Get launch updates"]] as const) {
-  screen(slot, `landing-${panel}`, async ({ page }) => {
+  screen(slot, `home-panel-${panel}`, async ({ page }) => {
     await page.goto(`/#${panel}`)
     await expect(page.getByRole("dialog", { name: title })).toBeVisible()
   })
