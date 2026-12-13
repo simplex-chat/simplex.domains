@@ -204,8 +204,6 @@ body:has(> main > .home) > .sale-line { display: none; }
 .queue p { margin: 0; }
 .queue-place { font-size: var(--fs-h2); font-weight: 700; }
 
-html.landing body:has(> main:empty) { --footer-h: 0px; }
-html.landing body:has(> main:empty) > :is(.invest, .footer) { display: none; }
 .cd-clock { --colon: rgba(0, 83, 208, .28); }
 html.dark .cd-clock { --colon: rgba(112, 240, 249, .34); }
 .cd-headline, .cd-clock { flex: none; animation: cd-rise .6s cubic-bezier(.2, .7, .2, 1) both; }
