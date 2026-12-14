@@ -779,7 +779,7 @@ function buildClosed(s: OrderState, signal: AbortSignal): HTMLElement {
   holdEnds(signal)(s.hold !== null)
   const replaced = kept === "replaced" ? el("p", { class: "note" }, "What reached this invoice is kept as your balance.") : null
   return outcome({ tone, icon: "alert", title: CLOSED_TITLE, text, reference: inv.invoiceId,
-    extra: [replaced, api.holdsPayment(inv) ? nameKey(s) : null, actionNote(reorders ? withMethodNote(s) : s, reorders ? signal : null)], agreement: reorders ? agreement(s, "reorder") : null,
+    extra: [replaced, actionNote(reorders ? withMethodNote(s) : s, reorders ? signal : null)], agreement: reorders ? agreement(s, "reorder") : null,
     ...kept === "offer" ? balanceActions(s, newInvoiceButton(s, "", reorder)) : { action: closedAction(s, closed) } })
 }
 
@@ -893,7 +893,7 @@ function buildCardUnconfirmed(s: OrderState, signal: AbortSignal): HTMLElement {
   return outcome({ tone: "warn", icon: "alert", title: "Card payment not confirmed", reference: inv.invoiceId,
     text: formFailed ? "The card form did not load, so your card was not charged. Please reload the page."
       : "Please check this page later. If the payment is still not confirmed, enter the card again.",
-    extra: [api.holdsPayment(inv) ? nameKey(s) : null, actionNote(s, reorders ? signal : null)], agreement: reorders ? agreement(s, "reorder") : null, action: cardAction(s, formFailed),
+    extra: actionNote(s, reorders ? signal : null), agreement: reorders ? agreement(s, "reorder") : null, action: cardAction(s, formFailed),
     alt: reorders ? coinLinks(s) : null })
 }
 

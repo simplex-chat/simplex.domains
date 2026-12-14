@@ -6,7 +6,7 @@ import { LINK_MAX_BYTES } from "../src/names.ts"
 import { CARD_FORM_TIMEOUT_MS } from "../src/stripe.ts"
 import {
   addNameCode, blockTimeOf, chainExpiry, channelLink, CHECKOUT_KEY, checkoutOwnerCode, codeField, commandIn, contactLink, enterCodeFromOrder, control, fakeRegisteredName, fillLinks, FIT_SIZES, LINKS_HEADING, MOCK, mockRegistration, NAMES, onCommand, onStep, oracleQuote, payButton, plainRead, previewsShown, REGISTRATION_MS,
-  offCentre, orderOwnerCode, qrText, registeredAnswer, registrationOf, restoreOrder, AGREE, agreeToTerms, linksToReview, search, searchName, shot, shownCode, SLOW_FETCH_MS, startOrder, test, TERMS, toFullReview, toReview, uniqueLabel, waitRegistered, withStripeKey, AVAILABLE_BRIEF, TAKEN_BRIEF,
+  offCentre, orderOwnerCode, qrText, registeredAnswer, registrationOf, restoreOrder, AGREE, agreeToTerms, linksToReview, search, searchName, shot, shownCode, SLOW_FETCH_MS, startOrder, takenOrder, test, TERMS, toFullReview, toReview, uniqueLabel, waitRegistered, withStripeKey, AVAILABLE_BRIEF, TAKEN_BRIEF,
 } from "./helpers.ts"
 
 // the card form these tests pay with is the dev server's stand-in; a production build loads Stripe's own
@@ -443,6 +443,17 @@ test("a paid order's page shows its name key on Show name key, and hides it agai
   await expect(onStep(page).getByText("You need this key to control your name and edit the links. Never share it with us or anybody.")).toBeVisible()
   await page.getByRole("button", { name: "Hide name key" }).click()
   await expect(key).toBeHidden()
+})
+
+test("an ending page shows the name key once the order had started, and none on an invoice paid after it closed", async ({ page, request }) => {
+  await takenOrder(page, request, uniqueLabel("keytaken"))
+  await expect(onStep(page).getByRole("button", { name: "Show name key" })).toBeVisible()
+  const { invoiceId } = await startOrder(page, uniqueLabel("keylate"), { method: "btc" })
+  await control(request, `expire/${invoiceId}`)
+  await expect(onStep(page).getByRole("heading", { name: "Invoice closed" })).toBeVisible()
+  await control(request, `settle/${invoiceId}`)
+  await expect(onStep(page).getByText("The payment was received after the invoice closed")).toBeVisible()
+  await expect(onStep(page).getByRole("button", { name: "Show name key" })).toHaveCount(0)
 })
 
 // where each part of the review stands, which nothing shown over it may change
