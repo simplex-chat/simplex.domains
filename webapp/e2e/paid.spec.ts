@@ -3,6 +3,7 @@ import { walletOf } from "../src/flow.ts"
 import { checksumAddress } from "../src/crypto/wallet.ts"
 import { dateOf } from "../src/format.ts"
 import { LINK_MAX_BYTES } from "../src/names.ts"
+import { CARD_SLOW_MS } from "../src/screens/order.ts"
 import { CARD_FORM_TIMEOUT_MS } from "../src/stripe.ts"
 import {
   addNameCode, blockTimeOf, chainExpiry, channelLink, CHECKOUT_KEY, checkoutOwnerCode, codeField, commandIn, contactLink, enterCodeFromOrder, control, fakeRegisteredName, fillLinks, FIT_SIZES, LINKS_HEADING, MOCK, mockRegistration, NAMES, onCommand, onStep, oracleQuote, payButton, plainRead, previewsShown, REGISTRATION_MS,
@@ -454,6 +455,24 @@ test("an ending page shows the name key once the order had started, and none on 
   await control(request, `settle/${invoiceId}`)
   await expect(onStep(page).getByText("The payment was received after the invoice closed")).toBeVisible()
   await expect(onStep(page).getByRole("button", { name: "Show name key" })).toHaveCount(0)
+})
+
+test("Card payment not confirmed shows the name key only when a payment was held, as Paying by card does", async ({ page, request }) => {
+  for (const held of [false, true]) {
+    const { invoiceId } = await startOrder(page, uniqueLabel(held ? "cardheld" : "cardslow"), { method: "card" })
+    await onStep(page).getByRole("button", { name: /^Pay \$/ }).click()
+    await expect(page.getByText("Waiting for Stripe to confirm")).toBeVisible()
+    await page.evaluate(([id, at]) => {
+      for (const key of Object.keys(localStorage).filter((k) => k.startsWith("simplex-names:order:"))) {
+        const record = JSON.parse(localStorage.getItem(key)!)
+        if (record.invoiceId === id) localStorage.setItem(key, JSON.stringify({ ...record, cardSubmittedAt: at }))
+      }
+    }, [invoiceId, new Date(Date.now() - CARD_SLOW_MS - 60_000).toISOString()] as const)
+    if (held) await control(request, `confirming/${invoiceId}`)
+    await page.reload()
+    await expect(page.getByRole("heading", { name: "Card payment not confirmed" })).toBeVisible()
+    await expect(onStep(page).getByRole("button", { name: "Show name key" }), held ? "a payment held" : "no payment held").toHaveCount(held ? 1 : 0)
+  }
 })
 
 // where each part of the review stands, which nothing shown over it may change
