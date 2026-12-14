@@ -14,7 +14,6 @@ const STORE_LINK = contactLink("MyStore")
 const CHANNEL_LINK = channelLink("MyChannel")
 const PREVIEWS = { contact: okPreview("contact", "My Store"), channel: okPreview("channel", "My Channel", { publicMemberCount: 1204 }) }
 const PRODUCTION_PRICES = { base: 5000n, exceptions: [] }
-const CODE_VERDICT = "Use this code to register a free name with 8 or more letters, for 2 years."
 const FLAT_STYLE = readFileSync(FLAT_BACKGROUND, "utf8")
 
 const kindOf = (link: string) => link.includes("/c#") ? "channel" : "contact"
@@ -103,26 +102,21 @@ test("the user guide's screens, with the guide's buttons, at the size of an iPho
     await expect(onStep(page).getByRole("button", { name: "Edit links" })).toBeVisible()
     await capture(page, "registered")
 
-    const { code } = await control(request, "code", { minLength: 8, years: 2 }) as { code: string }
-    await menuLink(page, "Check your code")
-    await codeField(page).fill(code)
-    await expect(onStep(page).locator(".verdict.ok")).toContainText(CODE_VERDICT)
-    await capture(page, "code")
-
-    await press(page, "Find a name")
-    await page.getByLabel("Name", { exact: true }).fill(CHANNEL)
-    await page.getByLabel("Name", { exact: true }).press("Enter")
-    await expect(onStep(page).locator(".answer .row .name")).toHaveText(`${CHANNEL}.simplex`)
-    await expect(onStep(page).locator(".answer .row")).toContainText("Free")
-    await capture(page, "code-free")
-
+    await search(page, CHANNEL)
     await press(page, "Register")
     await onStep(page).getByRole("textbox", { name: "Link", exact: true }).fill(CHANNEL_LINK)
     await previewsShown(page)
     await expect(onStep(page).getByRole("button", { name: "Add a contact address" })).toBeVisible()
     await press(page, "Continue")
     await linksToReview(page)
-    await press(page, "Register with your code")
+    const bitcoin = page.getByRole("radio", { name: "Bitcoin" })
+    await expect(bitcoin).toBeVisible()
+    await bitcoin.click()
+    await expect(payButton(page)).toBeEnabled()
+    await payButton(page).click()
+    await page.waitForURL(/\?order=/)
+    await expect(onStep(page).getByRole("heading", { name: "Check your order" })).toHaveCount(0)
+    await control(request, `settle/${new URL(page.url()).searchParams.get("order")!}`)
     await waitRegistered(page, CHANNEL)
     await press(page, "Edit links")
     await expect(onStep(page).getByRole("heading", { name: "Edit links" })).toBeVisible()
