@@ -446,9 +446,12 @@ test("a paid order's page shows its name key on Show name key, and hides it agai
   await expect(key).toBeHidden()
 })
 
-test("an ending page shows the name key once the order had started, and none on an invoice paid after it closed", async ({ page, request }) => {
+test("a paid order whose name was taken first shows the name key, as the order had started", async ({ page, request }) => {
   await takenOrder(page, request, uniqueLabel("keytaken"))
   await expect(onStep(page).getByRole("button", { name: "Show name key" })).toBeVisible()
+})
+
+test("a closed invoice's page shows no name key, also once a payment reached it", async ({ page, request }) => {
   const { invoiceId } = await startOrder(page, uniqueLabel("keylate"), { method: "btc" })
   await control(request, `expire/${invoiceId}`)
   await expect(onStep(page).getByRole("heading", { name: "Invoice closed" })).toBeVisible()

@@ -30,7 +30,7 @@ Layout and frames:
   pages show it on Show name key from the point the order started: Confirming your payment once its
   payment is held, and Registering; and so do the endings after them, taken, Paid not registered and
   Not registered. A registered name's page shows it too. Card payment not confirmed shows it when a payment
-  is held, as Paying by card does; the page of an invoice that closed before its payment shows no key.
+  is held, as Paying by card does; a closed invoice's page shows no key.
   Every screen calls it
   "name key", and "code" only a prepaid code.
 - Each step is a frame of one height, as the mockup draws it: 540 px on a laptop and 640 px on a phone.
