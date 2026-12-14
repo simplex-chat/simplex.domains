@@ -3,10 +3,11 @@ import { walletOf } from "../src/flow.ts"
 import { checksumAddress } from "../src/crypto/wallet.ts"
 import { dateOf } from "../src/format.ts"
 import { LINK_MAX_BYTES } from "../src/names.ts"
+import { CARD_SLOW_MS } from "../src/screens/order.ts"
 import { CARD_FORM_TIMEOUT_MS } from "../src/stripe.ts"
 import {
   addNameCode, blockTimeOf, chainExpiry, channelLink, CHECKOUT_KEY, checkoutOwnerCode, codeField, commandIn, contactLink, enterCodeFromOrder, control, fakeRegisteredName, fillLinks, FIT_SIZES, LINKS_HEADING, MOCK, mockRegistration, NAMES, onCommand, onStep, oracleQuote, payButton, plainRead, previewsShown, REGISTRATION_MS,
-  offCentre, orderOwnerCode, qrText, registeredAnswer, registrationOf, restoreOrder, AGREE, agreeToTerms, linksToReview, search, searchName, shot, shownCode, SLOW_FETCH_MS, startOrder, test, TERMS, toFullReview, toReview, uniqueLabel, waitRegistered, withStripeKey, AVAILABLE_BRIEF, TAKEN_BRIEF,
+  offCentre, orderOwnerCode, qrText, registeredAnswer, registrationOf, restoreOrder, AGREE, agreeToTerms, linksToReview, search, searchName, shot, shownCode, SLOW_FETCH_MS, startOrder, takenOrder, test, TERMS, toFullReview, toReview, uniqueLabel, waitRegistered, withStripeKey, AVAILABLE_BRIEF, TAKEN_BRIEF,
 } from "./helpers.ts"
 
 // the card form these tests pay with is the dev server's stand-in; a production build loads Stripe's own
@@ -369,7 +370,7 @@ test("a purchase walks the steps a buyer expects, and the links set before payin
   // how to use the name in the app, with its code, and no buttons to go elsewhere
   await expect(main.locator(".card.use").getByRole("heading", { name: "Use your name in the app" })).toBeVisible()
   await expect(await shownCode(page)).toHaveText(ownerCode)
-  await expect(main.getByRole("button", { name: "Copy code" })).toBeVisible()
+  await expect(main.getByRole("button", { name: "Copy key" })).toBeVisible()
   await expect(main.getByRole("checkbox")).toHaveCount(0)
   await expect(main.getByRole("link", { name: "Your names" })).toHaveCount(0)
   await expect(main.getByRole("link", { name: "Edit links" })).toHaveCount(0)
@@ -443,6 +444,48 @@ test("a paid order's page shows its name key on Show name key, and hides it agai
   await expect(onStep(page).getByText("You need this key to control your name and edit the links. Never share it with us or anybody.")).toBeVisible()
   await page.getByRole("button", { name: "Hide name key" }).click()
   await expect(key).toBeHidden()
+})
+
+test("a paid order whose name was taken first shows the name key, as the order had started", async ({ page, request }) => {
+  await takenOrder(page, request, uniqueLabel("keytaken"))
+  await expect(onStep(page).getByRole("button", { name: "Show name key" })).toBeVisible()
+})
+
+test("a closed invoice's page shows no name key, also once a payment reached it", async ({ page, request }) => {
+  const { invoiceId } = await startOrder(page, uniqueLabel("keylate"), { method: "btc" })
+  await control(request, `expire/${invoiceId}`)
+  await expect(onStep(page).getByRole("heading", { name: "Invoice closed" })).toBeVisible()
+  await control(request, `settle/${invoiceId}`)
+  await expect(onStep(page).getByText("The payment was received after the invoice closed")).toBeVisible()
+  await expect(onStep(page).getByRole("button", { name: "Show name key" })).toHaveCount(0)
+})
+
+async function slowCardOrder(page: Page): Promise<string> {
+  const { invoiceId } = await startOrder(page, uniqueLabel("cardslow"), { method: "card" })
+  await onStep(page).getByRole("button", { name: /^Pay \$/ }).click()
+  await expect(page.getByText("Waiting for Stripe to confirm")).toBeVisible()
+  await page.evaluate(([id, at]) => {
+    for (const key of Object.keys(localStorage).filter((k) => k.startsWith("simplex-names:order:"))) {
+      const record = JSON.parse(localStorage.getItem(key)!)
+      if (record.invoiceId === id) localStorage.setItem(key, JSON.stringify({ ...record, cardSubmittedAt: at }))
+    }
+  }, [invoiceId, new Date(Date.now() - CARD_SLOW_MS - 60_000).toISOString()] as const)
+  return invoiceId
+}
+
+test("Card payment not confirmed shows no name key while no payment is held", async ({ page }) => {
+  await slowCardOrder(page)
+  await page.reload()
+  await expect(page.getByRole("heading", { name: "Card payment not confirmed" })).toBeVisible()
+  await expect(onStep(page).getByRole("button", { name: "Show name key" })).toHaveCount(0)
+})
+
+test("Card payment not confirmed shows the name key once a payment is held, as Paying by card does", async ({ page, request }) => {
+  const invoiceId = await slowCardOrder(page)
+  await control(request, `confirming/${invoiceId}`)
+  await page.reload()
+  await expect(page.getByRole("heading", { name: "Card payment not confirmed" })).toBeVisible()
+  await expect(onStep(page).getByRole("button", { name: "Show name key" })).toBeVisible()
 })
 
 // where each part of the review stands, which nothing shown over it may change

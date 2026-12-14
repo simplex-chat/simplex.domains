@@ -475,7 +475,7 @@ const addOff = ({ busy, hold, refusal }: RestoreState) => busy || hold !== null 
 
 function checkAction({ verdict, restore }: typeof check): HTMLElement {
   if (verdict?.kind === "owner") {
-    const add = setAction(btn(restore.busy ? "Finding the code's orders…" : "Add to Your names", "", () => void addNameCode(verdict)), restore.busy, addOff(restore))
+    const add = setAction(btn(restore.busy ? "Finding the name key's orders…" : "Add to Your names", "", () => void addNameCode(verdict)), restore.busy, addOff(restore))
     add.dataset.focus = ADDING
     return add
   }

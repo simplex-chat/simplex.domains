@@ -53,11 +53,11 @@ const SCAN_HINT = "Point the camera at the QR code."
 const ownerLine = (name: string) => `Name key of ${name}.simplex.`
 
 // A refusal that asking again can change: a rate limit, after whose wait the code is checked again, or a service that did not answer.
-function notChecked(e: unknown): CodeVerdict {
+function notChecked(e: unknown, what: string): CodeVerdict {
   if (e instanceof api.ApiError && e.code === "rate_limited") {
     return { kind: "refused", title: "Too many attempts", line: "", checkAgainIn: e.retryAfter ?? api.LIMITED_WAIT_S }
   }
-  return { kind: "refused", title: "The code could not be checked now", line: "Please try again in a moment." }
+  return { kind: "refused", title: `The ${what} could not be checked now`, line: "Please try again in a moment." }
 }
 
 // A name code is named by the order it restores, which only the code opens; a rate limit holds the tab's lookups too.
@@ -69,7 +69,7 @@ async function judgeNameCode(text: string): Promise<CodeVerdict> {
     return { kind: "owner", found, line: ownerLine(found.name) }
   } catch (e) {
     holdFrom(e)
-    return notChecked(e)
+    return notChecked(e, "name key")
   }
 }
 
@@ -97,7 +97,7 @@ async function judgeCode(text: string, signal: AbortSignal, forName?: string): P
       session.dropActiveCode(parsed.display)
       return { kind: "refused", title: "This code was not issued by SimpleX", line: "" }
     }
-    return notChecked(e)
+    return notChecked(e, "code")
   }
 }
 

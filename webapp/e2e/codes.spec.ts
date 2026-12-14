@@ -1046,7 +1046,7 @@ test("a name code whose order fails on the network to be read gives focus back t
   const add = page.getByRole("button", { name: "Add to Your names" })
   await add.focus()
   await page.keyboard.press("Enter")
-  await expect(page.getByText("The code could not be checked now")).toBeVisible()
+  await expect(page.getByText("The name key could not be checked now")).toBeVisible()
   await expect(add).toBeFocused()
 })
 
