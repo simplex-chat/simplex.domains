@@ -1,6 +1,7 @@
 import { expect, test as base, type APIRequestContext, type Browser, type BrowserContext, type BrowserContextOptions, type Locator, type Page, type Request, type Route } from "@playwright/test"
 import { randomInt } from "node:crypto"
 import { mkdirSync, readFileSync } from "node:fs"
+import { fileURLToPath } from "node:url"
 import { createPublicClient, createTestClient, createWalletClient, encodeFunctionData, http, namehash, parseAbi, parseEventLogs, toFunctionSelector, type Hex } from "viem"
 import { generatePrivateKey, privateKeyToAccount } from "viem/accounts"
 import { foundry } from "viem/chains"
@@ -11,7 +12,7 @@ import { readQr } from "../src/scan.ts"
 import { qrPixels } from "../test/qr-image.ts"
 import { mockUrl, pageUrl } from "./slots.ts"
 
-const SCREENSHOTS = process.env.SCREENSHOTS_DIR ?? "screenshots"
+export const SCREENSHOTS = process.env.SCREENSHOTS_DIR ?? "screenshots"
 const TAKE_SHOTS = process.env.SHOTS === "1"
 const SLOT = Number(process.env.TEST_PARALLEL_INDEX ?? "0")
 export const MOCK = process.env.MOCK_URL ?? mockUrl(SLOT)
@@ -69,6 +70,12 @@ const CHAIN_ABI = parseAbi([
   "event CommunityTermsAccepted(string name, address indexed holder, bytes32 termsHash)",
   "function addCommunityNames(string[] names)",
   "function setTextWithSig(bytes32 node, string key, string value, uint256 nonce, uint256 deadline, bytes sig)",
+  "function prices() view returns (address)",
+])
+const ORACLE_ABI = parseAbi([
+  "struct LabelPrice { uint256 labelLength; uint256 priceCentsPerYear; }",
+  "function prices() view returns (uint256 base, LabelPrice[] exceptions)",
+  "function setPrices(uint256 base, LabelPrice[] exceptions)",
 ])
 // the terms dev/deploy.ts linked on chain, by their hashes, and the terms an order of a plain and of a community name signs
 export const GENERAL_TERMS_HASH = deployment.generalTermsHash
@@ -134,6 +141,22 @@ export async function contractsOwnerLists(label: string): Promise<void> {
   const hash = await createWalletClient({ account, chain: { ...foundry, id: deployment.chainId }, transport: http(deployment.rpcUrl) })
     .writeContract({ address: deployment.namePolicy, abi: CHAIN_ABI, functionName: "addCommunityNames", args: [[label]] })
   expect((await chain.waitForTransactionReceipt({ hash })).status, "the owner's listing").toBe("success")
+}
+
+export interface OraclePrices { base: bigint; exceptions: readonly { labelLength: bigint; priceCentsPerYear: bigint }[] }
+
+const priceOracle = () => chain.readContract({ address: deployment.controller, abi: CHAIN_ABI, functionName: "prices" })
+
+export async function oraclePrices(): Promise<OraclePrices> {
+  const [base, exceptions] = await chain.readContract({ address: await priceOracle(), abi: ORACLE_ABI, functionName: "prices" })
+  return { base, exceptions }
+}
+
+export async function contractsOwnerPrices({ base, exceptions }: OraclePrices): Promise<void> {
+  const account = privateKeyToAccount(deployment.ownerKey)
+  const hash = await createWalletClient({ account, chain: { ...foundry, id: deployment.chainId }, transport: http(deployment.rpcUrl) })
+    .writeContract({ address: await priceOracle(), abi: ORACLE_ABI, functionName: "setPrices", args: [base, exceptions] })
+  expect((await chain.waitForTransactionReceipt({ hash })).status, "the owner's prices").toBe("success")
 }
 
 // a tip far above the mock's, so a block holding both transactions mines this one first
@@ -207,6 +230,36 @@ export async function shot(page: Page, name: string): Promise<void> {
   await page.evaluate(() => document.documentElement.classList.remove("dark"))
   await page.setViewportSize(DESKTOP)
 }
+
+export const FLAT_BACKGROUND = fileURLToPath(new URL("screens.css", import.meta.url))
+
+export function seedPageRandom(seed: string): void {
+  let state = [...seed].reduce((h, c) => Math.imul(h ^ c.charCodeAt(0), 16777619) >>> 0, 2166136261) || 1
+  const next = () => {
+    state ^= state << 13
+    state ^= state >>> 17
+    state ^= state << 5
+    return state >>> 0
+  }
+  crypto.getRandomValues = <T extends ArrayBufferView | null>(array: T): T => {
+    const bytes = array ? new Uint8Array(array.buffer, array.byteOffset, array.byteLength) : new Uint8Array()
+    for (let i = 0; i < bytes.length; i++) bytes[i] = next() & 0xff
+    return array
+  }
+}
+
+export async function fixedState(page: Page, request: APIRequestContext, id: string, now: number): Promise<void> {
+  await control(request, "clock", { now })
+  await control(request, "seed", { seed: id })
+  seedPageRandom(`${id} test`)
+  await page.clock.install({ time: now * 1000 })
+  await page.addInitScript(seedPageRandom, id)
+}
+
+export const fontsLoaded = (page: Page) => expect.poll(() => page.evaluate(async () => {
+  await Promise.all([...document.fonts].map((f) => f.load().catch(() => undefined)))
+  return [...document.fonts].filter((f) => !f.family.includes("fallback") && f.status !== "loaded").map((f) => `${f.family} ${f.weight}`)
+}), { message: "the page's fonts" }).toEqual([])
 
 // How far the middle of the furthest line of what an element draws, its words or its picture, stands from the middle of
 // its parent's content box, in pixels.

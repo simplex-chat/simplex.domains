@@ -1,6 +1,5 @@
 import { chromium, expect, type APIRequestContext, type Browser, type BrowserContext, type Locator, type Page, type Route } from "@playwright/test"
 import { createHash } from "node:crypto"
-import { fileURLToPath } from "node:url"
 import { keccak256, toHex } from "viem"
 import { labelHash, YEAR_S } from "../src/crypto/registration.ts"
 import { fromBase64url } from "../src/crypto/code.ts"
@@ -8,9 +7,9 @@ import { checksumAddress, hex } from "../src/crypto/wallet.ts"
 import { newOwnerCode, walletOf } from "../src/flow.ts"
 import {
   addNameCode, agreeToTerms, answersReserved, CHAIN, channelLink, CHECKOUT_KEY, checkoutOwnerCode, codeField, COMMUNITY_HEADING, contactLink, contractsOwnerLists, control, fillLinks,
-  commandOf, keepOrder, type KeptOrder, LINKS_HEADING, MOCK, mockRegistration, NAMES, newClient, okPreview, onCommand, onStep, ownerSetsResolver, ownerSetsText, payButton, plainRead, previewsShown, registeredAnswer, registeredPhase,
+  commandOf, FLAT_BACKGROUND, fixedState, fontsLoaded, keepOrder, type KeptOrder, LINKS_HEADING, MOCK, mockRegistration, NAMES, newClient, okPreview, onCommand, onStep, ownerSetsResolver, ownerSetsText, payButton, plainRead, previewsShown, registeredAnswer, registeredPhase,
   REGISTRATION_MS, registrationOf, registrationView,
-  linksToReview, search, searchName, selectedToReview, startOrder, takenOrder, test, toFullReview, toLinksSkipped, toReview, useCode, waitRegistered, withMethods, withStripeKey,
+  linksToReview, search, searchName, seedPageRandom, selectedToReview, startOrder, takenOrder, test, toFullReview, toLinksSkipped, toReview, useCode, waitRegistered, withMethods, withStripeKey,
 } from "./helpers.ts"
 
 const START_S = Date.UTC(2026, 10, 2, 8) / 1000
@@ -18,24 +17,8 @@ const STEP_S = 300
 const SIZES = [["desktop", { width: 1280, height: 800 }], ["phone", { width: 390, height: 844 }]] as const
 const LAPSED = "The name was not signed in time"
 const TERMS_TEXT = "The general terms, changed for the screens"
-const FLAT_BACKGROUND = fileURLToPath(new URL("screens.css", import.meta.url))
 
 interface Reach { page: Page; request: APIRequestContext; browser: Browser; baseURL: string; id: string; now: number }
-
-function seedPageRandom(seed: string): void {
-  let state = [...seed].reduce((h, c) => Math.imul(h ^ c.charCodeAt(0), 16777619) >>> 0, 2166136261) || 1
-  const next = () => {
-    state ^= state << 13
-    state ^= state >>> 17
-    state ^= state << 5
-    return state >>> 0
-  }
-  crypto.getRandomValues = <T extends ArrayBufferView | null>(array: T): T => {
-    const bytes = array ? new Uint8Array(array.buffer, array.byteOffset, array.byteLength) : new Uint8Array()
-    for (let i = 0; i < bytes.length; i++) bytes[i] = next() & 0xff
-    return array
-  }
-}
 
 const countdowns = (page: Page): Locator[] =>
   [page.locator("body > main .time"), page.locator("body > main .countdown b"), page.locator('body > main .sr-only + [aria-hidden="true"] > span'),
@@ -55,17 +38,10 @@ function screen(slot: number, id: string, reach: (r: Reach) => Promise<Page | vo
   test(id, async ({ page, request, browser, baseURL }) => {
     if (timeout) test.setTimeout(timeout)
     const now = START_S + slot * STEP_S
-    await control(request, "clock", { now })
-    await control(request, "seed", { seed: id })
-    seedPageRandom(`${id} test`)
-    await page.clock.install({ time: now * 1000 })
-    await page.addInitScript(seedPageRandom, id)
+    await fixedState(page, request, id, now)
     if (before) await page.setViewportSize(SIZES.find(([size]) => size === before)![1])
     const shown = await reach({ page, request, browser, baseURL: baseURL!, id, now }) ?? page
-    await expect.poll(() => shown.evaluate(async () => {
-      await Promise.all([...document.fonts].map((f) => f.load().catch(() => undefined)))
-      return [...document.fonts].filter((f) => !f.family.includes("fallback") && f.status !== "loaded").map((f) => `${f.family} ${f.weight}`)
-    }), { message: "the page's fonts" }).toEqual([])
+    await fontsLoaded(shown)
     if (hover) {
       await hover(shown).hover({ force: true })
       await expect(shown.getByRole("tooltip")).toBeVisible()

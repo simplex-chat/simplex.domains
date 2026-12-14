@@ -150,11 +150,23 @@ jobs:
         with:
           name: screens
           path: webapp/e2e/screens
+      - name: Guide screens
+        id: guide
+        if: ${{ !cancelled() && matrix.browser == 'chromium' }}
+        run: |
+          docker run --rm --network host --ipc host -v "$GITHUB_WORKSPACE:/work" -w /work/webapp -e SLOTS -e GUIDE=1 \
+            mcr.microsoft.com/playwright:v$(node -p 'require("@playwright/test/package.json").version')-noble \
+            npx playwright test --project=guide --output=test-results/guide
+      - uses: actions/upload-artifact@v7
+        if: ${{ !cancelled() && steps.guide.outcome == 'success' }}
+        with:
+          name: guide-screens
+          path: webapp/screenshots/guide
       - name: Backend log
         if: failure()
         run: |
           docker logs backend
-          if [ "${{ steps.screens.outcome }}" = failure ]; then docker logs screens-backend; fi
+          if [ "${{ steps.screens.outcome }}" = failure ] || [ "${{ steps.guide.outcome }}" = failure ]; then docker logs screens-backend; fi
       - uses: actions/upload-artifact@v7
         if: failure()
         with:
