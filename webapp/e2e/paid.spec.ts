@@ -457,22 +457,32 @@ test("an ending page shows the name key once the order had started, and none on 
   await expect(onStep(page).getByRole("button", { name: "Show name key" })).toHaveCount(0)
 })
 
-test("Card payment not confirmed shows the name key only when a payment was held, as Paying by card does", async ({ page, request }) => {
-  for (const held of [false, true]) {
-    const { invoiceId } = await startOrder(page, uniqueLabel(held ? "cardheld" : "cardslow"), { method: "card" })
-    await onStep(page).getByRole("button", { name: /^Pay \$/ }).click()
-    await expect(page.getByText("Waiting for Stripe to confirm")).toBeVisible()
-    await page.evaluate(([id, at]) => {
-      for (const key of Object.keys(localStorage).filter((k) => k.startsWith("simplex-names:order:"))) {
-        const record = JSON.parse(localStorage.getItem(key)!)
-        if (record.invoiceId === id) localStorage.setItem(key, JSON.stringify({ ...record, cardSubmittedAt: at }))
-      }
-    }, [invoiceId, new Date(Date.now() - CARD_SLOW_MS - 60_000).toISOString()] as const)
-    if (held) await control(request, `confirming/${invoiceId}`)
-    await page.reload()
-    await expect(page.getByRole("heading", { name: "Card payment not confirmed" })).toBeVisible()
-    await expect(onStep(page).getByRole("button", { name: "Show name key" }), held ? "a payment held" : "no payment held").toHaveCount(held ? 1 : 0)
-  }
+async function slowCardOrder(page: Page): Promise<string> {
+  const { invoiceId } = await startOrder(page, uniqueLabel("cardslow"), { method: "card" })
+  await onStep(page).getByRole("button", { name: /^Pay \$/ }).click()
+  await expect(page.getByText("Waiting for Stripe to confirm")).toBeVisible()
+  await page.evaluate(([id, at]) => {
+    for (const key of Object.keys(localStorage).filter((k) => k.startsWith("simplex-names:order:"))) {
+      const record = JSON.parse(localStorage.getItem(key)!)
+      if (record.invoiceId === id) localStorage.setItem(key, JSON.stringify({ ...record, cardSubmittedAt: at }))
+    }
+  }, [invoiceId, new Date(Date.now() - CARD_SLOW_MS - 60_000).toISOString()] as const)
+  return invoiceId
+}
+
+test("Card payment not confirmed shows no name key while no payment is held", async ({ page }) => {
+  await slowCardOrder(page)
+  await page.reload()
+  await expect(page.getByRole("heading", { name: "Card payment not confirmed" })).toBeVisible()
+  await expect(onStep(page).getByRole("button", { name: "Show name key" })).toHaveCount(0)
+})
+
+test("Card payment not confirmed shows the name key once a payment is held, as Paying by card does", async ({ page, request }) => {
+  const invoiceId = await slowCardOrder(page)
+  await control(request, `confirming/${invoiceId}`)
+  await page.reload()
+  await expect(page.getByRole("heading", { name: "Card payment not confirmed" })).toBeVisible()
+  await expect(onStep(page).getByRole("button", { name: "Show name key" })).toBeVisible()
 })
 
 // where each part of the review stands, which nothing shown over it may change
