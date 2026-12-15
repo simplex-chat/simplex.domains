@@ -15,7 +15,7 @@ import { LIMITED_LEAD } from "../screens/hold.ts"
 import { termsToSign, ticked } from "../screens/terms.ts"
 import { CODES_ONLY, codesOnly } from "../mode.ts"
 import type { LinkKind } from "../names.ts"
-import { checkoutUrl, CODE_URL, codeFromOrderUrl, editUrl, SEARCH_URL } from "../screens/routes.ts"
+import { appCodeUrl, checkoutUrl, CODE_URL, codeFromOrderUrl, editUrl, SEARCH_URL } from "../screens/routes.ts"
 import { hasLinks, linksAction } from "../screens/names.ts"
 import * as session from "../session.ts"
 import * as store from "../store.ts"
@@ -492,7 +492,7 @@ const insteadLine = (invoice: api.InvoiceView) => {
   return words && el("p", { class: "note" }, words)
 }
 
-function copyField(label: string, value: string): HTMLElement {
+export function copyField(label: string, value: string): HTMLElement {
   // A long value, as an address, may break between any two letters, which the field's balance evens out: WebKit
   // balances only between the breaks it is given, Firefox only in a word that breaks anywhere (.word).
   const shown = [...value].flatMap((ch, i) => i ? [el("wbr"), ch] : [ch])
@@ -1243,9 +1243,10 @@ function buildRegistered(s: OrderState): HTMLElement {
   // the code's QR is under everything, there only while the code is shown
   const qr = el("div", { class: "code-qr" })
   const { tld } = readSite()
-  return screen({ title: [label ? gradName(label, tld) : "The name", " is\u00a0registered"], lead: registeredLead(view) },
-    code ? [el("div", { class: "card use" }, el("h2", {}, "Use your name in the app"),
-      el("p", {}, "In SimpleX, open Your SimpleX address, tap Get SimpleX name and enter ", nameText(label ?? "", tld, "."), " For a channel, tap Get SimpleX name in its info.")),
+  const openApp = code ? el("a", { class: "btn", href: appCodeUrl(code), "data-focus": "open-app" }, "Open in SimpleX") : null
+  return screen({ title: [label ? gradName(label, tld) : "The name", " is\u00a0registered"], lead: registeredLead(view), action: openApp },
+    code ? [el("div", { class: "card use" }, el("h2", {}, "Use in the app"),
+      el("p", {}, "Open it in SimpleX to move ", nameText(label ?? "", tld, ""), " into the app.")),
     el("p", { class: "note center" }, NAME_KEY_NOTE),
     codeDisplay(code, "owner-code", true, (shown) => refill(qr, shown && nameCodeQr(code))),
     // under the code and over its QR, so showing the code moves it and nothing above it
