@@ -361,7 +361,7 @@ test("a purchase walks the steps a buyer expects, and the links set before payin
 
   await waitRegistered(page, label)
   const main = page.locator("body > main")
-  await expect(main.locator(".lead")).toHaveText(`Registered until ${dateOf((await searchName(request, label)).expiresAt as number)}.`)
+  await expect(main.locator(".lead")).toHaveText(`Active until ${dateOf((await searchName(request, label)).expiresAt as number)}.`)
   // on chain: the price charged is the oracle's quote for the paid years, and the name expires the sent duration after the register's block
   const paidInvoice = await (await request.get(`${MOCK}/api/invoice/${invoiceId}`)).json() as { amount: number; registration: { years: number; duration: number; registerTx: string; phase: { disputeUntil: number } } }
   expect(paidInvoice.amount).toBe(await oracleQuote(label, paidInvoice.registration.years))
