@@ -110,7 +110,7 @@ test("a prepaid code from Check your code shows a name as Free and registers it 
   await waitRegistered(page, label)
   const registered = await searchName(request, label)
   expect(registered.type).toBe("registered")
-  await expect(page.locator("body > main .lead")).toHaveText(`Registered until ${dateOf(registered.expiresAt as number)}.`)
+  await expect(page.locator("body > main .lead")).toHaveText(`Active until ${dateOf(registered.expiresAt as number)}.`)
   // the code's term, its 5 years and the free days, sent as the duration, counted on chain from the register's block
   const view = await (await request.get(`${MOCK}/api/registration/${new URL(page.url()).searchParams.get("registration")}`)).json() as
     { years: number; duration: number; registerTx: string; phase: { disputeUntil: number } }

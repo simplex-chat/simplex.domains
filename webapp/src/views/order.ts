@@ -1255,7 +1255,7 @@ function buildRegistered(s: OrderState): HTMLElement {
 function registeredLead(view: api.RegistrationView): string {
   const expiresAt = api.expiresAtOf(view)
   const until = expiresAt ? dateOf(expiresAt) : ""
-  return `Registered until ${until}.`
+  return `Active until ${until}.`
 }
 
 function buildEnded({ view, record, invoice }: OrderState): HTMLElement {
