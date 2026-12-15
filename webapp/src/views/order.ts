@@ -1243,10 +1243,10 @@ function buildRegistered(s: OrderState): HTMLElement {
   // the code's QR is under everything, there only while the code is shown
   const qr = el("div", { class: "code-qr" })
   const { tld } = readSite()
-  const openApp = code ? el("a", { class: "btn", href: appCodeUrl(code), "data-focus": "open-app" }, "Open in SimpleX") : null
-  return screen({ title: [label ? gradName(label, tld) : "The name", " is\u00a0registered"], lead: registeredLead(view), action: openApp },
+  return screen({ title: [label ? gradName(label, tld) : "The name", " is\u00a0registered"], lead: registeredLead(view) },
     code ? [el("div", { class: "card use" }, el("h2", {}, "Use in the app"),
-      el("p", {}, "Open it in SimpleX to move ", nameText(label ?? "", tld, ""), " into the app.")),
+      el("p", {}, "Open it in SimpleX to move ", nameText(label ?? "", tld, ""), " into the app."),
+      el("a", { class: "btn quiet small", href: appCodeUrl(code), "data-focus": "open-app" }, "Open in SimpleX")),
     el("p", { class: "note center" }, NAME_KEY_NOTE),
     codeDisplay(code, "owner-code", true, (shown) => refill(qr, shown && nameCodeQr(code))),
     // under the code and over its QR, so showing the code moves it and nothing above it
