@@ -18,6 +18,7 @@ export function mountCardFrame(clientSecret: string, target: HTMLElement, theme:
   let answer: ((m: FromCard) => void) | null = null
   let unwatch: () => void = () => undefined
   let formPx = 0
+  let loads = 0
   const cover = (on: boolean) => {
     target.style.minHeight = on ? `${target.offsetHeight}px` : ""
     frame.classList.toggle("covering", on)
@@ -31,12 +32,13 @@ export function mountCardFrame(clientSecret: string, target: HTMLElement, theme:
   }
   const card: MountedCard = {
     confirm: () => new Promise<ConfirmOutcome>((done) => {
+      if (loads > 1) return done({ kind: "lost" })
       cover(true)
       const { top, left, width } = target.getBoundingClientRect()
       answer = (m) => {
         answer = null
         cover(false)
-        done(outcomeOf(m))
+        done(loads > 1 ? { kind: "lost" } : outcomeOf(m))
       }
       post({ type: "confirm", at: { top, left, width } })
     }),
@@ -62,8 +64,11 @@ export function mountCardFrame(clientSecret: string, target: HTMLElement, theme:
       resolve(result)
     }
     addEventListener("message", onMessage)
-    frame.addEventListener("load", () => post({ type: "mount", clientSecret, dark: theme.dark() }), { once: true })
-    frame.addEventListener("load", () => answer?.({ type: "failed" }))
+    frame.addEventListener("load", () => {
+      loads += 1
+      if (loads === 1) post({ type: "mount", clientSecret, dark: theme.dark() })
+      else answer?.({ type: "failed" })
+    })
     unwatch = theme.watch((dark) => post({ type: "theme", dark }))
     target.append(frame)
   })

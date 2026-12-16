@@ -723,6 +723,7 @@ async function payByCard(): Promise<void> {
   dispatch({ type: "card-started" })
   const confirmed = await card.confirm()
   if (!isOpen(gen)) return
+  if (confirmed.kind === "lost") return dispatch({ type: "card-failed" })
   if (confirmed.kind !== "submitted") return dispatch({ type: "card-refused", note: confirmed.kind === "error" ? { tone: "danger", icon: "alert", title: null, text: confirmed.message } : null })
   // The page knows the card was submitted without asking the service, so it shows that at once, in an outage too.
   const at = new Date(api.serviceNow()).toISOString()

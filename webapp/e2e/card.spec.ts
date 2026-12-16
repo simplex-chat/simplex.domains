@@ -106,11 +106,12 @@ test("while a card payment is confirmed the frame covers the window with the for
   expect(await rootOverflow(page)).not.toBe("hidden")
 })
 
-test("a load of the card frame while a payment is confirmed, as a redirect away, ends the confirmation as not accepted and uncovers the window", async ({ page }) => {
-  const { sized } = await confirming(page, "frameload")
+test("a load of the card frame while a payment is confirmed, as a redirect away, leads to Card payment not confirmed with no cover left", async ({ page }) => {
+  await confirming(page, "frameload")
   await (await cardFrameOf(page)).evaluate(() => { setTimeout(() => location.reload(), 0) })
-  await expect(page.getByText("The card was not accepted. Check the details and try again.").first()).toBeVisible()
-  await expect.poll(async () => (await rounded(page.locator(FRAME).boundingBox()))?.y, "the frame back in its place").toBe(sized?.y)
+  await expect(page.getByRole("heading", { name: "Card payment not confirmed" })).toBeVisible()
+  await expect(page.getByText("The card form did not load, so your card was not charged. Please reload the page.")).toBeVisible()
+  await expect(page.locator("iframe.covering")).toHaveCount(0)
   expect(await rootOverflow(page)).not.toBe("hidden")
 })
 

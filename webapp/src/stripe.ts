@@ -90,7 +90,7 @@ function appearance(dark: boolean): Appearance {
   }
 }
 
-export type ConfirmOutcome = { kind: "submitted" } | { kind: "invalid" } | { kind: "error"; message: string }
+export type ConfirmOutcome = { kind: "submitted" } | { kind: "invalid" } | { kind: "error"; message: string } | { kind: "lost" }
 export type MountedCard = { confirm: () => Promise<ConfirmOutcome>; destroy: () => void }
 // the page's theme: whether it is dark, and its changes, heard until the returned stop is called
 export interface Theme {

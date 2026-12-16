@@ -56,7 +56,8 @@ async function confirm({ top, left, width }: FormPlace): Promise<void> {
   Object.assign(form.style, { position: "fixed", top: `${top}px`, left: `${left}px`, width: `${width}px` })
   const outcome = await card.confirm()
   form.style.cssText = ""
-  send(outcome.kind === "submitted" ? { type: "paid" } : outcome.kind === "invalid" ? { type: "invalid" } : { type: "declined", message: outcome.message })
+  send(outcome.kind === "submitted" ? { type: "paid" } : outcome.kind === "invalid" ? { type: "invalid" }
+    : outcome.kind === "error" ? { type: "declined", message: outcome.message } : { type: "failed" })
 }
 
 const isPlace = (p: unknown): p is FormPlace => typeof p === "object" && p !== null
@@ -76,6 +77,7 @@ addEventListener("message", (e: MessageEvent<unknown>) => {
     void mount(m)
     return
   }
+  if (m.type === "confirm" && !card) return parent.postMessage({ type: "failed" }, e.origin)
   if (e.origin !== page) return
   if (m.type === "theme") shade(m.dark)
   else void confirm(m.at)
