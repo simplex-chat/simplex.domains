@@ -41,13 +41,10 @@ jobs:
     needs: unit
     runs-on: ubuntu-24.04
     timeout-minutes: 20
+    permissions:
+      contents: read
     steps:
       - uses: actions/checkout@v6
-      - uses: actions/checkout@v6
-        with:
-          repository: simplex-chat/pay.simplex.domains
-          ssh-key: ${{ secrets.PAY_DEPLOY_KEY }}
-          path: pay
       - uses: actions/setup-node@v7
         with:
           node-version: 24
@@ -55,6 +52,11 @@ jobs:
           cache-dependency-path: webapp/package-lock.json
       - run: npm ci
       - run: npm run build:card
+      - uses: actions/checkout@v6
+        with:
+          repository: simplex-chat/pay.simplex.domains
+          ssh-key: ${{ secrets.PAY_DEPLOY_KEY }}
+          path: pay
       - working-directory: pay
         run: |
           git rm -rq --ignore-unmatch -- . ':!CNAME' ':!README.md'

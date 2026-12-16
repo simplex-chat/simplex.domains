@@ -252,7 +252,7 @@ A build that asks the mock across origins runs `e2e/pages.spec.ts` the same way,
 
 - `unit`: `npm test` and `npm run build`.
 - `e2e`, one job per browser (Chromium, Firefox, WebKit): the dev image of `dev/Dockerfile` runs `dev/start.sh` with 3 slots, 2 for WebKit, and the browser tests run against it; then the build's tests run against `vite preview` of a build for the dev backend (`--mode devchain`), and "API on its own origin" runs `e2e/pages.spec.ts` against a build that asks the mock across origins.
-- `card`, on a push to master or a dispatch on master, after `unit`: builds the card page (`npm run build:card`) and pushes it to the master branch of simplex-chat/pay.simplex.domains, keeping its `CNAME` and `README.md`, with the deploy key in the secret `PAY_DEPLOY_KEY`; GitHub Pages serves that branch at pay.simplex.domains.
+- `card`, on a push to master or a dispatch on master, after `unit`: builds the card page (`npm run build:card`) and pushes it to the master branch of simplex-chat/pay.simplex.domains, keeping its `CNAME` and `README.md`, with the deploy key in the secret `PAY_DEPLOY_KEY`, checked out only after the build; GitHub Pages serves that branch at pay.simplex.domains. A missing, revoked or wrong key fails `card` and so skips `pages`: no change of the names page deploys until the key is fixed.
 - `pages`, on a push to master or a dispatch on master, after `unit` and `card`, so the card page is pushed before the names page deploys: deploys the production build to GitHub Pages (Hosting).
 
 The image's layers are cached between runs, so the contracts compile only when the Dockerfile's commits change. A failed `e2e` job prints the backend's log and uploads `test-results/`.
