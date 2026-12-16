@@ -17,6 +17,12 @@ export function mountCardFrame(clientSecret: string, charge: Charge, target: HTM
   const post = (message: ToCard) => frame.contentWindow?.postMessage(message, SITE.cardOrigin)
   let answer: ((m: FromCard) => void) | null = null
   let unwatch: () => void = () => undefined
+  let formPx = 0
+  const cover = (on: boolean) => {
+    target.style.minHeight = on ? `${target.offsetHeight}px` : ""
+    frame.classList.toggle("covering", on)
+    frame.style.height = on ? "" : `${formPx}px`
+  }
   const stop = () => {
     removeEventListener("message", onMessage)
     unwatch()
@@ -25,11 +31,14 @@ export function mountCardFrame(clientSecret: string, charge: Charge, target: HTM
   }
   const card: MountedCard = {
     confirm: () => new Promise<ConfirmOutcome>((done) => {
+      const { top, left, width } = frame.getBoundingClientRect()
+      cover(true)
       answer = (m) => {
         answer = null
+        cover(false)
         done(outcomeOf(m))
       }
-      post({ type: "confirm" })
+      post({ type: "confirm", at: { top, left, width } })
     }),
     destroy: stop,
   }
@@ -37,8 +46,10 @@ export function mountCardFrame(clientSecret: string, charge: Charge, target: HTM
   function onMessage(e: MessageEvent<unknown>): void {
     const m = e.data
     if (e.origin !== SITE.cardOrigin || e.source !== frame.contentWindow || !isFromCard(m)) return
-    if (m.type === "height") frame.style.height = `${m.px}px`
-    else if (m.type === "mounted") settle(card)
+    if (m.type === "height") {
+      formPx = m.px
+      if (answer === null) frame.style.height = `${m.px}px`
+    } else if (m.type === "mounted") settle(card)
     else if (m.type === "failed" && answer === null) settle(null)
     else answer?.(m)
   }

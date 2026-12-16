@@ -1,9 +1,15 @@
 import { expect, type Page } from "@playwright/test"
 import { LOCAL } from "../src/site.ts"
-import { cardFrame, cardFrameOf, onStep, payButton, startOrder, test, uniqueLabel, withStripeKey } from "./helpers.ts"
+import { cardFrame, cardFrameOf, CHARGE_ASKED, onStep, payButton, startOrder, test, uniqueLabel, withStripeKey } from "./helpers.ts"
 
 const OTHER_ORIGIN = "http://127.0.0.2:5997"
 const SETTLE_MS = 2000
+
+type Box = { x: number; y: number; width: number; height: number } | null
+const rounded = async (box: Promise<Box>) => {
+  const b = await box
+  return b && { x: Math.round(b.x), y: Math.round(b.y), width: Math.round(b.width), height: Math.round(b.height) }
+}
 
 async function framedElsewhere(page: Page, browserName: string): Promise<void> {
   if (browserName === "chromium") await page.context().grantPermissions(["local-network-access"])
@@ -55,6 +61,38 @@ test("messages from another origin, or from the names page itself, are ignored, 
   await expect(onStep(page).getByRole("heading", { name: "Pay by card" }), "a paid the page did not ask for").toBeVisible()
   await payButton(page).click()
   await expect(page.getByText("Waiting for Stripe to confirm")).toBeVisible()
+})
+
+test("while a card payment is confirmed the frame covers the window with the form in its place, and at the outcome it is the form's size again", async ({ page }) => {
+  await startOrder(page, uniqueLabel("cover"), { method: "card" })
+  await withStripeKey(page)
+  await page.route("https://js.stripe.com/**", (route) => route.fulfill({ contentType: "text/javascript", body: `window.Stripe = () => ({
+    ${CHARGE_ASKED}
+    confirmPayment: () => new Promise((settle) => { window.settleConfirm = () => settle({ error: { type: "card_error", message: "Your card was declined." } }) }),
+    elements: () => ({ update: () => undefined, create: () => {
+      const handlers = {}
+      return { on: (event, handler) => { handlers[event] = handler }, destroy: () => undefined, mount: (target) => {
+        const form = document.createElement("div")
+        form.className = "stub-form"
+        form.style.height = "221px"
+        target.append(form)
+        setTimeout(() => handlers.ready?.(), 0)
+      } }
+    } }),
+  })` }))
+  await page.reload()
+  const frame = page.locator("body > main .stripe > iframe")
+  const form = cardFrame(page).locator(".stub-form")
+  await expect(form).toBeVisible()
+  const placed = await rounded(form.boundingBox())
+  const sized = await rounded(frame.boundingBox())
+  await payButton(page).click()
+  const { width, height } = page.viewportSize()!
+  await expect.poll(() => rounded(frame.boundingBox()), "the frame covers the window").toEqual({ x: 0, y: 0, width, height })
+  await expect.poll(() => rounded(form.boundingBox()), "the form stays in its place").toEqual(placed)
+  await (await cardFrameOf(page)).evaluate(() => (window as unknown as { settleConfirm: () => void }).settleConfirm())
+  await expect(page.getByText("Your card was declined.").first()).toBeVisible()
+  await expect.poll(() => rounded(frame.boundingBox()), "the frame is the form's size in its place").toEqual(sized)
 })
 
 test("the built names page frames the card page's origin alone, and admits no Stripe host", async ({ page }) => {

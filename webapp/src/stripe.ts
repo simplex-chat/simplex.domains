@@ -100,10 +100,12 @@ export interface Theme {
 
 export interface Charge { amount: number; currency: "usd" }
 
+export interface FormPlace { top: number; left: number; width: number }
+
 export type ToCard =
   | ({ type: "mount"; clientSecret: string; dark: boolean } & Charge)
   | { type: "theme"; dark: boolean }
-  | { type: "confirm" }
+  | { type: "confirm"; at: FormPlace }
 
 export type FromCard =
   | { type: "mounted" }

@@ -1,5 +1,5 @@
 import { SITE } from "../src/site.ts"
-import { type FromCard, type MountedCard, mountCard, type Theme, type ToCard } from "../src/stripe.ts"
+import { type FormPlace, type FromCard, type MountedCard, mountCard, type Theme, type ToCard } from "../src/stripe.ts"
 
 declare global {
   interface Window { stripeTestKey?: string }
@@ -51,16 +51,21 @@ async function mount({ clientSecret, amount, currency }: Extract<ToCard, { type:
   send(card ? { type: "mounted" } : { type: "failed" })
 }
 
-async function confirm(): Promise<void> {
+async function confirm({ top, left, width }: FormPlace): Promise<void> {
   if (!card) return
+  Object.assign(form.style, { position: "fixed", top: `${top}px`, left: `${left}px`, width: `${width}px` })
   const outcome = await card.confirm()
+  form.style.cssText = ""
   send(outcome.kind === "submitted" ? { type: "paid" } : outcome.kind === "invalid" ? { type: "invalid" } : { type: "declined", message: outcome.message })
 }
+
+const isPlace = (p: unknown): p is FormPlace => typeof p === "object" && p !== null
+  && [(p as FormPlace).top, (p as FormPlace).left, (p as FormPlace).width].every(Number.isFinite)
 
 const isToCard = (m: unknown): m is ToCard => typeof m === "object" && m !== null && "type" in m && (
   (m.type === "mount" && "clientSecret" in m && typeof m.clientSecret === "string" && "amount" in m && Number.isInteger(m.amount)
     && "currency" in m && m.currency === "usd" && "dark" in m && typeof m.dark === "boolean")
-  || (m.type === "theme" && "dark" in m && typeof m.dark === "boolean") || m.type === "confirm")
+  || (m.type === "theme" && "dark" in m && typeof m.dark === "boolean") || (m.type === "confirm" && "at" in m && isPlace(m.at)))
 
 addEventListener("message", (e: MessageEvent<unknown>) => {
   const m = e.data
@@ -74,7 +79,7 @@ addEventListener("message", (e: MessageEvent<unknown>) => {
   }
   if (e.origin !== page) return
   if (m.type === "theme") shade(m.dark)
-  else void confirm()
+  else void confirm(m.at)
 })
 
 new ResizeObserver(() => send({ type: "height", px: Math.ceil(form.getBoundingClientRect().height) })).observe(form)

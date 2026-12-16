@@ -538,6 +538,7 @@ html:not(.theming) .notice.name-check { transition: background-color 200ms, bord
 .stripe { min-height: 320px; }
 @media (min-width: 521px) { .stripe { min-height: 230px; } }
 .stripe > iframe { display: block; width: 100%; height: 0; border: 0; }
+.stripe > iframe.covering { position: fixed; inset: 0; height: 100%; z-index: 40; }
 
 /* the stages as bars, the active one filling as its wait goes by; --done is the wait's share gone by, which the page sets each second */
 .stages { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; list-style: none; }
