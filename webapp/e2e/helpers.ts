@@ -340,11 +340,10 @@ export const TAKEN_BRIEF = /^Taken at \d\d:\d\d\. Please don't pay: cancel this 
 // a test key makes the card page, in the order page's frame, load Stripe.js
 export const withStripeKey = (page: Page) => page.addInitScript((card) => {
   if (location.origin !== card) return
-  const w = window as unknown as { stripeTestKey: string; __charge?: unknown }
+  const w = window as unknown as { stripeTestKey: string }
   w.stripeTestKey = "pk_test_e2e"
-  addEventListener("message", (e: MessageEvent) => { if (e.data?.type === "mount") w.__charge = { amount: e.data.amount, currency: e.data.currency } })
 }, LOCAL.cardOrigin)
-export const CHARGE_ASKED = "retrievePaymentIntent: async () => ({ paymentIntent: window.__charge }),"
+export const INTENT_READ = "retrievePaymentIntent: async () => ({ paymentIntent: {} }),"
 
 const CARD_FRAME = "body > main .stripe > iframe"
 export const cardFrame = (page: Page) => page.frameLocator(CARD_FRAME)

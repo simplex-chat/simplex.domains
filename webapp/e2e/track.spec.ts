@@ -5,7 +5,7 @@ import { TX_STALL_MS } from "../src/screens/order.ts"
 import {
   AVAILABLE_BRIEF, brokenNames, channelLink, CHECKOUT_KEY, codeField, contactLink, control, fakeRegisteredName, fillLinks, FIT_SIZES, keepOrder, type KeptOrder, LINKS_HEADING, linksToReview, NAMES, okPreview, onCommand, onStep, payButton, previewsShown,
   lineStarts, offCentre, recordedFrames, recordFrames, REGISTRATION_MS, registeredAnswer, registrationOf, registrationView, rowFit, search, shot, startOrder, takenOrder, TERMS, test,
-  TAKEN_BRIEF, toFullReview, toReview, uniqueLabel, useCode, waitRegistered, withStripeKey, cardFrame, cardFrameOf, CHARGE_ASKED,
+  TAKEN_BRIEF, toFullReview, toReview, uniqueLabel, useCode, waitRegistered, withStripeKey, cardFrame, cardFrameOf, INTENT_READ,
 } from "./helpers.ts"
 
 test("the purchase steps swap the whole page, one screen at a time rising in, and Back walks them in reverse", async ({ page }) => {
@@ -198,7 +198,7 @@ const DECLINED = "Your card was declined."
 // it declines every card when asked to. It counts its mounts in __mounts, and keeps in __logos Stripe's logo tone of
 // each appearance the form is given once made.
 const stripeOnCue = (px: FormPx, declines = false) => `window.Stripe = () => ({
-  ${CHARGE_ASKED}
+  ${INTENT_READ}
   confirmPayment: async () => (${declines} ? { error: { type: "card_error", message: "${DECLINED}" } } : { paymentIntent: { status: "processing" } }),
   elements: () => ({ update: ({ appearance }) => { (window.__logos ??= []).push(appearance.variables.logoColor) }, create: () => {
     const handlers = {}

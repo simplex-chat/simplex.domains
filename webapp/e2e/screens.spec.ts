@@ -10,7 +10,7 @@ import {
   commandOf, FLAT_BACKGROUND, fixedState, fontsLoaded, keepOrder, type KeptOrder, LINKS_HEADING, MOCK, mockRegistration, NAMES, newClient, okPreview, onCommand, onStep, ownerSetsResolver, ownerSetsText, payButton, plainRead, previewsShown, registeredAnswer, registeredPhase,
   REGISTRATION_MS, registrationOf, registrationView,
   linksToReview, search, searchName, seedPageRandom, selectedToReview, startOrder, takenOrder, test, toFullReview, toLinksSkipped, toReview, useCode, waitRegistered, withMethods, withStripeKey,
-  CHARGE_ASKED,
+  INTENT_READ,
 } from "./helpers.ts"
 
 const START_S = Date.UTC(2026, 10, 2, 8) / 1000
@@ -1395,7 +1395,7 @@ const nameChecked = (page: Page) => expect(onStep(page).locator(".name-check:not
 const TAKEN_ANSWER = registeredTo(OTHER_OWNER, START_S + 2 * YEAR_S)
 const cancelAnswer = (page: Page, f: (route: Route) => Promise<unknown>) => page.route(NAMES, onCommand("cancel", f))
 const STRIPE_STUB = (declines: boolean) => `window.Stripe = () => ({
-  ${CHARGE_ASKED}
+  ${INTENT_READ}
   confirmPayment: async () => (${declines} ? { error: { type: "card_error", message: "Your card was declined." } } : { paymentIntent: { status: "processing" } }),
   elements: () => ({ update: () => undefined, create: () => {
     const handlers = {}

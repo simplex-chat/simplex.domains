@@ -698,7 +698,7 @@ function dropCard(): void {
 function mountInto(form: HTMLElement, invoice: api.InvoiceView): void {
   const mine = ++cardMounts
   cardIn = form
-  void mountCardFrame(invoice.clientSecret ?? "", { amount: invoice.amount, currency: "usd" }, form, pageTheme).then((mounted) => {
+  void mountCardFrame(invoice.clientSecret ?? "", form, pageTheme).then((mounted) => {
     if (mine !== cardMounts) return mounted?.destroy()
     if (!mounted) return dispatch({ type: "card-failed" })
     card = mounted

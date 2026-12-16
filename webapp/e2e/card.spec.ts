@@ -1,6 +1,6 @@
 import { expect, type Page } from "@playwright/test"
 import { LOCAL } from "../src/site.ts"
-import { cardFrame, cardFrameOf, CHARGE_ASKED, onStep, payButton, startOrder, test, uniqueLabel, withStripeKey } from "./helpers.ts"
+import { cardFrame, cardFrameOf, INTENT_READ, onStep, payButton, startOrder, test, uniqueLabel, withStripeKey } from "./helpers.ts"
 
 const OTHER_ORIGIN = "http://127.0.0.2:5997"
 const SETTLE_MS = 2000
@@ -17,7 +17,7 @@ async function framedElsewhere(page: Page, browserName: string): Promise<void> {
   await page.goto(`${OTHER_ORIGIN}/`)
   await expect.poll(() => page.frames().some((f) => f.url().startsWith(LOCAL.cardOrigin))).toBe(true)
   await page.frames().find((f) => f.url().startsWith(LOCAL.cardOrigin))!.waitForLoadState()
-  await page.evaluate((card) => document.querySelector("iframe")!.contentWindow!.postMessage({ type: "mount", clientSecret: "pi_x_secret_y", amount: 10000, currency: "usd", dark: false }, card), LOCAL.cardOrigin)
+  await page.evaluate((card) => document.querySelector("iframe")!.contentWindow!.postMessage({ type: "mount", clientSecret: "pi_x_secret_y", dark: false }, card), LOCAL.cardOrigin)
 }
 
 test("the card page draws nothing for a mount from another origin than the names page's", async ({ page, browserName }) => {
@@ -26,13 +26,13 @@ test("the card page draws nothing for a mount from another origin than the names
   expect(await page.frameLocator("iframe").locator("#form > *").count()).toBe(0)
 })
 
-test("a PaymentIntent of another amount than the invoice's is not mounted, and the card payment is not confirmed", async ({ page }) => {
+test("a PaymentIntent that the card page's key cannot read, as another account's, is not mounted, and the card payment is not confirmed", async ({ page }) => {
   await startOrder(page, uniqueLabel("intent"), { method: "card" })
   await withStripeKey(page)
   const mounts: number[] = []
   await page.exposeFunction("cardMounted", () => mounts.push(1))
   await page.route("https://js.stripe.com/**", (route) => route.fulfill({ contentType: "text/javascript", body: `window.Stripe = () => ({
-    retrievePaymentIntent: async () => ({ paymentIntent: { ...window.__charge, amount: window.__charge.amount + 100 } }),
+    retrievePaymentIntent: async () => ({ error: { type: "invalid_request_error" } }),
     elements: () => ({ update: () => undefined, create: () => ({ on: () => undefined, destroy: () => undefined, mount: () => window.cardMounted() }) }),
   })` }))
   await page.reload()
@@ -67,7 +67,7 @@ test("while a card payment is confirmed the frame covers the window with the for
   await startOrder(page, uniqueLabel("cover"), { method: "card" })
   await withStripeKey(page)
   await page.route("https://js.stripe.com/**", (route) => route.fulfill({ contentType: "text/javascript", body: `window.Stripe = () => ({
-    ${CHARGE_ASKED}
+    ${INTENT_READ}
     confirmPayment: () => new Promise((settle) => { window.settleConfirm = () => settle({ error: { type: "card_error", message: "Your card was declined." } }) }),
     elements: () => ({ update: () => undefined, create: () => {
       const handlers = {}

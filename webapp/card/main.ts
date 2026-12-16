@@ -45,9 +45,9 @@ function standIn(): MountedCard {
   return { confirm: async () => ({ kind: "submitted" }), destroy: () => box.remove() }
 }
 
-async function mount({ clientSecret, amount, currency }: Extract<ToCard, { type: "mount" }>): Promise<void> {
+async function mount({ clientSecret }: Extract<ToCard, { type: "mount" }>): Promise<void> {
   const key = keyOf()
-  card = import.meta.env.DEV && !key ? standIn() : await mountCard(key, clientSecret, { amount, currency }, form, theme)
+  card = import.meta.env.DEV && !key ? standIn() : await mountCard(key, clientSecret, form, theme)
   send(card ? { type: "mounted" } : { type: "failed" })
 }
 
@@ -63,8 +63,7 @@ const isPlace = (p: unknown): p is FormPlace => typeof p === "object" && p !== n
   && [(p as FormPlace).top, (p as FormPlace).left, (p as FormPlace).width].every(Number.isFinite)
 
 const isToCard = (m: unknown): m is ToCard => typeof m === "object" && m !== null && "type" in m && (
-  (m.type === "mount" && "clientSecret" in m && typeof m.clientSecret === "string" && "amount" in m && Number.isInteger(m.amount)
-    && "currency" in m && m.currency === "usd" && "dark" in m && typeof m.dark === "boolean")
+  (m.type === "mount" && "clientSecret" in m && typeof m.clientSecret === "string" && "dark" in m && typeof m.dark === "boolean")
   || (m.type === "theme" && "dark" in m && typeof m.dark === "boolean") || (m.type === "confirm" && "at" in m && isPlace(m.at)))
 
 addEventListener("message", (e: MessageEvent<unknown>) => {

@@ -17,7 +17,7 @@ interface StripeElements {
   update(options: { appearance: Appearance }): void
 }
 interface StripeInstance {
-  retrievePaymentIntent(clientSecret: string): Promise<{ paymentIntent?: { amount: number; currency: string } }>
+  retrievePaymentIntent(clientSecret: string): Promise<{ paymentIntent?: object }>
   elements(options: { clientSecret: string; appearance: Appearance }): StripeElements
   confirmPayment(options: { elements: StripeElements; confirmParams: { return_url: string }; redirect: "if_required" }): Promise<{ paymentIntent?: { status?: string }; error?: { type?: string; message?: string } }>
 }
@@ -98,12 +98,10 @@ export interface Theme {
   watch(follow: (dark: boolean) => void): () => void
 }
 
-export interface Charge { amount: number; currency: "usd" }
-
 export interface FormPlace { top: number; left: number; width: number }
 
 export type ToCard =
-  | ({ type: "mount"; clientSecret: string; dark: boolean } & Charge)
+  | { type: "mount"; clientSecret: string; dark: boolean }
   | { type: "theme"; dark: boolean }
   | { type: "confirm"; at: FormPlace }
 
@@ -116,9 +114,9 @@ export type FromCard =
   | { type: "failed" }
 
 // The form once ready, or null when the script, the SDK or the form fails or is not ready within the bound, or when the
-// PaymentIntent, read with the key, is not of the charge given. The form follows the page's theme in place, as mounting
-// it again would lose what was typed.
-export async function mountCard(key: string, clientSecret: string, charge: Charge, target: HTMLElement, theme: Theme): Promise<MountedCard | null> {
+// key cannot read the PaymentIntent, as Stripe answers another account's. The form follows the page's theme in place, as
+// mounting it again would lose what was typed.
+export async function mountCard(key: string, clientSecret: string, target: HTMLElement, theme: Theme): Promise<MountedCard | null> {
   let stalled: ReturnType<typeof setTimeout> | undefined
   const late = new Promise<false>((done) => { stalled = setTimeout(done, CARD_FORM_TIMEOUT_MS, false) })
   let unwatch: () => void = () => undefined
@@ -127,8 +125,7 @@ export async function mountCard(key: string, clientSecret: string, charge: Charg
     if (!stripe) return null
     const sdk = stripe(key)
     const read = await Promise.race([sdk.retrievePaymentIntent(clientSecret), late])
-    const intent = read ? read.paymentIntent : undefined
-    if (!intent || intent.amount !== charge.amount || intent.currency !== charge.currency) return null
+    if (!read || !read.paymentIntent) return null
     const elements = sdk.elements({ clientSecret, appearance: appearance(theme.dark()) })
     unwatch = theme.watch((dark) => elements.update({ appearance: appearance(dark) }))
     const element = elements.create("payment", { wallets: { applePay: "never", googlePay: "never", link: "never" } })

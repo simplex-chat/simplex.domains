@@ -1,6 +1,6 @@
 import { el } from "./dom.ts"
 import { SITE } from "./site.ts"
-import { type Charge, CONFIRM_FAILED, type ConfirmOutcome, type FromCard, type MountedCard, type Theme, type ToCard } from "./stripe.ts"
+import { CONFIRM_FAILED, type ConfirmOutcome, type FromCard, type MountedCard, type Theme, type ToCard } from "./stripe.ts"
 
 export const CARD_FRAME_TIMEOUT_MS = 25_000
 
@@ -12,7 +12,7 @@ const isFromCard = (m: unknown): m is FromCard => typeof m === "object" && m !==
 const outcomeOf = (m: FromCard): ConfirmOutcome => m.type === "paid" ? { kind: "submitted" } : m.type === "invalid" ? { kind: "invalid" }
   : { kind: "error", message: m.type === "declined" ? m.message : CONFIRM_FAILED }
 
-export function mountCardFrame(clientSecret: string, charge: Charge, target: HTMLElement, theme: Theme): Promise<MountedCard | null> {
+export function mountCardFrame(clientSecret: string, target: HTMLElement, theme: Theme): Promise<MountedCard | null> {
   const frame = el("iframe", { src: `${SITE.cardOrigin}/`, title: "Card form" })
   const post = (message: ToCard) => frame.contentWindow?.postMessage(message, SITE.cardOrigin)
   let answer: ((m: FromCard) => void) | null = null
@@ -62,7 +62,7 @@ export function mountCardFrame(clientSecret: string, charge: Charge, target: HTM
       resolve(result)
     }
     addEventListener("message", onMessage)
-    frame.addEventListener("load", () => post({ type: "mount", clientSecret, ...charge, dark: theme.dark() }), { once: true })
+    frame.addEventListener("load", () => post({ type: "mount", clientSecret, dark: theme.dark() }), { once: true })
     unwatch = theme.watch((dark) => post({ type: "theme", dark }))
     target.append(frame)
   })
