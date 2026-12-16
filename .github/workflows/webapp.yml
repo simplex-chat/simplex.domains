@@ -36,9 +36,36 @@ jobs:
       - run: npm test
       - run: npm run build
 
-  pages:
+  card:
     if: github.ref == 'refs/heads/master' && github.event_name != 'pull_request'
     needs: unit
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/checkout@v6
+        with:
+          repository: simplex-chat/pay.simplex.domains
+          ssh-key: ${{ secrets.PAY_DEPLOY_KEY }}
+          path: pay
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: webapp/package-lock.json
+      - run: npm ci
+      - run: npm run build:card
+      - working-directory: pay
+        run: |
+          git rm -rq --ignore-unmatch -- . ':!CNAME' ':!README.md'
+          cp -r ../webapp/dist-card/. .
+          git add -A
+          git diff --cached --quiet || git -c user.name=github-actions -c user.email=github-actions@users.noreply.github.com commit -qm "card page of simplex.domains ${{ github.sha }}"
+          git push
+
+  pages:
+    if: github.ref == 'refs/heads/master' && github.event_name != 'pull_request'
+    needs: [unit, card]
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     permissions:
