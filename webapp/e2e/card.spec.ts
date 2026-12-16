@@ -63,36 +63,55 @@ test("messages from another origin, or from the names page itself, are ignored, 
   await expect(page.getByText("Waiting for Stripe to confirm")).toBeVisible()
 })
 
-test("while a card payment is confirmed the frame covers the window with the form in its place, and at the outcome it is the form's size again", async ({ page }) => {
-  await startOrder(page, uniqueLabel("cover"), { method: "card" })
+const CONFIRM_WAITS = `window.Stripe = () => ({
+  ${INTENT_READ}
+  confirmPayment: () => new Promise((settle) => { window.settleConfirm = () => settle({ error: { type: "card_error", message: "Your card was declined." } }) }),
+  elements: () => ({ update: () => undefined, create: () => {
+    const handlers = {}
+    return { on: (event, handler) => { handlers[event] = handler }, destroy: () => undefined, mount: (target) => {
+      const form = document.createElement("div")
+      form.className = "stub-form"
+      form.style.height = "221px"
+      target.append(form)
+      setTimeout(() => handlers.ready?.(), 0)
+    } }
+  } }),
+})`
+
+const FRAME = "body > main .stripe > iframe"
+const rootOverflow = (page: Page) => page.evaluate(() => getComputedStyle(document.documentElement).overflow)
+
+async function confirming(page: Page, prefix: string): Promise<{ sized: Box }> {
+  await startOrder(page, uniqueLabel(prefix), { method: "card" })
   await withStripeKey(page)
-  await page.route("https://js.stripe.com/**", (route) => route.fulfill({ contentType: "text/javascript", body: `window.Stripe = () => ({
-    ${INTENT_READ}
-    confirmPayment: () => new Promise((settle) => { window.settleConfirm = () => settle({ error: { type: "card_error", message: "Your card was declined." } }) }),
-    elements: () => ({ update: () => undefined, create: () => {
-      const handlers = {}
-      return { on: (event, handler) => { handlers[event] = handler }, destroy: () => undefined, mount: (target) => {
-        const form = document.createElement("div")
-        form.className = "stub-form"
-        form.style.height = "221px"
-        target.append(form)
-        setTimeout(() => handlers.ready?.(), 0)
-      } }
-    } }),
-  })` }))
+  await page.route("https://js.stripe.com/**", (route) => route.fulfill({ contentType: "text/javascript", body: CONFIRM_WAITS }))
   await page.reload()
-  const frame = page.locator("body > main .stripe > iframe")
-  const form = cardFrame(page).locator(".stub-form")
-  await expect(form).toBeVisible()
-  const placed = await rounded(form.boundingBox())
-  const sized = await rounded(frame.boundingBox())
+  await expect(cardFrame(page).locator(".stub-form")).toBeVisible()
+  const sized = await rounded(page.locator(FRAME).boundingBox())
   await payButton(page).click()
   const { width, height } = page.viewportSize()!
-  await expect.poll(() => rounded(frame.boundingBox()), "the frame covers the window").toEqual({ x: 0, y: 0, width, height })
-  await expect.poll(() => rounded(form.boundingBox()), "the form stays in its place").toEqual(placed)
+  await expect.poll(() => rounded(page.locator(FRAME).boundingBox()), "the frame covers the window").toEqual({ x: 0, y: 0, width, height })
+  return { sized }
+}
+
+test("while a card payment is confirmed the frame covers the window with the form over its box, the page does not scroll, and at the outcome the frame is the form's size again", async ({ page }) => {
+  const { sized } = await confirming(page, "cover")
+  const box = await rounded(page.locator("body > main .stripe").boundingBox())
+  const form = await rounded(cardFrame(page).locator(".stub-form").boundingBox())
+  expect([form?.x, form?.y, form?.width], "the form over its box").toEqual([box?.x, box?.y, box?.width])
+  expect(await rootOverflow(page)).toBe("hidden")
   await (await cardFrameOf(page)).evaluate(() => (window as unknown as { settleConfirm: () => void }).settleConfirm())
   await expect(page.getByText("Your card was declined.").first()).toBeVisible()
-  await expect.poll(() => rounded(frame.boundingBox()), "the frame is the form's size in its place").toEqual(sized)
+  await expect.poll(() => rounded(page.locator(FRAME).boundingBox()), "the frame is the form's size in its place").toEqual(sized)
+  expect(await rootOverflow(page)).not.toBe("hidden")
+})
+
+test("a load of the card frame while a payment is confirmed, as a redirect away, ends the confirmation as not accepted and uncovers the window", async ({ page }) => {
+  const { sized } = await confirming(page, "frameload")
+  await (await cardFrameOf(page)).evaluate(() => { setTimeout(() => location.reload(), 0) })
+  await expect(page.getByText("The card was not accepted. Check the details and try again.").first()).toBeVisible()
+  await expect.poll(async () => (await rounded(page.locator(FRAME).boundingBox()))?.y, "the frame back in its place").toBe(sized?.y)
+  expect(await rootOverflow(page)).not.toBe("hidden")
 })
 
 test("the built names page frames the card page's origin alone, and admits no Stripe host", async ({ page }) => {

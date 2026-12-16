@@ -31,8 +31,8 @@ export function mountCardFrame(clientSecret: string, target: HTMLElement, theme:
   }
   const card: MountedCard = {
     confirm: () => new Promise<ConfirmOutcome>((done) => {
-      const { top, left, width } = frame.getBoundingClientRect()
       cover(true)
+      const { top, left, width } = target.getBoundingClientRect()
       answer = (m) => {
         answer = null
         cover(false)
@@ -63,6 +63,7 @@ export function mountCardFrame(clientSecret: string, target: HTMLElement, theme:
     }
     addEventListener("message", onMessage)
     frame.addEventListener("load", () => post({ type: "mount", clientSecret, dark: theme.dark() }), { once: true })
+    frame.addEventListener("load", () => answer?.({ type: "failed" }))
     unwatch = theme.watch((dark) => post({ type: "theme", dark }))
     target.append(frame)
   })
