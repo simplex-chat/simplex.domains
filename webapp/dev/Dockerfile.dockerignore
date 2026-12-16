@@ -1,6 +1,7 @@
 .git
 webapp/node_modules
 webapp/dist
+webapp/dist-card
 webapp/test-results
 webapp/playwright-report
 webapp/screenshots

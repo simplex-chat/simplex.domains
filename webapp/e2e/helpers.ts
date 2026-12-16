@@ -1,4 +1,4 @@
-import { expect, test as base, type APIRequestContext, type Browser, type BrowserContext, type BrowserContextOptions, type Locator, type Page, type Request, type Route } from "@playwright/test"
+import { expect, test as base, type APIRequestContext, type Browser, type BrowserContext, type BrowserContextOptions, type Frame, type Locator, type Page, type Request, type Route } from "@playwright/test"
 import { randomInt } from "node:crypto"
 import { mkdirSync, readFileSync } from "node:fs"
 import { fileURLToPath } from "node:url"
@@ -9,6 +9,7 @@ import { labelHash, YEAR_S } from "../src/crypto/registration.ts"
 import { checksumAddress, hex } from "../src/crypto/wallet.ts"
 import { KEYS, newOwnerCode, walletOf } from "../src/flow.ts"
 import { readQr } from "../src/scan.ts"
+import { LOCAL } from "../src/site.ts"
 import { qrPixels } from "../test/qr-image.ts"
 import { mockUrl, pageUrl } from "./slots.ts"
 
@@ -336,12 +337,18 @@ export const payButton = (page: Page) => onStep(page).getByRole("button", { name
 export const AVAILABLE_BRIEF = /^Available at \d\d:\d\d\.$/
 export const TAKEN_BRIEF = /^Taken at \d\d:\d\d\. Please don't pay: cancel this invoice and choose another name\.$/
 
-// a configured key makes the order's page load Stripe.js, wherever the page is first opened
-export const withStripeKey = (page: Page) => page.route((url) => url.pathname === "/api/config", async (route) => {
-  const res = await route.fetch()
-  const body = await res.json()
-  await route.fulfill({ response: res, json: { ...body, names: { ...body.names, stripePublishableKey: "pk_test_e2e" } } })
-})
+// a test key makes the card page, in the order page's frame, load Stripe.js
+export const withStripeKey = (page: Page) => page.addInitScript((card) => {
+  if (location.origin !== card) return
+  const w = window as unknown as { stripeTestKey: string; __charge?: unknown }
+  w.stripeTestKey = "pk_test_e2e"
+  addEventListener("message", (e: MessageEvent) => { if (e.data?.type === "mount") w.__charge = { amount: e.data.amount, currency: e.data.currency } })
+}, LOCAL.cardOrigin)
+export const CHARGE_ASKED = "retrievePaymentIntent: async () => ({ paymentIntent: window.__charge }),"
+
+const CARD_FRAME = "body > main .stripe > iframe"
+export const cardFrame = (page: Page) => page.frameLocator(CARD_FRAME)
+export const cardFrameOf = async (page: Page): Promise<Frame> => (await (await page.locator(CARD_FRAME).elementHandle())!.contentFrame())!
 
 export const withMethods = (page: Page, methods: () => string[]) => page.route((url) => url.pathname === "/api/config", async (route) => {
   const res = await route.fetch()

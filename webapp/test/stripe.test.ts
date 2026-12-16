@@ -1,11 +1,13 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
-import { mountCard, type Theme } from "../src/stripe.ts"
+import { type Charge, mountCard, type Theme } from "../src/stripe.ts"
 
 // Stripe's logo tone in an appearance: light on the dark theme, dark on the light one
 type Appearance = { variables: { logoColor: string } }
 
+const CHARGE: Charge = { amount: 10000, currency: "usd" }
+
 // A Stripe.js whose form loads, or reports `loaderror`, once mounted; it records each appearance the elements are given.
-function fakeStripe(loads: boolean) {
+function fakeStripe(loads: boolean, intent: { amount: number; currency: string } | null = CHARGE) {
   const seen = { created: [] as Appearance[], updates: [] as Appearance[], mounts: 0, destroyed: 0 }
   const element = {
     mount: () => { seen.mounts++ },
@@ -13,6 +15,7 @@ function fakeStripe(loads: boolean) {
     destroy: () => { seen.destroyed++ },
   }
   const Stripe = () => ({
+    retrievePaymentIntent: async () => intent ? { paymentIntent: intent } : { error: { type: "invalid_request_error" } },
     elements: ({ appearance }: { appearance: Appearance }) => {
       seen.created.push(appearance)
       return { create: () => element, update: ({ appearance: next }: { appearance: Appearance }) => { seen.updates.push(next) } }
@@ -54,9 +57,9 @@ function stubScript(stripe: () => unknown): void {
 
 const logos = (appearances: Appearance[]) => appearances.map((a) => a.variables.logoColor)
 const TARGET = {} as HTMLElement
+let stripe: ReturnType<typeof fakeStripe>
 
 describe("the card form's theme", () => {
-  let stripe: ReturnType<typeof fakeStripe>
   beforeEach(() => {
     stripe = fakeStripe(true)
     // Stripe.js loads once per page, so the global the page keeps calls the fake of the test at hand
@@ -66,7 +69,7 @@ describe("the card form's theme", () => {
 
   it("is the page's theme as the form mounts, and follows each change of it in place, never mounting again", async () => {
     const page = pageTheme(true)
-    const card = await mountCard("pk_test", "pi_secret", TARGET, page.theme)
+    const card = await mountCard("pk_test", "pi_secret", CHARGE, TARGET, page.theme)
     expect(card, "the form loaded").not.toBeNull()
     expect(logos(stripe.seen.created), "made in the dark theme").toEqual(["light"])
     page.set(false)
@@ -83,9 +86,30 @@ describe("the card form's theme", () => {
   it("stops watching the theme when the form fails to load", async () => {
     stripe = fakeStripe(false)
     const page = pageTheme(false)
-    expect(await mountCard("pk_test", "pi_secret", TARGET, page.theme)).toBeNull()
+    expect(await mountCard("pk_test", "pi_secret", CHARGE, TARGET, page.theme)).toBeNull()
     expect(page.followers.size, "nothing left watching the theme").toBe(0)
     page.set(true)
     expect(stripe.seen.updates).toEqual([])
+  })
+})
+
+describe("the card form's PaymentIntent", () => {
+  beforeEach(() => stubScript(() => stripe.Stripe()))
+  afterEach(() => vi.unstubAllGlobals())
+
+  it.each<[string, { amount: number; currency: string } | null]>([
+    ["of another amount", { amount: 10100, currency: "usd" }],
+    ["in another currency", { amount: 10000, currency: "eur" }],
+    ["of another account, which the key cannot read", null],
+  ])("%s leaves the form unmounted", async (_, intent) => {
+    stripe = fakeStripe(true, intent)
+    expect(await mountCard("pk_test", "pi_secret", CHARGE, TARGET, pageTheme(false).theme)).toBeNull()
+    expect([stripe.seen.created, stripe.seen.mounts]).toEqual([[], 0])
+  })
+
+  it("of the charge given mounts the form", async () => {
+    stripe = fakeStripe(true, { amount: 10000, currency: "usd" })
+    expect(await mountCard("pk_test", "pi_secret", CHARGE, TARGET, pageTheme(false).theme)).not.toBeNull()
+    expect(stripe.seen.mounts).toBe(1)
   })
 })

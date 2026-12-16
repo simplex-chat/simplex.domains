@@ -1,5 +1,6 @@
 import { defineConfig, devices } from "@playwright/test"
 import { mockUrl, pagePort, pageUrl } from "./e2e/slots.ts"
+import { LOCAL } from "./src/site.ts"
 
 // BASE_URL points the tests at another server, such as `npx vite preview` of the production build
 const BASE_URL = process.env.BASE_URL
@@ -46,10 +47,13 @@ export default defineConfig({
     ...SCREENS_PROJECT,
     ...GUIDE_PROJECT,
   ],
-  webServer: BASE_URL ? undefined : Array.from({ length: SLOTS }, (_, slot) => ({
-    command: `npx vite --host 127.0.0.1 --port ${pagePort(slot)}`,
-    url: pageUrl(slot),
-    env: { MOCK_URL: mockUrl(slot) },
-    reuseExistingServer: true,
-  })),
+  webServer: [
+    { command: "npx vite --config card/vite.config.ts", url: LOCAL.cardOrigin, reuseExistingServer: true },
+    ...BASE_URL ? [] : Array.from({ length: SLOTS }, (_, slot) => ({
+      command: `npx vite --host 127.0.0.1 --port ${pagePort(slot)}`,
+      url: pageUrl(slot),
+      env: { MOCK_URL: mockUrl(slot) },
+      reuseExistingServer: true,
+    })),
+  ],
 })

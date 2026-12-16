@@ -8,6 +8,7 @@ import { CARD_FORM_TIMEOUT_MS } from "../src/stripe.ts"
 import {
   addNameCode, blockTimeOf, chainExpiry, channelLink, CHECKOUT_KEY, checkoutOwnerCode, codeField, commandIn, contactLink, enterCodeFromOrder, control, fakeRegisteredName, fillLinks, FIT_SIZES, LINKS_HEADING, MOCK, mockRegistration, NAMES, onCommand, onStep, oracleQuote, payButton, plainRead, previewsShown, REGISTRATION_MS,
   offCentre, orderOwnerCode, qrText, registeredAnswer, registrationOf, restoreOrder, AGREE, agreeToTerms, linksToReview, search, searchName, shot, shownCode, SLOW_FETCH_MS, startOrder, takenOrder, test, TERMS, toFullReview, toReview, uniqueLabel, waitRegistered, withStripeKey, AVAILABLE_BRIEF, TAKEN_BRIEF,
+  cardFrame, CHARGE_ASKED,
 } from "./helpers.ts"
 
 // the card form these tests pay with is the dev server's stand-in; a production build loads Stripe's own
@@ -835,7 +836,7 @@ test("a card order waits for Stripe, blocks a second card order meanwhile, then 
   // under Stripe's note, to keep the page open after paying
   await expect(onStep(page).locator(".actions-row .stripe-note + .keep-note")).toHaveText(KEEP_OPEN)
   // the development stand-in says what it is, and the invoice can be cancelled from the form as from a crypto invoice
-  await expect(onStep(page).locator(".stripe > .label")).toHaveText("Test card form: no Stripe key is set, so Pay simulates a payment.")
+  await expect(cardFrame(page).locator(".stand-in > .label")).toHaveText("Test card form: no Stripe key is set, so Pay simulates a payment.")
   await expect(onStep(page).getByRole("button", { name: "Cancel this invoice" })).toBeVisible()
   await onStep(page).getByRole("button", { name: /^Pay \$/ }).click()
   await expect(page.getByText("Waiting for Stripe to confirm")).toBeVisible()
@@ -1366,7 +1367,7 @@ test("a card form that does not load says so and offers a new invoice", async ({
 })
 
 // a Stripe.js whose card form reports, once mounted, that it could not load, as it does for an intent Stripe refuses
-const STRIPE_FORM_FAILS = `window.Stripe = () => ({ elements: () => ({ create: () => {
+const STRIPE_FORM_FAILS = `window.Stripe = () => ({ ${CHARGE_ASKED} elements: () => ({ create: () => {
   const handlers = {}
   return { on: (event, handler) => { handlers[event] = handler }, mount: () => setTimeout(() => handlers.loaderror?.({ elementType: "payment" })), destroy: () => undefined }
 } }) })`
@@ -1382,7 +1383,7 @@ test("a card form that Stripe cannot load says so and offers a new invoice, rath
 })
 
 // a Stripe.js whose card form, once mounted, neither loads nor says it failed, as on a stalled network
-const STRIPE_FORM_STALLS = `window.Stripe = () => ({ elements: () => ({ create: () => ({ on: () => undefined, mount: () => undefined, destroy: () => undefined }) }) })`
+const STRIPE_FORM_STALLS = `window.Stripe = () => ({ ${CHARGE_ASKED} elements: () => ({ create: () => ({ on: () => undefined, mount: () => undefined, destroy: () => undefined }) }) })`
 // room past the bound for the page to draw what follows
 const CARD_FORM_SLACK_MS = 15_000
 
