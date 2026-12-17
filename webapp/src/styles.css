@@ -311,7 +311,7 @@ html.framed body > main:empty { min-height: calc(var(--step-h) + var(--screen-to
 .search-field.off, .search-field.off :is(input, .btn) { cursor: not-allowed; }
 .search-field.off :is(input, .tld), .search-field.off input::placeholder { color: var(--on-disabled); }
 .answer > .btn { justify-self: center; }
-.snow { position: absolute; grid-row: header / invest; grid-column: 1; inset: 0; z-index: -1; width: 100%; height: 100%; pointer-events: none; color: #2E8FE8; }
+.snow { position: absolute; grid-row: header / invest; grid-column: 1; z-index: -1; width: 100%; height: 100%; pointer-events: none; color: #2E8FE8; }
 html.dark .snow { color: #fff; }
 .cd-headline:has(> .christmas) { position: relative; }
 .christmas { position: absolute; inset: auto 0 100%; display: flex; justify-content: center; align-items: center; gap: .4em; margin-bottom: 1cqw; font-size: clamp(14px, 3cqw, 18px);

@@ -17,9 +17,9 @@ import {
 } from "../screens/search.ts"
 import * as session from "../session.ts"
 import * as store from "../store.ts"
-import { type Builder, CONTACT_EMAIL, currentRoute, draw, go, historyPlace, isRedraw, isRoute, kept, keptLive, pageTheme, SIMPLEX_SUPPORT, throughHistory, whenDropped } from "./shell.ts"
+import { type Builder, CONTACT_EMAIL, currentRoute, draw, go, historyPlace, isRedraw, isRoute, kept, keptLive, pageTheme, refresh, SIMPLEX_SUPPORT, throughHistory, whenDropped } from "./shell.ts"
 import { chatButton } from "./chats.ts"
-import { isChristmas, startSnow } from "./christmas.ts"
+import { decorate, decorated, isChristmas } from "./christmas.ts"
 import { CODES_ONLY_LINE, useCodeFor } from "./codes.ts"
 import { holdEnd, holdEnder, holdFrom, holdNotice, secondsLeft, tabHold } from "./hold.ts"
 import { NO_ORDERS, rowName } from "./terms.ts"
@@ -40,7 +40,7 @@ let field: HTMLInputElement | null = null
 const onPage = (page: number) => page === opens && isRoute(pageRoute)
 
 export function searchPage(params: URLSearchParams): void {
-  if (!isRedraw() && isChristmas(new Date())) whenDropped(startSnow(pageTheme))
+  if (!isRedraw() && isChristmas(new Date())) whenDropped(decorate(pageTheme, refresh))
   const name = foldLabel(params.get("name") ?? "")
   const orderId = params.get("order")
   const order = orderId ? store.orderByRegistration(orderId) ?? null : null
@@ -262,7 +262,7 @@ function buildSearch(s: SearchState, signal: AbortSignal): HTMLElement {
   holdEnder(signal, holdEnded)(s.hold !== null)
   // the answer's room is kept from the start, so the headline and the field never move as an answer comes
   return el("section", { class: "home" },
-    el("div", { class: "cd-headline" }, isChristmas(new Date()) ? el("p", { class: "christmas" }, icon("gift"), CHRISTMAS) : null,
+    el("div", { class: "cd-headline" }, decorated() ? el("p", { class: "christmas" }, icon("gift"), CHRISTMAS) : null,
       el("h1", {}, HEADLINE), el("p", { class: "cd-sub" }, SUB)),
     el("div", { class: "search" }, box, keptLive("search-answer", "answer", locked ? codesOnlyAnswer() : answerOf(s, retry, signal))))
 }

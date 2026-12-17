@@ -116,9 +116,15 @@ Motion:
 - The old screen goes at once, so two screens never show together.
 - What a step adds, such as a search's answer, a notice or a link's profile, fades in over 180 ms.
 - A change of theme eases its colours over 200 ms.
-- Until the end of 7 January 2027, by the reader's clock, snow falls slowly behind the header, the search and the invest
-  note, the logo wears a Santa hat, and a line above the search's heading says "Get your name for Christmas".
 - A reader who asks for reduced motion gets none of this motion.
+
+Christmas, on the search, until the end of 7 January 2027 by the reader's clock:
+
+- Snow falls slowly behind the header, the search and the invest note, at up to 30 frames a second; a reader who asks
+  for reduced motion sees it still.
+- A Santa hat is drawn on the logo.
+- A line in the room above the heading says "Get your name for Christmas", so nothing moves.
+- A search open at the end of 7 January loses all three then.
 
 ## Run everything with Docker
 

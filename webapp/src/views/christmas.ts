@@ -2,14 +2,34 @@ import { el, reducedMotion } from "../dom.ts"
 import type { Theme } from "../stripe.ts"
 
 const SEASON_END = new Date(2027, 0, 8)
+const LONGEST_DELAY_MS = 2 ** 31 - 1
 const BASE_FLAKES = 10
 const AREA_PER_FLAKE = 30_000
+const FRAME_MS = 32
 const LONGEST_STEP_S = 0.05
 const MARGIN = 40
 const SHAPE_WIDTH = 22
 const ARM = "M0 0 V-10 M0 -5.5 L-3.2 -8.4 M0 -5.5 L3.2 -8.4"
 
 export const isChristmas = (now: Date) => now < SEASON_END
+
+let decorating = false
+export const decorated = () => decorating
+
+export function decorate(theme: Theme, ended: () => void): () => void {
+  const stopSnow = startSnow(theme)
+  const stop = () => {
+    clearTimeout(end)
+    stopSnow()
+    decorating = false
+  }
+  const end = setTimeout(() => {
+    stop()
+    ended()
+  }, Math.min(SEASON_END.getTime() - Date.now(), LONGEST_DELAY_MS))
+  decorating = true
+  return stop
+}
 
 interface Flake {
   x: number
@@ -45,20 +65,21 @@ function flakeShape(): Path2D {
   return shape
 }
 
-export function startSnow(theme: Theme): () => void {
-  const canvas = el("canvas", { class: "snow", "aria-hidden": "true" })
+function startSnow(theme: Theme): () => void {
+  const canvas = document.body.appendChild(el("canvas", { class: "snow", "aria-hidden": "true" }))
   const context = canvas.getContext("2d")!
   const shape = flakeShape()
   const flakes: Flake[] = []
+  let colour = getComputedStyle(canvas).color
+  let width = 0
+  let height = 0
   let time = 0
   let last: number | null = null
   let frame = 0
 
   function paint(): void {
-    const width = canvas.clientWidth
-    context.setTransform(devicePixelRatio, 0, 0, devicePixelRatio, 0, 0)
-    context.clearRect(0, 0, width, canvas.clientHeight)
-    context.strokeStyle = getComputedStyle(canvas).color
+    context.clearRect(0, 0, width, height)
+    context.strokeStyle = colour
     context.lineCap = "round"
     for (const flake of flakes) {
       const scale = flake.size / SHAPE_WIDTH
@@ -74,32 +95,35 @@ export function startSnow(theme: Theme): () => void {
   }
 
   function resize(): void {
-    const { clientWidth: width, clientHeight: height } = canvas
-    canvas.width = Math.round(width * devicePixelRatio)
-    canvas.height = Math.round(height * devicePixelRatio)
+    width = canvas.width = canvas.clientWidth
+    height = canvas.height = canvas.clientHeight
     const count = Math.round(BASE_FLAKES + width * height / AREA_PER_FLAKE)
     flakes.splice(count)
     while (flakes.length < count) flakes.push(newFlake(random(0, height)))
     paint()
   }
 
+  function recolour(): void {
+    colour = getComputedStyle(canvas).color
+    paint()
+  }
+
   function fall(now: number): void {
+    frame = requestAnimationFrame(fall)
+    if (last !== null && now - last < FRAME_MS) return
     const step = last === null ? 0 : Math.min(LONGEST_STEP_S, (now - last) / 1000)
-    const bottom = canvas.clientHeight + MARGIN
     last = now
     time += step
     for (const [i, flake] of flakes.entries()) {
       flake.y += flake.speed * step
-      if (flake.y > bottom) flakes[i] = newFlake(-MARGIN)
+      if (flake.y > height + MARGIN) flakes[i] = newFlake(-MARGIN)
     }
     paint()
-    frame = requestAnimationFrame(fall)
   }
 
-  document.body.append(canvas)
   const sizes = new ResizeObserver(resize)
   sizes.observe(canvas)
-  const unwatch = theme.watch(paint)
+  const unwatch = theme.watch(recolour)
   if (!reducedMotion()) frame = requestAnimationFrame(fall)
   return () => {
     cancelAnimationFrame(frame)
