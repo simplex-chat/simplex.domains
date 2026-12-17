@@ -107,7 +107,8 @@ describe("the card form", () => {
     expect(names).not.toContain("js.stripe.com")
     const card = await shipped("production", CARD_CONFIG)
     expect(card).toContain("https://js.stripe.com/")
-    expect(card).toContain(MAINNET.stripeKey)
+    expect(MAINNET.stripeKeys).not.toHaveLength(0)
+    for (const key of MAINNET.stripeKeys) expect(card).toContain(key)
   }, BUILD_MS)
 
   it("has a stand-in labelled as a test, and takes a test key, only in the card page's development build, which its dev server serves", async () => {

@@ -113,19 +113,28 @@ export type FromCard =
   | { type: "declined"; message: string }
   | { type: "failed" }
 
-// The form once ready, or null when the script, the SDK or the form fails or is not ready within the bound, or when the
-// key cannot read the PaymentIntent, as Stripe answers another account's. The form follows the page's theme in place, as
-// mounting it again would lose what was typed.
-export async function mountCard(key: string, clientSecret: string, target: HTMLElement, theme: Theme): Promise<MountedCard | null> {
+async function readerOf(stripe: StripeGlobal, keys: string[], clientSecret: string, late: Promise<false>): Promise<StripeInstance | null> {
+  for (const key of keys) {
+    const sdk = stripe(key)
+    const read = await Promise.race([sdk.retrievePaymentIntent(clientSecret), late])
+    if (!read) return null
+    if (read.paymentIntent) return sdk
+  }
+  return null
+}
+
+// The form once ready, or null when the script, the SDK or the form fails or is not ready within the bound, or when no
+// key reads the PaymentIntent, as Stripe answers another account's. The keys are tried in order, and the form is mounted
+// with the first that reads it. The form follows the page's theme in place, as mounting it again would lose what was typed.
+export async function mountCard(keys: string[], clientSecret: string, target: HTMLElement, theme: Theme): Promise<MountedCard | null> {
   let stalled: ReturnType<typeof setTimeout> | undefined
   const late = new Promise<false>((done) => { stalled = setTimeout(done, CARD_FORM_TIMEOUT_MS, false) })
   let unwatch: () => void = () => undefined
   try {
     const stripe = await Promise.race([loadStripeJs(), late])
     if (!stripe) return null
-    const sdk = stripe(key)
-    const read = await Promise.race([sdk.retrievePaymentIntent(clientSecret), late])
-    if (!read || !read.paymentIntent) return null
+    const sdk = await readerOf(stripe, keys, clientSecret, late)
+    if (!sdk) return null
     const elements = sdk.elements({ clientSecret, appearance: appearance(theme.dark()) })
     unwatch = theme.watch((dark) => elements.update({ appearance: appearance(dark) }))
     const element = elements.create("payment", { wallets: { applePay: "never", googlePay: "never", link: "never" } })

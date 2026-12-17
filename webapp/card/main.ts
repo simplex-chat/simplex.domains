@@ -8,7 +8,7 @@ declare global {
 const STAND_IN = "Test card form: no Stripe key is set, so Pay simulates a payment."
 const form = document.getElementById("form")!
 const fromPage = (origin: string) => SITE.pageOrigins.some((page) => origin === page || (import.meta.env.DEV && origin.startsWith(`${page}:`)))
-const keyOf = (): string => import.meta.env.DEV ? import.meta.env.VITE_STRIPE_KEY ?? window.stripeTestKey ?? "" : SITE.stripeKey
+const keysOf = (): string[] => import.meta.env.DEV ? [import.meta.env.VITE_STRIPE_KEY ?? window.stripeTestKey ?? ""].filter((key) => key) : SITE.stripeKeys
 
 let page: string | null = null
 let card: MountedCard | null = null
@@ -46,8 +46,8 @@ function standIn(): MountedCard {
 }
 
 async function mount({ clientSecret }: Extract<ToCard, { type: "mount" }>): Promise<void> {
-  const key = keyOf()
-  card = import.meta.env.DEV && !key ? standIn() : await mountCard(key, clientSecret, form, theme)
+  const keys = keysOf()
+  card = import.meta.env.DEV && keys.length === 0 ? standIn() : await mountCard(keys, clientSecret, form, theme)
   send(card ? { type: "mounted" } : { type: "failed" })
 }
 
