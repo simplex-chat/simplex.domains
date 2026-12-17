@@ -17,8 +17,9 @@ import {
 } from "../screens/search.ts"
 import * as session from "../session.ts"
 import * as store from "../store.ts"
-import { type Builder, CONTACT_EMAIL, currentRoute, draw, go, historyPlace, isRedraw, isRoute, kept, keptLive, SIMPLEX_SUPPORT, throughHistory } from "./shell.ts"
+import { type Builder, CONTACT_EMAIL, currentRoute, draw, go, historyPlace, isRedraw, isRoute, kept, keptLive, pageTheme, SIMPLEX_SUPPORT, throughHistory, whenDropped } from "./shell.ts"
 import { chatButton } from "./chats.ts"
+import { isChristmas, startSnow } from "./christmas.ts"
 import { CODES_ONLY_LINE, useCodeFor } from "./codes.ts"
 import { holdEnd, holdEnder, holdFrom, holdNotice, secondsLeft, tabHold } from "./hold.ts"
 import { NO_ORDERS, rowName } from "./terms.ts"
@@ -38,6 +39,7 @@ let field: HTMLInputElement | null = null
 const onPage = (page: number) => page === opens && isRoute(pageRoute)
 
 export function searchPage(params: URLSearchParams): void {
+  if (!isRedraw() && isChristmas(new Date())) whenDropped(startSnow(pageTheme))
   const name = foldLabel(params.get("name") ?? "")
   const orderId = params.get("order")
   const order = orderId ? store.orderByRegistration(orderId) ?? null : null

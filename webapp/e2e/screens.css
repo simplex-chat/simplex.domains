@@ -1,3 +1,4 @@
 body::before, body::after { background: var(--page-color) !important; }
+.snow, .brand::after { display: none !important; }
 .stage.active[style*="--done"] { --done: 0.5 !important; }
 body > main :is(.time, .countdown b, .sr-only + [aria-hidden="true"] > span, .pay-status .sized > span > span) { font-variant-numeric: tabular-nums; }
