@@ -29,6 +29,7 @@ const RANGES = "a\u2060–\u2060z, 0\u2060–\u20609"
 
 const HEADLINE = "Your SimpleX domain"
 const SUB = "One name for your public channel and contact address"
+const CHRISTMAS = "Get your name for Christmas"
 
 let state: SearchState = initialSearch()
 let shown: SearchKind | null = null
@@ -261,7 +262,8 @@ function buildSearch(s: SearchState, signal: AbortSignal): HTMLElement {
   holdEnder(signal, holdEnded)(s.hold !== null)
   // the answer's room is kept from the start, so the headline and the field never move as an answer comes
   return el("section", { class: "home" },
-    el("div", { class: "cd-headline" }, el("h1", {}, HEADLINE), el("p", { class: "cd-sub" }, SUB)),
+    el("div", { class: "cd-headline" }, isChristmas(new Date()) ? el("p", { class: "christmas" }, icon("gift"), CHRISTMAS) : null,
+      el("h1", {}, HEADLINE), el("p", { class: "cd-sub" }, SUB)),
     el("div", { class: "search" }, box, keptLive("search-answer", "answer", locked ? codesOnlyAnswer() : answerOf(s, retry, signal))))
 }
 

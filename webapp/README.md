@@ -117,7 +117,7 @@ Motion:
 - What a step adds, such as a search's answer, a notice or a link's profile, fades in over 180 ms.
 - A change of theme eases its colours over 200 ms.
 - Until the end of 7 January 2027, by the reader's clock, snow falls slowly behind the header, the search and the invest
-  note, and the logo wears a Santa hat.
+  note, the logo wears a Santa hat, and a line above the search's heading says "Get your name for Christmas".
 - A reader who asks for reduced motion gets none of this motion.
 
 ## Run everything with Docker

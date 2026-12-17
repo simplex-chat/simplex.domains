@@ -16,7 +16,7 @@ Every run draws the same pixels:
 - a time shown to the minute comes from a step made at a set time: a state whose steps take longer than a minute sets the mock's clock before it;
 - countdowns are masked, and each waits 20 seconds or more, so its words keep their number;
 - each screenshot waits for the page's fonts;
-- `screens.css`, applied only while a screenshot is taken, draws the page's background flat, which makes each file about a quarter of the size, draws a wait's bar half full, as its fill grows from the moment the page first saw the wait, draws a countdown's digits at one width, so its mask keeps its size, and hides the Christmas decoration: the snow, drawn at random places, and the logo's hat.
+- `screens.css`, applied only while a screenshot is taken, draws the page's background flat, which makes each file about a quarter of the size, draws a wait's bar half full, as its fill grows from the moment the page first saw the wait, draws a countdown's digits at one width, so its mask keeps its size, and hides the Christmas decoration: the snow, drawn at random places, the logo's hat and the line above the heading.
 
 A chain's time only moves forward, and the mock keeps the orders that the seeded ids name, so every run starts a fresh backend whose chain starts before the first state's time: `CHAIN_START=1793602800` (2 November 2026, 07:00 UTC).
 
