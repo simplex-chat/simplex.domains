@@ -118,6 +118,14 @@ Motion:
 - A change of theme eases its colours over 200 ms.
 - A reader who asks for reduced motion gets none of this motion.
 
+Christmas, on the search, until the end of 7 January 2027 by the reader's clock:
+
+- Snow falls slowly behind the header, the search and the invest note, at up to 30 frames a second; a reader who asks
+  for reduced motion sees it still.
+- A Santa hat is drawn on the logo.
+- A line in the room above the heading says "Get your name for Christmas", so nothing moves.
+- A search open at the end of 7 January loses all three then.
+
 ## Run everything with Docker
 
 From this directory, with Docker Compose:
