@@ -302,7 +302,7 @@ test("the name-is-yours screen offers Edit links, a small secondary button under
   const edit = onStep(page).getByRole("button", { name: "Edit links" })
   await expect(edit).toBeVisible()
   await expect(edit, "small and quiet, not the main action").toHaveClass("btn quiet small")
-  await expect(onStep(page).locator(".actions-row .btn")).toHaveCount(0)
+  await expect(onStep(page).locator(".actions-row .btn"), "the main action opens the app with the name key").toHaveText(["Open in SimpleX"])
   for (const size of FIT_SIZES) {
     await page.setViewportSize(size)
     const shut = await yoursLayout(page)

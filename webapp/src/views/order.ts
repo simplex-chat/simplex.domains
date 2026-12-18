@@ -1246,7 +1246,7 @@ function buildRegistered(s: OrderState): HTMLElement {
   return screen({ title: [label ? gradName(label, tld) : "The name", " is\u00a0registered"], lead: registeredLead(view),
     action: code ? el("a", { class: "btn", href: appCodeUrl(code), "data-focus": "open-app" }, "Open in SimpleX") : null },
     code ? [el("div", { class: "card use" }, el("h2", {}, "Use in the app"),
-      el("p", {}, "Open it in SimpleX to move ", nameText(label ?? "", tld, ""), " into the app.")),
+      el("p", {}, "Open it in SimpleX to move the name into the app.")),
     el("p", { class: "note center" }, NAME_KEY_NOTE),
     codeDisplay(code, "owner-code", true, (shown) => refill(qr, shown && nameCodeQr(code))),
     // under the code and over its QR, so showing the code moves it and nothing above it
