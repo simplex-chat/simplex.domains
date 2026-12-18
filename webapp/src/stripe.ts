@@ -18,7 +18,7 @@ interface StripeElements {
 }
 interface StripeInstance {
   retrievePaymentIntent(clientSecret: string): Promise<{ paymentIntent?: object }>
-  elements(options: { clientSecret: string; appearance: Appearance }): StripeElements
+  elements(options: { clientSecret: string; appearance: Appearance; fonts: FontSource[] }): StripeElements
   confirmPayment(options: { elements: StripeElements; confirmParams: { return_url: string }; redirect: "if_required" }): Promise<{ paymentIntent?: { status?: string }; error?: { type?: string; message?: string } }>
 }
 type StripeGlobal = (publishableKey: string) => StripeInstance
@@ -26,6 +26,12 @@ interface Appearance {
   theme: "flat"
   variables: Record<string, string>
   rules: Record<string, Record<string, string>>
+}
+interface FontSource {
+  family: string
+  src: string
+  weight: string
+  unicodeRange: string
 }
 
 declare global {
@@ -65,7 +71,15 @@ function loadStripeJs(): Promise<StripeGlobal> {
 const LIGHT = { accent: "#0053D0", onAccent: "#ffffff", ink: "#0D1B3A", bg: "#F3FAFF", surface: "#ffffff", line: "rgba(0, 83, 208, .14)", muted: "rgba(13, 27, 58, .651)", danger: "#b3261e" }
 const DARK = { accent: "#70F0F9", onAccent: "#041038", ink: "#EAF2FF", bg: "#000832", surface: "#0A1C44", line: "rgba(112, 240, 249, .18)", muted: "rgba(234, 242, 255, .735)", danger: "#FF9F98" }
 
-const STRIPE_FONTS = "system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif"
+const STRIPE_FONTS = "Manrope, system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif"
+const LATIN = "U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2197, U+2212, U+2215, U+2261, U+2713, U+2715, U+FEFF, U+FFFD"
+const LATIN_EXT = "U+0100-0130, U+0132-0151, U+0154-02BA, U+02BD-02C5, U+02C7-02D9, U+02DB, U+02DD-0303, U+0305-0307, U+0309-0328, U+032A-1FFF, U+2070-20AB, U+20AD-2121, U+2123-2190, U+2192, U+2194-2196, U+2198-2211, U+2213-2214, U+2216-2260, U+2262-2712, U+2714, U+2716-FEFE, U+FF00-FFFC, U+FFFE-10FFFF"
+const MANROPE = [["Medium", "500"], ["SemiBold", "600"], ["Bold", "700"]] as const
+
+const fontsOf = (origin: string): FontSource[] => MANROPE.flatMap(([face, weight]) => [
+  { family: "Manrope", src: `url(${origin}/fonts/Manrope/Manrope-${face}-latin.woff2)`, weight, unicodeRange: LATIN },
+  { family: "Manrope", src: `url(${origin}/fonts/Manrope/Manrope-${face}.woff2)`, weight, unicodeRange: LATIN_EXT },
+])
 
 function appearance(dark: boolean): Appearance {
   const p = dark ? DARK : LIGHT
@@ -75,9 +89,9 @@ function appearance(dark: boolean): Appearance {
       colorPrimary: p.accent, colorBackground: p.surface, colorText: p.ink, colorTextSecondary: p.muted, colorTextPlaceholder: p.muted,
       colorDanger: p.danger, accessibleColorOnColorPrimary: p.onAccent, iconColor: p.ink, iconHoverColor: p.ink, iconCardCvcColor: p.muted,
       iconCardCvcErrorColor: p.danger, iconCardErrorColor: p.danger, iconChevronDownColor: p.muted, iconChevronDownHoverColor: p.ink,
-      // Stripe's logo comes in two tones only; its frame cannot load the page's own fonts, so it uses the system's
+      // Stripe's logo comes in two tones only
       iconLoadingIndicatorColor: p.accent, tabIconColor: p.muted, tabIconSelectedColor: p.accent, logoColor: dark ? "light" : "dark",
-      fontFamily: STRIPE_FONTS, fontSizeBase: "16px", borderRadius: "12px", spacingUnit: "4px",
+      fontFamily: STRIPE_FONTS, fontWeightNormal: "500", fontSizeBase: "16px", borderRadius: "12px", spacingUnit: "4px",
     },
     rules: {
       ".Input": { backgroundColor: p.bg, color: p.ink, border: `1px solid ${p.line}`, boxShadow: "none" },
@@ -135,7 +149,7 @@ export async function mountCard(keys: string[], clientSecret: string, target: HT
     if (!stripe) return null
     const sdk = await readerOf(stripe, keys, clientSecret, late)
     if (!sdk) return null
-    const elements = sdk.elements({ clientSecret, appearance: appearance(theme.dark()) })
+    const elements = sdk.elements({ clientSecret, appearance: appearance(theme.dark()), fonts: fontsOf(location.origin) })
     unwatch = theme.watch((dark) => elements.update({ appearance: appearance(dark) }))
     const element = elements.create("payment", { wallets: { applePay: "never", googlePay: "never", link: "never" } })
     element.mount(target)

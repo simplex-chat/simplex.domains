@@ -1,13 +1,15 @@
+import { readFileSync } from "node:fs"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import { mountCard, type Theme } from "../src/stripe.ts"
 
-// Stripe's logo tone in an appearance: light on the dark theme, dark on the light one
-type Appearance = { variables: { logoColor: string } }
+// Stripe's logo tone in an appearance: light on the dark theme, dark on the light one; and its font
+type Appearance = { variables: { logoColor: string; fontFamily: string; fontWeightNormal: string } }
+type FontSource = { family: string; src: string; weight: string; unicodeRange: string }
 
 // A Stripe.js whose form loads, or reports `loaderror`, once mounted, and whose keys read the PaymentIntent as `reads` says;
-// it records each appearance the elements are given, and the key they are made with.
+// it records each appearance the elements are given, the fonts, and the key they are made with.
 function fakeStripe(loads: boolean, reads: (key: string) => boolean = () => true) {
-  const seen = { created: [] as Appearance[], updates: [] as Appearance[], keys: [] as string[], mounts: 0, destroyed: 0 }
+  const seen = { created: [] as Appearance[], updates: [] as Appearance[], fonts: [] as FontSource[][], keys: [] as string[], mounts: 0, destroyed: 0 }
   const element = {
     mount: () => { seen.mounts++ },
     on: (event: string, handler: () => void) => { if (event === (loads ? "ready" : "loaderror")) queueMicrotask(handler) },
@@ -15,8 +17,9 @@ function fakeStripe(loads: boolean, reads: (key: string) => boolean = () => true
   }
   const Stripe = (key: string) => ({
     retrievePaymentIntent: async () => reads(key) ? { paymentIntent: {} } : { error: { type: "invalid_request_error" } },
-    elements: ({ appearance }: { appearance: Appearance }) => {
+    elements: ({ appearance, fonts }: { appearance: Appearance; fonts: FontSource[] }) => {
       seen.created.push(appearance)
+      seen.fonts.push(fonts)
       seen.keys.push(key)
       return { create: () => element, update: ({ appearance: next }: { appearance: Appearance }) => { seen.updates.push(next) } }
     },
@@ -45,6 +48,7 @@ function pageTheme(dark: boolean) {
 // Stripe.js comes from a script tag, which loads at once here
 function stubScript(stripe: (key: string) => unknown): void {
   vi.stubGlobal("window", { Stripe: stripe })
+  vi.stubGlobal("location", { origin: "https://pay.simplex.domains" })
   vi.stubGlobal("document", {
     readyState: "complete",
     createElement: () => {
@@ -56,6 +60,10 @@ function stubScript(stripe: (key: string) => unknown): void {
 }
 
 const logos = (appearances: Appearance[]) => appearances.map((a) => a.variables.logoColor)
+const MANROPE_FACE = /@font-face \{ font-family: "Manrope"; src: url\("([^"]+)"\) format\("woff2"\); font-weight: (\d+); font-display: swap; unicode-range: ([^;]+); \}/g
+const facesOf = (file: string): FontSource[] => [...readFileSync(new URL(file, import.meta.url), "utf8").matchAll(MANROPE_FACE)]
+  .map(([, src, weight, unicodeRange]) => ({ family: "Manrope", src, weight, unicodeRange }))
+const bySrc = (fonts: FontSource[]) => [...fonts].sort((a, b) => a.src.localeCompare(b.src))
 const TARGET = {} as HTMLElement
 let stripe: ReturnType<typeof fakeStripe>
 
@@ -90,6 +98,16 @@ describe("the card form's theme", () => {
     expect(page.followers.size, "nothing left watching the theme").toBe(0)
     page.set(true)
     expect(stripe.seen.updates).toEqual([])
+  })
+
+  it("is in the page's font, Manrope, of the faces styles.css declares, from the card page's own origin", async () => {
+    await mountCard(["pk_test"], "pi_secret", TARGET, pageTheme(false).theme)
+    const [{ variables }] = stripe.seen.created
+    expect([variables.fontFamily.split(",")[0], variables.fontWeightNormal]).toEqual(["Manrope", "500"])
+    const faces = facesOf("../src/styles.css")
+    expect(faces).toHaveLength(6)
+    expect(bySrc(stripe.seen.fonts[0])).toEqual(bySrc(faces.map((f) => ({ ...f, src: `url(https://pay.simplex.domains${f.src})` }))))
+    expect(facesOf("../card/card.css"), "the stand-in's faces").toEqual(faces)
   })
 })
 

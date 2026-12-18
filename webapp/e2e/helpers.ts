@@ -208,8 +208,8 @@ export async function shot(page: Page, name: string): Promise<void> {
   const browser = page.context().browser()!.browserType().name()
   const dir = browser === "chromium" ? SCREENSHOTS : `${SCREENSHOTS}/${browser}`
   mkdirSync(dir, { recursive: true })
-  // fonts.ready can settle before a face first used on this page has loaded, so every declared face is loaded first
-  await page.evaluate(() => Promise.all([...document.fonts].map((f) => f.load().catch(() => undefined))).then(() => document.fonts.ready))
+  // fonts.ready can settle before a face first used on this page has loaded, so every declared face is loaded first, the card frame's too
+  for (const frame of page.frames()) await frame.evaluate(() => Promise.all([...document.fonts].map((f) => f.load().catch(() => undefined))).then(() => document.fonts.ready))
   // a face that just loaded, or a colour just switched, is painted on a later frame
   const painted = () => page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))))
   await painted()
