@@ -1168,18 +1168,18 @@ test("a view whose sponsor nonce could not be read is read again after 5 then 15
 })
 
 const CODE_QR = "QR code of the name key"
-// the least room between the name code's QR and the invest note under the page
-const QR_ABOVE_INVEST = 16
+// the least room between the main button under the name code's QR and the invest note under the page
+const ACTIONS_ABOVE_INVEST = 16
 
-// where the name's page draws its heading block and each part of its content but the QR, the QR, and the invest note
+// where the name's page draws its heading block and each part of its content but the QR, the QR, Open in SimpleX under it, and the invest note
 const registeredPlaces = (page: Page) => page.evaluate(() => {
   const place = (n: Element | null) => {
     const b = n?.getBoundingClientRect()
     return b ? { top: Math.round(b.top + scrollY), bottom: Math.round(b.bottom + scrollY) } : null
   }
-  const parts = [...document.querySelectorAll("body > main > section :is(.screen-head > *, .screen-body > :not(.code-qr), .actions-row)")].map(place)
+  const parts = [...document.querySelectorAll("body > main > section :is(.screen-head > *, .screen-body > :not(.code-qr))")].map(place)
   return { parts, code: place(document.querySelector("body > main .code-display")), qr: place(document.querySelector("body > main .code-qr svg")),
-    invest: place(document.querySelector("body > .invest p")) }
+    actions: place(document.querySelector("body > main > section > .actions-row")), invest: place(document.querySelector("body > .invest p")) }
 })
 
 for (const length of [6, MAX_LABEL_LENGTH]) {
@@ -1201,7 +1201,8 @@ for (const length of [6, MAX_LABEL_LENGTH]) {
       const shown = await registeredPlaces(page)
       expect(shown.parts, `${where}: nothing above the QR moved`).toEqual(hidden.parts)
       expect(shown.qr!.top, `${where}: the QR under the code`).toBeGreaterThan(shown.code!.bottom)
-      expect(shown.invest!.top - shown.qr!.bottom, `${where}: the room between the QR and the invest note`).toBeGreaterThanOrEqual(QR_ABOVE_INVEST)
+      expect(shown.actions!.top, `${where}: Open in SimpleX under the QR`).toBeGreaterThan(shown.qr!.bottom)
+      expect(shown.invest!.top - shown.actions!.bottom, `${where}: the room between Open in SimpleX and the invest note`).toBeGreaterThanOrEqual(ACTIONS_ABOVE_INVEST)
       expect(await offCentre(qr), `${where}: the QR centred`).toBeLessThanOrEqual(1)
       await step.getByRole("button", { name: "Hide" }).click()
       await expect(page.locator("body > main svg.qr"), `${where}: the QR gone with the code`).toHaveCount(0)
