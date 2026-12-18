@@ -252,13 +252,14 @@ A build that asks the mock across origins runs `e2e/pages.spec.ts` the same way,
 
 - `unit`: `npm test` and `npm run build`.
 - `e2e`, one job per browser (Chromium, Firefox, WebKit): the dev image of `dev/Dockerfile` runs `dev/start.sh` with 3 slots, 2 for WebKit, and the browser tests run against it; then the build's tests run against `vite preview` of a build for the dev backend (`--mode devchain`), and "API on its own origin" runs `e2e/pages.spec.ts` against a build that asks the mock across origins.
-- `card`, on a push to master or a dispatch on master, after `unit`: builds the card page (`npm run build:card`) and pushes it to the master branch of simplex-chat/pay.simplex.domains, keeping its `CNAME` and `README.md`, with the deploy key in the secret `PAY_DEPLOY_KEY` of the environment `pay-simplex-domains`, which only master can use, checked out only after the build; GitHub Pages serves that branch at pay.simplex.domains. Its step "Wait for pay.simplex.domains to serve this card page" then reads https://pay.simplex.domains/ every 10 seconds until it serves the pushed `index.html`, and fails after 10 minutes. A missing, revoked or wrong key, or a card page not served in time, fails `card` and so skips `pages`: no change of the names page deploys until it is fixed.
+- `card`, on a push to master or a dispatch on master, after `unit`: builds the card page (`npm run build:card`) and pushes it to the master branch of simplex-chat/pay.simplex.domains, keeping its `CNAME` and `README.md`, with the deploy key in the secret `PAY_DEPLOY_KEY` of the environment "pay.simplex.domain release", which only master can use, checked out only after the build; GitHub Pages serves that branch at pay.simplex.domains. Its step "Wait for pay.simplex.domains to serve this card page" then reads https://pay.simplex.domains/, the address the order's page frames, every 10 seconds until it is the pushed `index.html` byte for byte, and fails after 15 minutes. A missing, revoked or wrong key, or a card page not served in time, fails `card` and so skips `pages`: no change of the names page deploys until it is fixed.
 - `pages`, on a push to master or a dispatch on master, after `unit` and `card`, so the card page is served before the names page deploys: deploys the production build to GitHub Pages (Hosting).
 
 `card` needs, made once by an owner of both repositories:
 - an SSH key pair;
 - its public key as a deploy key with write access in simplex-chat/pay.simplex.domains;
-- in simplex-chat/simplex.domains, Settings, Environments, the environment `pay-simplex-domains`, its Deployment branches "Selected branches and tags" with one branch rule, `master`, and its private key as the environment secret `PAY_DEPLOY_KEY`.
+- its private key as the secret `PAY_DEPLOY_KEY` of the environment "pay.simplex.domain release" in simplex-chat/simplex.domains;
+- no repository secret named `PAY_DEPLOY_KEY` in simplex-chat/simplex.domains: one made earlier is deleted.
 
 The image's layers are cached between runs, so the contracts compile only when the Dockerfile's commits change. A failed `e2e` job prints the backend's log and uploads `test-results/`.
 

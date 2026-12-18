@@ -43,7 +43,7 @@ jobs:
     timeout-minutes: 20
     permissions:
       contents: read
-    environment: pay-simplex-domains
+    environment: pay.simplex.domain release
     steps:
       - uses: actions/checkout@v6
       - uses: actions/setup-node@v7
@@ -67,10 +67,10 @@ jobs:
           git push
       - name: Wait for pay.simplex.domains to serve this card page
         run: |
-          deadline=$((SECONDS + 600))
-          until curl -fsS --compressed --max-time 10 -o "$RUNNER_TEMP/served.html" "https://pay.simplex.domains/?${{ github.sha }}" && cmp -s "$RUNNER_TEMP/served.html" dist-card/index.html; do
+          deadline=$((SECONDS + 900))
+          until curl -fsS --compressed --max-time 10 -o "$RUNNER_TEMP/served.html" https://pay.simplex.domains/ && cmp -s "$RUNNER_TEMP/served.html" dist-card/index.html; do
             if ((SECONDS >= deadline)); then
-              echo "pay.simplex.domains did not serve this card page within 10 minutes"
+              echo "pay.simplex.domains did not serve this card page within 15 minutes"
               exit 1
             fi
             sleep 10
