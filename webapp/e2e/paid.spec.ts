@@ -367,8 +367,9 @@ test("a purchase walks the steps a buyer expects, and the links set before payin
   expect(paidInvoice.amount).toBe(await oracleQuote(label, paidInvoice.registration.years))
   expect(await chainExpiry(label)).toBe(await blockTimeOf(paidInvoice.registration.registerTx) + paidInvoice.registration.duration)
   expect(paidInvoice.registration.phase.disputeUntil, "a Bitcoin payment's dispute end, 14 days after the register's block").toBe(await blockTimeOf(paidInvoice.registration.registerTx) + 14 * 86400)
-  // how to use the name in the app, with its code, and no buttons to go elsewhere
-  await expect(main.locator(".card.use").getByRole("heading", { name: "Use your name in the app" })).toBeVisible()
+  // how to use the name in the app: Open in SimpleX with its code, the code itself, and no other page's link
+  await expect(main.locator(".card.use").getByRole("heading", { name: "Use in the app" })).toBeVisible()
+  await expect(main.getByRole("link", { name: "Open in SimpleX" })).toHaveAttribute("href", `simplexchat:/name/code/${ownerCode}`)
   await expect(await shownCode(page)).toHaveText(ownerCode)
   await expect(main.getByRole("button", { name: "Copy key" })).toBeVisible()
   await expect(main.getByRole("checkbox")).toHaveCount(0)

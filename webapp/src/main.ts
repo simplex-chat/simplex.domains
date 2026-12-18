@@ -3,6 +3,7 @@ import { startAnalytics } from "./analytics.ts"
 import { loadConfig } from "./config.ts"
 import { el } from "./dom.ts"
 import { checkoutStepOf, EDIT_PATH, fromOrder, IN_PAGE_LINK, orderReference, routePath, viewOf } from "./screens/routes.ts"
+import { appOrderPage } from "./views/app-order.ts"
 import { checkoutPage } from "./views/checkout.ts"
 import { movedLine, setUpChrome } from "./views/chrome.ts"
 import { wefunderLinks } from "./views/countdown.ts"
@@ -47,6 +48,7 @@ function render(): void {
     case "cancel": return cancelPage()
     case "edit": return void editPage(EDIT_PATH.exec(path)![1])
     case "search": return searchPage(new URLSearchParams(hashQuery))
+    case "pay": return appOrderPage(new URLSearchParams(hashQuery))
   }
 }
 
