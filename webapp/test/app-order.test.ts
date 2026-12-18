@@ -32,6 +32,13 @@ describe("appOrderOf", () => {
     expect(yearsOf(o)).toBe(2)
   })
 
+  it("reads reveals that leave out the link they have none of, as the app's core sends them, as that link's null", () => {
+    const { channel: _, ...contactOnly } = reveal("card").records
+    const o = appOrderOf(fragment("true", link({ card: { ...reveal("card"), records: contactOnly }, crypto: { ...reveal("crypto"), records: contactOnly } })))!
+    expect(revealFor(o, "card").records).toEqual({ contact: "https://smp.example/a#x", channel: null })
+    expect(revealFor(o, "btc").records).toEqual({ contact: "https://smp.example/a#x", channel: null })
+  })
+
   it("marks a desktop app's link, which opens no app", () => {
     expect(appOrderOf(fragment("desktop", link()))!.linkReturns).toBe(false)
   })

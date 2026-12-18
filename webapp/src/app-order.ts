@@ -16,7 +16,7 @@ const isObject = (v: unknown): v is Record<string, unknown> => typeof v === "obj
 const isText = (v: unknown): v is string => typeof v === "string" && v !== ""
 const isCount = (v: unknown): v is number => typeof v === "number" && Number.isSafeInteger(v) && v >= 0
 const isHex = (v: unknown, bytes: number): v is string => typeof v === "string" && new RegExp(`^0x[0-9a-fA-F]{${bytes * 2}}$`).test(v)
-const nullableText = (v: unknown) => v === null || typeof v === "string"
+const nullableText = (v: unknown) => v === undefined || v === null || typeof v === "string"
 
 const isTerms = (v: unknown): v is AgreedTerms => isObject(v) && typeof v.communityName === "boolean" && isHex(v.termsHash, 32)
 
@@ -46,6 +46,8 @@ function keyOf(text: unknown): Uint8Array | null {
   }
 }
 
+const withRecords = (r: RevealBody): RevealBody => ({ ...r, records: { contact: r.records.contact ?? null, channel: r.records.channel ?? null } })
+
 export function appOrderOf(hashQuery: URLSearchParams): AppOrder | null {
   const app = hashQuery.get("app")
   const text = hashQuery.get("order")
@@ -54,7 +56,7 @@ export function appOrderOf(hashQuery: URLSearchParams): AppOrder | null {
   if (!isObject(link) || !isOrder(link.order) || !isCount(link.price) || link.price === 0 || !isReveal(link.card) || !isReveal(link.crypto) || !isText(link.binding)) return null
   const requestKey = keyOf(link.requestKey)
   if (!requestKey) return null
-  return { order: link.order, price: link.price, card: link.card, crypto: link.crypto, requestKey, binding: link.binding, linkReturns: app === "true" }
+  return { order: link.order, price: link.price, card: withRecords(link.card), crypto: withRecords(link.crypto), requestKey, binding: link.binding, linkReturns: app === "true" }
 }
 
 export const appSigner = (o: AppOrder): Signer => () => ({ privateKey: o.requestKey, binding: o.binding })
