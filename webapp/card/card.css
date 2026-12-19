@@ -11,7 +11,7 @@ body { font: 500 16px/1.5 "Manrope", system-ui, -apple-system, "Segoe UI", Robot
 html.dark body { color: #EAF2FF; }
 .stand-in { padding: 18px; border: 1px dashed rgba(0, 83, 208, .14); border-radius: 16px; }
 html.dark .stand-in { border-color: rgba(112, 240, 249, .18); }
-.stand-in .label { margin: 0 0 4px; font-size: 14px; color: #8a6100; }
+.stand-in .label { margin: 0 0 4px; font-size: 14px; font-weight: 700; line-height: 1.4; color: #8a6100; }
 html.dark .stand-in .label { color: #F5C86A; }
 .stand-in .f { display: block; margin-top: 12px; }
 .stand-in .f span { display: block; font-size: 13px; font-weight: 700; margin-bottom: 6px; color: rgba(13, 27, 58, .651); }
