@@ -36,9 +36,49 @@ jobs:
       - run: npm test
       - run: npm run build
 
-  pages:
+  card:
     if: github.ref == 'refs/heads/master' && github.event_name != 'pull_request'
     needs: unit
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    environment: pay.simplex.domain release
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: webapp/package-lock.json
+      - run: npm ci
+      - run: npm run build:card
+      - uses: actions/checkout@v6
+        with:
+          repository: simplex-chat/pay.simplex.domains
+          ssh-key: ${{ secrets.PAY_DEPLOY_KEY }}
+          path: pay
+      - working-directory: pay
+        run: |
+          git rm -rq --ignore-unmatch -- . ':!CNAME' ':!README.md'
+          cp -r ../webapp/dist-card/. .
+          git add -A
+          git diff --cached --quiet || git -c user.name=github-actions -c user.email=github-actions@users.noreply.github.com commit -qm "card page of simplex.domains ${{ github.sha }}"
+          git push
+      - name: Wait for pay.simplex.domains to serve this card page
+        run: |
+          deadline=$((SECONDS + 900))
+          until curl -fsS --compressed --max-time 10 -o "$RUNNER_TEMP/served.html" https://pay.simplex.domains/ && cmp -s "$RUNNER_TEMP/served.html" dist-card/index.html; do
+            if ((SECONDS >= deadline)); then
+              echo "pay.simplex.domains did not serve this card page within 15 minutes"
+              exit 1
+            fi
+            sleep 10
+          done
+
+  pages:
+    if: github.ref == 'refs/heads/master' && github.event_name != 'pull_request'
+    needs: [unit, card]
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     permissions:
@@ -116,10 +156,10 @@ jobs:
       - name: Production build tests
         run: |
           ulimit -c 0
-          npm run build
+          npx vite build --mode devchain
           npx vite preview --host 127.0.0.1 &
           curl -fs -o /dev/null --retry 30 --retry-delay 1 --retry-all-errors http://127.0.0.1:4173/
-          BASE_URL=http://127.0.0.1:4173 npx playwright test --project=${{ matrix.browser }} e2e/offline.spec.ts e2e/track.spec.ts e2e/mode-cache.spec.ts e2e/countdown.spec.ts e2e/pages.spec.ts
+          BASE_URL=http://127.0.0.1:4173 npx playwright test --project=${{ matrix.browser }} e2e/offline.spec.ts e2e/track.spec.ts e2e/mode-cache.spec.ts e2e/countdown.spec.ts e2e/pages.spec.ts e2e/card.spec.ts
       - name: API on its own origin
         if: ${{ !cancelled() }}
         run: |

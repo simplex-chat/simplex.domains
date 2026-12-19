@@ -115,7 +115,7 @@ function apply(s: OrderState, e: OrderEvent): OrderState {
     case "not-held": return { ...s, notHeld: true }
     case "tick": return { ...s, now: e.now }
     case "card-submitted": return { ...s, cardSubmittedAt: e.at }
-    case "card-failed": return { ...s, cardFailed: true }
+    case "card-failed": return { ...end(s, "card", {}), cardFailed: true }
     case "card-started": return start(s, "card")
     case "card-refused": return end(s, "card", { note: e.note })
     // at a reveal, the ask is kept only for the changed terms whose acceptance the reveal includes
