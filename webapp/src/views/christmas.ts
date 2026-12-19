@@ -3,8 +3,8 @@ import type { Theme } from "../stripe.ts"
 
 const SEASON_END = new Date(2027, 0, 8)
 const LONGEST_DELAY_MS = 2 ** 31 - 1
-const BASE_FLAKES = 10
-const AREA_PER_FLAKE = 30_000
+const BASE_FLAKES = 7
+const AREA_PER_FLAKE = 45_000
 const FRAME_MS = 32
 const LONGEST_STEP_S = 0.05
 const MARGIN = 40
