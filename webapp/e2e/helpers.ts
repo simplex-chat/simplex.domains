@@ -257,10 +257,10 @@ export async function fixedState(page: Page, request: APIRequestContext, id: str
   await page.addInitScript(seedPageRandom, id)
 }
 
-export const fontsLoaded = (page: Page) => expect.poll(() => page.evaluate(async () => {
+export const fontsLoaded = (page: Page) => expect.poll(async () => (await Promise.all(page.frames().map((frame) => frame.evaluate(async () => {
   await Promise.all([...document.fonts].map((f) => f.load().catch(() => undefined)))
   return [...document.fonts].filter((f) => !f.family.includes("fallback") && f.status !== "loaded").map((f) => `${f.family} ${f.weight}`)
-}), { message: "the page's fonts" }).toEqual([])
+})))).flat(), { message: "the fonts of the page and its frames" }).toEqual([])
 
 // How far the middle of the furthest line of what an element draws, its words or its picture, stands from the middle of
 // its parent's content box, in pixels.

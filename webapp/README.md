@@ -191,7 +191,7 @@ The pages talk by `postMessage`:
 - The order's page takes messages only from its own frame. The card page takes them only from the names page's origins in `src/site.ts`, on any port in its dev server.
 - While a payment is confirmed, the frame covers the window, transparent, with the form in its place, so Stripe's 3-D Secure overlay has the whole window. Then the frame shrinks back to the form.
 - The card page tries its Stripe keys in order and mounts the form with the first key that reads the PaymentIntent. If none reads it, as for another account's intent, it answers `failed`, and the order's page shows that the card form did not load.
-- Stripe's form and the stand-in are in the page's font, Manrope, whose files the card page serves itself from `card/public/fonts/`.
+- Stripe's form and the stand-in are in the page's font, Manrope, whose files the card page serves itself from `card/public/fonts/`. In development Stripe's form draws in the fallback font, as its https frame cannot load the fonts from the card page's http dev server; production serves them to any origin.
 - Without a Stripe key, the dev server shows a stand-in form, labelled as a test; its Pay acts as a submitted card. No build has it.
 - `VITE_STRIPE_KEY=pk_test_…` shows Stripe's own form. The browser tests set `window.stripeTestKey = "pk_test_e2e"`, which no build reads. A card can be confirmed only against the service with `sk_test_…`: the mock's client secrets are not Stripe's.
 - `npm run build:card` builds the card page into `dist-card/`; the `card` job pushes it to pay.simplex.domains (CI).
