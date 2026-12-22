@@ -1,4 +1,4 @@
-export type View = "home" | "search" | "checkout" | "order" | "names" | "edit" | "trademarks" | "code" | "cancel"
+export type View = "home" | "search" | "checkout" | "order" | "names" | "edit" | "trademarks" | "code" | "cancel" | "pay"
 export type CheckoutStep = "links" | "community" | "review"
 
 export const EDIT_PATH = /^\/edit\/([\w-]+)$/
@@ -21,6 +21,7 @@ export function viewOf(query: URLSearchParams, path: string): View {
   if (path === "/trademarks") return "trademarks"
   if (path === "/code") return "code"
   if (path === "/cancel") return "cancel"
+  if (path === "/pay") return "pay"
   if (EDIT_PATH.test(path)) return "edit"
   return "search"
 }
@@ -28,6 +29,8 @@ export function viewOf(query: URLSearchParams, path: string): View {
 export const checkoutStepOf = (path: string): CheckoutStep => (CHECKOUT_PATH.exec(path)?.[1] as CheckoutStep | undefined) ?? "review"
 export const checkoutUrl = (step: CheckoutStep) => step === "review" ? "/#/checkout" : `/#/checkout/${step}`
 export const CODE_URL = "/code"
+export const APP_ORDER_URL = "simplexchat:/name/order"
+export const appCodeUrl = (code: string) => `simplexchat:/name/code/${code}`
 export const editUrl = (registrationId: string) => `/#/edit/${registrationId}`
 // Check your code opened from an order's page, which goes on to the order a name code finds rather than to Your names
 export const CODE_FROM_ORDER_URL = `${CODE_URL}#?from=order`

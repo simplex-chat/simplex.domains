@@ -16,6 +16,8 @@ describe("viewOf", () => {
     ["", "/code", "code"],
     ["", "/code/x", "search"],
     ["", "/cancel", "cancel"],
+    ["", "/pay", "pay"],
+    ["", "/pay/x", "search"],
     ["", "/edit/reg-1_a", "edit"],
     ["", "/", "search"],
     ["", "/register", "search"],
