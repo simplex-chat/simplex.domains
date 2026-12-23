@@ -405,13 +405,22 @@ export const orderOwnerCode = (page: Page, invoiceId: string) => page.evaluate((
 
 const DAY_S = 86400
 
-export async function termRows(page: Page, years: number): Promise<string[]> {
-  const [termStart, now] = await page.evaluate((key) => [JSON.parse(sessionStorage.getItem(key)!).termStart as number, Date.now() / 1000], CHECKOUT_KEY)
+export const pageSeconds = (page: Page) => page.evaluate(() => Date.now() / 1000)
+
+function termTexts(years: number, termStart: number, now: number): string[] {
   const free = Math.ceil((termStart - now) / DAY_S)
   const term = free > 0
     ? `Name active for${years} years and ${free === 1 ? "1 day" : `${free} days`}Early adopter bonus: your ${years} years start on ${dateOf(termStart)}.`
     : `Name active for${years} years`
   return [term, `until${dateOf(Math.max(now, termStart) + years * YEAR_S)}`]
+}
+
+export async function expectTermRows(page: Page, rows: Locator, years: number, beforeDraw: number): Promise<void> {
+  const termStart = await page.evaluate((key) => JSON.parse(sessionStorage.getItem(key)!).termStart as number, CHECKOUT_KEY)
+  const shown = (await rows.allTextContents()).slice(0, 2)
+  const afterRead = await pageSeconds(page)
+  const days = new Map([beforeDraw, afterRead].map((now) => termTexts(years, termStart, now)).map((texts) => [texts.join("\n"), texts]))
+  expect([...days.values()], "the term's rows as drawn between the two clock reads").toContainEqual(shown)
 }
 
 export const LINKS_HEADING = "Your name's links"

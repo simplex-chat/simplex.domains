@@ -6,8 +6,8 @@ import { LINK_MAX_BYTES } from "../src/names.ts"
 import { CARD_SLOW_MS } from "../src/screens/order.ts"
 import { CARD_FORM_TIMEOUT_MS } from "../src/stripe.ts"
 import {
-  addNameCode, blockTimeOf, chainExpiry, channelLink, CHECKOUT_KEY, checkoutOwnerCode, codeField, commandIn, contactLink, enterCodeFromOrder, control, fakeRegisteredName, fillLinks, FIT_SIZES, LINKS_HEADING, MOCK, mockRegistration, NAMES, onCommand, onStep, oracleQuote, payButton, plainRead, previewsShown, REGISTRATION_MS,
-  offCentre, orderOwnerCode, qrText, registeredAnswer, registrationOf, restoreOrder, AGREE, agreeToTerms, linksToReview, search, searchName, shot, shownCode, SLOW_FETCH_MS, startOrder, takenOrder, termRows, test, TERMS, toFullReview, toReview, uniqueLabel, waitRegistered, withStripeKey, AVAILABLE_BRIEF, TAKEN_BRIEF,
+  addNameCode, blockTimeOf, chainExpiry, channelLink, CHECKOUT_KEY, checkoutOwnerCode, codeField, commandIn, contactLink, enterCodeFromOrder, control, expectTermRows, fakeRegisteredName, fillLinks, FIT_SIZES, LINKS_HEADING, MOCK, mockRegistration, NAMES, onCommand, onStep, oracleQuote, payButton, plainRead, previewsShown, REGISTRATION_MS,
+  offCentre, orderOwnerCode, pageSeconds, qrText, registeredAnswer, registrationOf, restoreOrder, AGREE, agreeToTerms, linksToReview, search, searchName, shot, shownCode, SLOW_FETCH_MS, startOrder, takenOrder, test, TERMS, toFullReview, toReview, uniqueLabel, waitRegistered, withStripeKey, AVAILABLE_BRIEF, TAKEN_BRIEF,
 } from "./helpers.ts"
 
 // the card form these tests pay with is the dev server's stand-in; a production build loads Stripe's own
@@ -305,6 +305,7 @@ test("a purchase walks the steps a buyer expects, and the links set before payin
   }
   await expect(step.locator(".link-field .entity small")).toHaveText(["Contact address", "Channel"])
   await expect(step.getByRole("button", { name: /^Add a/ }), "one link of each kind").toHaveCount(0)
+  const beforeReview = await pageSeconds(page)
   await step.getByRole("button", { name: "Continue" }).click()
 
   await expect(step.getByRole("heading", { name: "Check your order" })).toBeFocused()
@@ -316,7 +317,10 @@ test("a purchase walks the steps a buyer expects, and the links set before payin
   await expect(step.locator(".screen-body > .review + [role=status] + .mid")).toHaveCount(1)
   await expect(step.locator(".card.order .name")).toHaveText(`${label}.simplex`)
   // the term holds the free days until the paid years start, which are folded into it
-  await expect(step.locator(".card.order .trow")).toHaveText([...await termRows(page, 2), /^Total\$\d+$/])
+  const rows = step.locator(".card.order .trow")
+  await expect(rows).toHaveCount(3)
+  await expect(rows.nth(2)).toHaveText(/^Total\$\d+$/)
+  await expectTermRows(page, rows, 2, beforeReview)
   // each link as the chat it opens, read only
   await expect(step.locator(".card.order .chat")).toHaveCount(2)
   await expect(step.getByRole("button", { name: "Contact F1Y8m3, contact address" })).toBeVisible()
