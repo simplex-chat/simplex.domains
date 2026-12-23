@@ -498,7 +498,7 @@ const reviewLayout = (page: Page) => onStep(page).locator(".screen-body, .card.o
 const bonusOf = (page: Page) => onStep(page).getByRole("button", { name: /^and (\d+ days|1 day)$/ })
 const termStartOf = (page: Page) => page.evaluate((key) => JSON.parse(sessionStorage.getItem(key)!).termStart as number, CHECKOUT_KEY)
 const startTermAt = (page: Page, at: number) => page.evaluate(([key, start]) => sessionStorage.setItem(key as string, JSON.stringify({ ...JSON.parse(sessionStorage.getItem(key as string)!), termStart: start })), [CHECKOUT_KEY, at])
-const futureTermStart = () => Math.floor(Date.now() / 1000) + 9 * 86400
+const futureTermStart = () => Math.floor(Date.now() / 1000) + 99 * 86400
 const inWindow = async (page: Page, node: Locator) => {
   const box = (await node.boundingBox())!
   const { width, height } = page.viewportSize()!
@@ -511,7 +511,11 @@ test("the term's free days are the early adopter bonus, explained on hover, focu
   await search(page, uniqueLabel("bonus"))
   await toReview(page, false)
   await startTermAt(page, futureTermStart())
+  const beforeReload = await pageSeconds(page)
   await page.reload()
+  const rows = onStep(page).locator(".card.order .trow")
+  await expect(rows).toHaveCount(3)
+  await expectTermRows(page, rows, 2, beforeReload)
   const hint = `Early adopter bonus: your 2 years start on ${dateOf(await termStartOf(page))}.`
   const bonus = bonusOf(page)
   const tip = onStep(page).getByRole("tooltip")
@@ -569,13 +573,16 @@ test("a term that has started has no free days, so no bonus or hint, which come 
   await search(page, uniqueLabel("nobonus"))
   await toReview(page, false)
   await startTermAt(page, Math.floor(Date.now() / 1000) - 86400)
+  const beforeReload = await pageSeconds(page)
   await page.reload()
-  await expect(onStep(page).locator(".trow").first()).toHaveText("Name active for2 years")
+  const rows = onStep(page).locator(".card.order .trow")
+  await expect(rows).toHaveCount(3)
+  await expectTermRows(page, rows, 2, beforeReload)
   await expect(bonusOf(page)).toHaveCount(0)
   await expect(onStep(page).locator("[role=tooltip]")).toHaveCount(0)
   await startTermAt(page, futureTermStart())
   await page.reload()
-  await expect(bonusOf(page)).toHaveAccessibleDescription(/^Early adopter bonus/)
+  await expect(bonusOf(page)).toHaveAccessibleDescription(`Early adopter bonus: your 2 years start on ${dateOf(await termStartOf(page))}.`)
 })
 
 test("a link's late preview never fills the field once it holds another link, whose own preview it waits for", async ({ page, request }) => {
