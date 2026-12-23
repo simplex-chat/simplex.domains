@@ -8,6 +8,7 @@ import { foundry } from "viem/chains"
 import { labelHash, YEAR_S } from "../src/crypto/registration.ts"
 import { checksumAddress, hex } from "../src/crypto/wallet.ts"
 import { KEYS, newOwnerCode, walletOf } from "../src/flow.ts"
+import { dateOf } from "../src/format.ts"
 import { readQr } from "../src/scan.ts"
 import { qrPixels } from "../test/qr-image.ts"
 import { mockUrl, pageUrl } from "./slots.ts"
@@ -401,6 +402,26 @@ export const checkoutOwnerCode = (page: Page) => page.evaluate((key) => JSON.par
 // the name code this browser keeps with the order of an invoice
 export const orderOwnerCode = (page: Page, invoiceId: string) => page.evaluate((id) => Object.values({ ...localStorage }).map((v) => { try { return JSON.parse(v) } catch { return null } })
   .find((o) => o?.invoiceId === id)?.ownerCode as string | undefined, invoiceId)
+
+const DAY_S = 86400
+
+export const pageSeconds = (page: Page) => page.evaluate(() => Date.now() / 1000)
+
+function termTexts(years: number, termStart: number, now: number): string[] {
+  const free = Math.ceil((termStart - now) / DAY_S)
+  const term = free > 0
+    ? `Name active for${years} years and ${free === 1 ? "1 day" : `${free} days`}Early adopter bonus: your ${years} years start on ${dateOf(termStart)}.`
+    : `Name active for${years} years`
+  return [term, `until${dateOf(Math.max(now, termStart) + years * YEAR_S)}`]
+}
+
+export async function expectTermRows(page: Page, rows: Locator, years: number, beforeDraw: number): Promise<void> {
+  const termStart = await page.evaluate((key) => JSON.parse(sessionStorage.getItem(key)!).termStart as number, CHECKOUT_KEY)
+  const shown = (await rows.allTextContents()).slice(0, 2)
+  const afterRead = await pageSeconds(page)
+  const days = new Map([beforeDraw, afterRead].map((now) => termTexts(years, termStart, now)).map((texts) => [texts.join("\n"), texts]))
+  expect([...days.values()], "the term's rows as drawn between the two clock reads").toContainEqual(shown)
+}
 
 export const LINKS_HEADING = "Your name's links"
 export const AGREE = /^I accept the SimpleX Names Conditions of Use/

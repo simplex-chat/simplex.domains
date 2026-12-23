@@ -6,8 +6,8 @@ import { LINK_MAX_BYTES } from "../src/names.ts"
 import { CARD_SLOW_MS } from "../src/screens/order.ts"
 import { CARD_FORM_TIMEOUT_MS } from "../src/stripe.ts"
 import {
-  addNameCode, blockTimeOf, chainExpiry, channelLink, CHECKOUT_KEY, checkoutOwnerCode, codeField, commandIn, contactLink, enterCodeFromOrder, control, fakeRegisteredName, fillLinks, FIT_SIZES, LINKS_HEADING, MOCK, mockRegistration, NAMES, onCommand, onStep, oracleQuote, payButton, plainRead, previewsShown, REGISTRATION_MS,
-  offCentre, orderOwnerCode, qrText, registeredAnswer, registrationOf, restoreOrder, AGREE, agreeToTerms, linksToReview, search, searchName, shot, shownCode, SLOW_FETCH_MS, startOrder, takenOrder, test, TERMS, toFullReview, toReview, uniqueLabel, waitRegistered, withStripeKey, AVAILABLE_BRIEF, TAKEN_BRIEF,
+  addNameCode, blockTimeOf, chainExpiry, channelLink, CHECKOUT_KEY, checkoutOwnerCode, codeField, commandIn, contactLink, enterCodeFromOrder, control, expectTermRows, fakeRegisteredName, fillLinks, FIT_SIZES, LINKS_HEADING, MOCK, mockRegistration, NAMES, onCommand, onStep, oracleQuote, payButton, plainRead, previewsShown, REGISTRATION_MS,
+  offCentre, orderOwnerCode, pageSeconds, qrText, registeredAnswer, registrationOf, restoreOrder, AGREE, agreeToTerms, linksToReview, search, searchName, shot, shownCode, SLOW_FETCH_MS, startOrder, takenOrder, test, TERMS, toFullReview, toReview, uniqueLabel, waitRegistered, withStripeKey, AVAILABLE_BRIEF, TAKEN_BRIEF,
 } from "./helpers.ts"
 
 // the card form these tests pay with is the dev server's stand-in; a production build loads Stripe's own
@@ -305,6 +305,7 @@ test("a purchase walks the steps a buyer expects, and the links set before payin
   }
   await expect(step.locator(".link-field .entity small")).toHaveText(["Contact address", "Channel"])
   await expect(step.getByRole("button", { name: /^Add a/ }), "one link of each kind").toHaveCount(0)
+  const beforeReview = await pageSeconds(page)
   await step.getByRole("button", { name: "Continue" }).click()
 
   await expect(step.getByRole("heading", { name: "Check your order" })).toBeFocused()
@@ -316,7 +317,10 @@ test("a purchase walks the steps a buyer expects, and the links set before payin
   await expect(step.locator(".screen-body > .review + [role=status] + .mid")).toHaveCount(1)
   await expect(step.locator(".card.order .name")).toHaveText(`${label}.simplex`)
   // the term holds the free days until the paid years start, which are folded into it
-  await expect(step.locator(".card.order .trow")).toHaveText([/^Name active for2 years and (\d+ days|1 day)Early adopter bonus: your 2 years start on 1\u00a0January 2027\.$/, /^until31\u00a0December 2028$/, /^Total\$\d+$/])
+  const rows = step.locator(".card.order .trow")
+  await expect(rows).toHaveCount(3)
+  await expect(rows.nth(2)).toHaveText(/^Total\$\d+$/)
+  await expectTermRows(page, rows, 2, beforeReview)
   // each link as the chat it opens, read only
   await expect(step.locator(".card.order .chat")).toHaveCount(2)
   await expect(step.getByRole("button", { name: "Contact F1Y8m3, contact address" })).toBeVisible()
@@ -493,6 +497,8 @@ const reviewLayout = (page: Page) => onStep(page).locator(".screen-body, .card.o
   .evaluateAll((nodes) => nodes.map((n) => [n.className, ...Object.values(n.getBoundingClientRect().toJSON())]))
 const bonusOf = (page: Page) => onStep(page).getByRole("button", { name: /^and (\d+ days|1 day)$/ })
 const termStartOf = (page: Page) => page.evaluate((key) => JSON.parse(sessionStorage.getItem(key)!).termStart as number, CHECKOUT_KEY)
+const startTermAt = (page: Page, at: number) => page.evaluate(([key, start]) => sessionStorage.setItem(key as string, JSON.stringify({ ...JSON.parse(sessionStorage.getItem(key as string)!), termStart: start })), [CHECKOUT_KEY, at])
+const futureTermStart = () => Math.floor(Date.now() / 1000) + 99 * 86400
 const inWindow = async (page: Page, node: Locator) => {
   const box = (await node.boundingBox())!
   const { width, height } = page.viewportSize()!
@@ -504,6 +510,12 @@ const termLines = (page: Page) => onStep(page).locator(".trow").first().locator(
 test("the term's free days are the early adopter bonus, explained on hover, focus and tap, with nothing moving", async ({ page, browser, baseURL }) => {
   await search(page, uniqueLabel("bonus"))
   await toReview(page, false)
+  await startTermAt(page, futureTermStart())
+  const beforeReload = await pageSeconds(page)
+  await page.reload()
+  const rows = onStep(page).locator(".card.order .trow")
+  await expect(rows).toHaveCount(3)
+  await expectTermRows(page, rows, 2, beforeReload)
   const hint = `Early adopter bonus: your 2 years start on ${dateOf(await termStartOf(page))}.`
   const bonus = bonusOf(page)
   const tip = onStep(page).getByRole("tooltip")
@@ -560,16 +572,17 @@ test("the term's free days are the early adopter bonus, explained on hover, focu
 test("a term that has started has no free days, so no bonus or hint, which come back with the days", async ({ page }) => {
   await search(page, uniqueLabel("nobonus"))
   await toReview(page, false)
-  const termStart = await termStartOf(page)
-  const startAt = (at: number) => page.evaluate(([key, start]) => sessionStorage.setItem(key as string, JSON.stringify({ ...JSON.parse(sessionStorage.getItem(key as string)!), termStart: start })), [CHECKOUT_KEY, at])
-  await startAt(Math.floor(Date.now() / 1000) - 86400)
+  await startTermAt(page, Math.floor(Date.now() / 1000) - 86400)
+  const beforeReload = await pageSeconds(page)
   await page.reload()
-  await expect(onStep(page).locator(".trow").first()).toHaveText("Name active for2 years")
+  const rows = onStep(page).locator(".card.order .trow")
+  await expect(rows).toHaveCount(3)
+  await expectTermRows(page, rows, 2, beforeReload)
   await expect(bonusOf(page)).toHaveCount(0)
   await expect(onStep(page).locator("[role=tooltip]")).toHaveCount(0)
-  await startAt(termStart)
+  await startTermAt(page, futureTermStart())
   await page.reload()
-  await expect(bonusOf(page)).toHaveAccessibleDescription(/^Early adopter bonus/)
+  await expect(bonusOf(page)).toHaveAccessibleDescription(`Early adopter bonus: your 2 years start on ${dateOf(await termStartOf(page))}.`)
 })
 
 test("a link's late preview never fills the field once it holds another link, whose own preview it waits for", async ({ page, request }) => {
