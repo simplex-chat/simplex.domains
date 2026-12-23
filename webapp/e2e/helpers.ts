@@ -1,4 +1,4 @@
-import { expect, test as base, type APIRequestContext, type Browser, type BrowserContext, type BrowserContextOptions, type Locator, type Page, type Request, type Route } from "@playwright/test"
+import { expect, test as base, type APIRequestContext, type Browser, type BrowserContext, type BrowserContextOptions, type Frame, type Locator, type Page, type Request, type Route } from "@playwright/test"
 import { randomInt } from "node:crypto"
 import { mkdirSync, readFileSync } from "node:fs"
 import { fileURLToPath } from "node:url"
@@ -9,6 +9,7 @@ import { labelHash, YEAR_S } from "../src/crypto/registration.ts"
 import { checksumAddress, hex } from "../src/crypto/wallet.ts"
 import { KEYS, newOwnerCode, walletOf } from "../src/flow.ts"
 import { readQr } from "../src/scan.ts"
+import { LOCAL } from "../src/site.ts"
 import { qrPixels } from "../test/qr-image.ts"
 import { mockUrl, pageUrl } from "./slots.ts"
 
@@ -207,8 +208,8 @@ export async function shot(page: Page, name: string): Promise<void> {
   const browser = page.context().browser()!.browserType().name()
   const dir = browser === "chromium" ? SCREENSHOTS : `${SCREENSHOTS}/${browser}`
   mkdirSync(dir, { recursive: true })
-  // fonts.ready can settle before a face first used on this page has loaded, so every declared face is loaded first
-  await page.evaluate(() => Promise.all([...document.fonts].map((f) => f.load().catch(() => undefined))).then(() => document.fonts.ready))
+  // fonts.ready can settle before a face first used on this page has loaded, so every declared face is loaded first, the card frame's too
+  for (const frame of page.frames()) await frame.evaluate(() => Promise.all([...document.fonts].map((f) => f.load().catch(() => undefined))).then(() => document.fonts.ready))
   // a face that just loaded, or a colour just switched, is painted on a later frame
   const painted = () => page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))))
   await painted()
@@ -256,10 +257,10 @@ export async function fixedState(page: Page, request: APIRequestContext, id: str
   await page.addInitScript(seedPageRandom, id)
 }
 
-export const fontsLoaded = (page: Page) => expect.poll(() => page.evaluate(async () => {
+export const fontsLoaded = (page: Page) => expect.poll(async () => (await Promise.all(page.frames().map((frame) => frame.evaluate(async () => {
   await Promise.all([...document.fonts].map((f) => f.load().catch(() => undefined)))
   return [...document.fonts].filter((f) => !f.family.includes("fallback") && f.status !== "loaded").map((f) => `${f.family} ${f.weight}`)
-}), { message: "the page's fonts" }).toEqual([])
+})))).flat(), { message: "the fonts of the page and its frames" }).toEqual([])
 
 // How far the middle of the furthest line of what an element draws, its words or its picture, stands from the middle of
 // its parent's content box, in pixels.
@@ -336,12 +337,17 @@ export const payButton = (page: Page) => onStep(page).getByRole("button", { name
 export const AVAILABLE_BRIEF = /^Available at \d\d:\d\d\.$/
 export const TAKEN_BRIEF = /^Taken at \d\d:\d\d\. Please don't pay: cancel this invoice and choose another name\.$/
 
-// a configured key makes the order's page load Stripe.js, wherever the page is first opened
-export const withStripeKey = (page: Page) => page.route((url) => url.pathname === "/api/config", async (route) => {
-  const res = await route.fetch()
-  const body = await res.json()
-  await route.fulfill({ response: res, json: { ...body, names: { ...body.names, stripePublishableKey: "pk_test_e2e" } } })
-})
+// a test key makes the card page, in the order page's frame, load Stripe.js
+export const withStripeKey = (page: Page) => page.addInitScript((card) => {
+  if (location.origin !== card) return
+  const w = window as unknown as { stripeTestKey: string }
+  w.stripeTestKey = "pk_test_e2e"
+}, LOCAL.cardOrigin)
+export const INTENT_READ = "retrievePaymentIntent: async () => ({ paymentIntent: {} }),"
+
+const CARD_FRAME = "body > main .stripe > iframe"
+export const cardFrame = (page: Page) => page.frameLocator(CARD_FRAME)
+export const cardFrameOf = async (page: Page): Promise<Frame> => (await (await page.locator(CARD_FRAME).elementHandle())!.contentFrame())!
 
 export const withMethods = (page: Page, methods: () => string[]) => page.route((url) => url.pathname === "/api/config", async (route) => {
   const res = await route.fetch()

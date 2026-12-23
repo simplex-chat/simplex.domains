@@ -9,10 +9,11 @@ The page talks only to the names service under `/api`, at the origin its build n
 - `src/crypto/`: owner and prepaid codes, the wallet, the request key and its binding, the commitment and the signed messages, the sealed order.
 - `src/flow.ts`: building an order, revealing it, a name selected for an order whose name was taken first, finding a name code's order, link edits.
 - `src/api.ts`, `src/store.ts`, `src/session.ts`: the service's API, what this browser keeps, and the tab's checkout and active prepaid code.
-- `src/config.ts`: what differs between deployments, the service's mode, `open` or `codes` (`src/mode.ts`, see Codes only), the Stripe publishable key and the payment methods whose provider is configured, read from `GET /api/config` before the page draws; `index.html` preloads it while the modules load.
+- `src/config.ts`: what differs between deployments, the service's mode, `open` or `codes` (`src/mode.ts`, see Codes only), and the payment methods whose provider is configured, read from `GET /api/config` before the page draws; `index.html` preloads it while the modules load.
+- `src/site.ts`: the values a build holds: the card page's origin, its Stripe publishable keys and the names page's origins. `MAINNET` is in a production build, `LOCAL` in any other build, the dev servers and the unit tests.
 - `src/screens/`: each view's state and the reducer that moves it, with no clock, DOM, storage or network.
 - `src/views/`: `shell.ts`, the frame between `index.html`'s header and its invest note and footer (`draw` puts a screen in, `kept` keeps a node a reader types into across redraws, `screen` and `outcome` build the two kinds of screen, `asStep` gives a screen the steps' frame); `chrome.ts`, the phone's menu and the header's active code; and the views: `countdown.ts` (the Wefunder links with the source a link names), `search.ts` (the search, at `/register`), `checkout.ts` (the Links, name code, Community terms and Check your order steps), `order.ts` (payment, registration and every ending) and `names.ts` (Your names, Check your code, Edit links, and the cancellation form at `/cancel`, which no page links to). `chats.ts` draws the chats a name opens, as the app's default pictures, and their popup after the app's connection alert; `links.ts` holds the link field that the Links step and Edit links share; `codes.ts` the code field of Check your code and of Check your order.
-- `src/stripe.ts`: Stripe's Payment Element, mounted when the page carries a publishable key.
+- `card/` and `src/stripe.ts`: the card page, which shows Stripe's form on its own origin (Card form). `src/card-frame.ts`: its frame in the order's page.
 - `src/scan.ts` and `src/views/scan.ts`: a phone's camera reading a link's QR code into the Link field, by the browser's `BarcodeDetector` where it reads QR codes, otherwise by jsQR (Apache-2.0), which is served from the page's own origin and runs only when it first reads a frame; the service worker caches it with the rest of the build, so a page opened before a deploy still reads codes after it. The scan button shows only on a phone with a camera; a camera refused or missing says so, and Paste stays.
 - `dev/`: the local chain deployment, its dummy terms (`dev/fixtures/terms/`), the server of their texts, the mock service and `start.sh`.
 - `test/`: unit tests (vitest). `e2e/`: browser tests (Playwright) against the dev backend.
@@ -134,7 +135,7 @@ From this directory, with Docker Compose:
 docker compose up --build
 ```
 
-The first build compiles the contracts (a few minutes). Each start deploys them to a fresh local chain, which takes about 2 minutes; the page is then on http://localhost:5173. The mock's controls are on http://localhost:8099/control/… (see below), the chain's RPC on http://localhost:8545 and the terms' texts, which the page links, on http://localhost:8098. `docker compose --profile prod up --build preview` serves the production build on http://localhost:4173.
+The first build compiles the contracts (a few minutes). Each start deploys them to a fresh local chain, which takes about 2 minutes; the page is then on http://localhost:5173. The mock's controls are on http://localhost:8099/control/… (see below), the chain's RPC on http://localhost:8545 and the terms' texts, which the page links, on http://localhost:8098. `docker compose --profile prod up --build preview` serves a build for the dev backend on http://localhost:4173.
 
 Open the page on `localhost`: the browser gives its crypto API only to a secure context, which plain http on any other address is not.
 
@@ -177,7 +178,31 @@ The page sends every request about a name's orders to `POST /api/names`, with th
 
 Each order's view in the mock contains the dispute days of its payment, 120 for a card and 14 for Bitcoin, Monero or a prepaid code, over which the mock checks the order's signed registration; for a name selected for a taken order, they are those of the order's payment. Once the name is registered, the view's `registered` phase contains the registrar's dispute end.
 
-Without a Stripe key the dev server shows a stand-in card form, labelled as a test, whose Pay button acts as a submitted card; the production build never has the stand-in, and shows that the card form did not load. The page reads the key from `GET /api/config`, which the mock answers with none. To see Stripe's own form in development, make the mock's answer carry a test publishable key (`pk_test_…`, from the Stripe dashboard in test mode) and keep it out of commits; the mock's client secrets are not Stripe's, so no card can be confirmed against it: that needs the service, with the account's test secret key (`sk_test_…`).
+### Card form
+
+The card form is a separate page, `card/`, on its own origin. The order's page shows it in a frame, so Stripe.js never runs beside the name codes in `localStorage`.
+
+| Build | Card page |
+|---|---|
+| production | `https://pay.simplex.domains` |
+| any other | `http://127.0.0.1:5180`, served by `npm run dev:card`; Playwright and Docker Compose start it |
+
+The pages talk by `postMessage`:
+
+| Order's page sends | Card page answers |
+|---|---|
+| `mount`: client secret, theme | `mounted` or `failed` |
+| `theme` | |
+| | `height`, on each change of the form's size |
+| `confirm`: the frame's place | `paid`, `invalid`, `declined` or `failed` |
+
+- The order's page takes messages only from its own frame. The card page takes them only from the names page's origins in `src/site.ts`, on any port in its dev server.
+- While a payment is confirmed, the frame covers the window, transparent, with the form in its place, so Stripe's 3-D Secure overlay has the whole window. Then the frame shrinks back to the form.
+- The card page tries its Stripe keys in order and mounts the form with the first key that reads the PaymentIntent. If none reads it, as for another account's intent, it answers `failed`, and the order's page shows that the card form did not load.
+- Stripe's form and the stand-in are in the page's font, Manrope, whose files the card page serves itself from `card/public/fonts/`. In development Stripe's form draws in the fallback font, as its https frame cannot load the fonts from the card page's http dev server; production serves them to any origin.
+- Without a Stripe key, the dev server shows a stand-in form, labelled as a test; its Pay acts as a submitted card. No build has it.
+- `VITE_STRIPE_KEY=pk_test_…` shows Stripe's own form. The browser tests set `window.stripeTestKey = "pk_test_e2e"`, which no build reads. A card can be confirmed only against the service with `sk_test_…`: the mock's client secrets are not Stripe's.
+- `npm run build:card` builds the card page into `dist-card/`; the `card` job pushes it to pay.simplex.domains (CI).
 
 ### Mock controls
 
@@ -242,11 +267,11 @@ The tests run with reduced motion, so screens swap at once, except one test in `
 
 With `SHOTS=1` the tests write every screen they reach to `screenshots/` (or `SCREENSHOTS_DIR`), on a desktop and a phone, light and dark; Firefox's and WebKit's go to `screenshots/firefox/` and `screenshots/webkit/`, WebKit's in light only.
 
-The service worker is in the production build only, so `e2e/offline.spec.ts` runs only against it and is skipped otherwise. The build carries the Content-Security-Policy given under Hosting, and a test fails on any violation a page reports. With slot 0 of the backend up, serve the build, which proxies `/api` to slot 0's mock, and point the tests at it from another shell; they then run in one worker:
+The service worker is in a build only, so `e2e/offline.spec.ts` runs only against one and is skipped otherwise. The build carries the Content-Security-Policy given under Hosting, and a test fails on any violation a page reports. With slot 0 of the backend up, serve a build for the dev backend, `--mode devchain`, which holds `LOCAL` and proxies `/api` to slot 0's mock, and point the tests at it from another shell; they then run in one worker:
 
 ```
-npm run build && npx vite preview --host 127.0.0.1
-BASE_URL=http://127.0.0.1:4173 npx playwright test e2e/offline.spec.ts e2e/track.spec.ts e2e/mode-cache.spec.ts e2e/countdown.spec.ts e2e/pages.spec.ts
+npx vite build --mode devchain && npx vite preview --host 127.0.0.1
+BASE_URL=http://127.0.0.1:4173 npx playwright test e2e/offline.spec.ts e2e/track.spec.ts e2e/mode-cache.spec.ts e2e/countdown.spec.ts e2e/pages.spec.ts e2e/card.spec.ts
 ```
 
 A build that asks the mock across origins runs `e2e/pages.spec.ts` the same way, with `VITE_API_ORIGIN=http://127.0.0.1:8099` at build and `API_ORIGIN=http://127.0.0.1:8099` for the tests, as CI's step "API on its own origin" does.
@@ -258,8 +283,20 @@ A build that asks the mock across origins runs `e2e/pages.spec.ts` the same way,
 `.github/workflows/webapp.yml` runs on pull requests and on pushes to master that change the webapp, its fonts or images:
 
 - `unit`: `npm test` and `npm run build`.
-- `e2e`, one job per browser (Chromium, Firefox, WebKit): the dev image of `dev/Dockerfile` runs `dev/start.sh` with 3 slots, 2 for WebKit, and the browser tests run against it; then the production build's tests run against `vite preview`, and "API on its own origin" runs `e2e/pages.spec.ts` against a build that asks the mock across origins.
-- `pages`, on a push to master or a dispatch on master, after `unit`: deploys the production build to GitHub Pages (Hosting).
+- `e2e`, one job per browser (Chromium, Firefox, WebKit): the dev image of `dev/Dockerfile` runs `dev/start.sh` with 3 slots, 2 for WebKit, and the browser tests run against it; then the build's tests run against `vite preview` of a build for the dev backend (`--mode devchain`), and "API on its own origin" runs `e2e/pages.spec.ts` against a build that asks the mock across origins.
+- `card`, on a push or dispatch on master, after `unit`:
+  1. builds the card page, `npm run build:card`;
+  2. pushes it to master of simplex-chat/pay.simplex.domains, keeping `CNAME` and `README.md`; GitHub Pages serves it at pay.simplex.domains;
+  3. "Wait for pay.simplex.domains to serve this card page": reads https://pay.simplex.domains/ every 10 seconds until it equals the pushed `index.html`; fails after 15 minutes.
+- `pages`, on a push or dispatch on master, after `unit` and `card`: deploys the production build to GitHub Pages (Hosting).
+
+If `card` fails, `pages` is skipped, so the names page never deploys before its card page is served.
+
+`card` pushes with the deploy key in the secret `PAY_DEPLOY_KEY` of the environment "pay.simplex.domain release", which only master can use. An owner of both repositories sets it up once:
+1. Make an SSH key pair.
+2. In simplex-chat/pay.simplex.domains, add the public key as a deploy key with write access.
+3. In simplex-chat/simplex.domains, add the private key as the secret `PAY_DEPLOY_KEY` of the environment "pay.simplex.domain release".
+4. Delete any repository secret `PAY_DEPLOY_KEY` in simplex-chat/simplex.domains.
 
 The image's layers are cached between runs, so the contracts compile only when the Dockerfile's commits change. A failed `e2e` job prints the backend's log and uploads `test-results/`.
 
@@ -293,10 +330,14 @@ coin link shows a tooltip on hover, tap or keyboard focus, and a disabled Pay or
 - `/sw.js` served from the site's root, as JavaScript. It is the service worker `sw/plugin.ts` writes into the build: it keeps this build's shell and files in one cache per build, so the page and Your names open offline. The shell is network first, with no deadline, as it decides the build: the cached shell is served only when the network fails or the server answers an error, and each fresh shell that names this build's entry module replaces it. A page load of `/register`, `/code`, `/names` or `/cancel` gets the same shell. `GET /api/config`, on the page's origin or on the API's (`VITE_API_ORIGIN`), is network first too, each answer kept, so the page opens offline in the last mode the service gave; the build's files are cache first; the rest of `/api/*`, a request for `/` that is not a page load, other origins and anything else go to the network untouched. The page registers it in the production build only, past the HTTP cache. To take it out, serve a `sw.js` whose install deletes every cache and calls `self.registration.unregister()`.
 - Brotli or gzip for HTML, JS, CSS and `favicon.ico`.
 - A 404 for unknown paths. `/register`, `/code`, `/names` and `/cancel` are `register.html`, `code.html`, `names.html` and `cancel.html`, copies of the shell that GitHub Pages serves at those paths, and Caddy with `try_files {path} {path}.html`; the app's other routes live in the hash and the query. `404.html` is a copy of the shell too, which GitHub Pages serves for an unknown path, so it opens the search.
-- The page's policy, which the build writes into a production build as the first element of its head, `<meta http-equiv="Content-Security-Policy">`: `default-src 'self'; script-src 'self' 'sha256-i5ar+ITNdQiucbmin4/AN6DAY5LbAWeq3at+RiFoUoY=' 'sha256-lxURZtAGLIPkeIfIfFjl4UIJp4ElJWSbFqE1ktKB8hk=' 'sha256-JBoZYwUwSpbUWhdYRqgZX6lBfXYjCGbiFhbuNk+tMkU=' https://js.stripe.com https://*.js.stripe.com; frame-src https://js.stripe.com https://*.js.stripe.com https://hooks.stripe.com; connect-src 'self' <VITE_API_ORIGIN> https://api.stripe.com; img-src 'self' data: https://*.stripe.com; style-src 'self'; base-uri 'none'; form-action 'none'` (the hashes are index.html's inline font preload, theme and first frame scripts, and change with them). The specs that CI runs with `BASE_URL` at `vite preview` (CI) report no violation in Chromium, Firefox and WebKit, without Stripe.js. Stripe.js loaded with a test key and a mock client secret mounts its frames with no violation in the three; a live Stripe key and 3-D Secure are still to be checked. A meta policy cannot forbid framing, so a page loaded in another page's frame draws only a line to open it in its own tab. A host that sends headers adds `Content-Security-Policy: frame-ancestors 'none'`, `Strict-Transport-Security: max-age=63072000; includeSubDomains`, `X-Content-Type-Options: nosniff` and `Cross-Origin-Opener-Policy: same-origin-allow-popups`.
+- The page's policy, which the build writes into a production build as the first element of its head, `<meta http-equiv="Content-Security-Policy">`: `default-src 'self'; script-src 'self' 'sha256-i5ar+ITNdQiucbmin4/AN6DAY5LbAWeq3at+RiFoUoY=' 'sha256-lxURZtAGLIPkeIfIfFjl4UIJp4ElJWSbFqE1ktKB8hk=' 'sha256-JBoZYwUwSpbUWhdYRqgZX6lBfXYjCGbiFhbuNk+tMkU='; frame-src https://pay.simplex.domains; connect-src 'self' <VITE_API_ORIGIN> https://api.simplex.chat; img-src 'self' data:; style-src 'self'; base-uri 'none'; form-action 'none'` (the hashes are index.html's inline font preload, theme and first frame scripts, and change with them). The specs that CI runs with `BASE_URL` at `vite preview` (CI) report no violation in Chromium, Firefox and WebKit, with the card page framed. Stripe's real form and 3-D Secure in the card page are not yet checked. A meta policy cannot forbid framing, so a page loaded in another page's frame draws only a line to open it in its own tab. A host that sends headers adds `Content-Security-Policy: frame-ancestors 'none'`, `Strict-Transport-Security: max-age=63072000; includeSubDomains`, `X-Content-Type-Options: nosniff` and `Cross-Origin-Opener-Policy: same-origin-allow-popups`.
 - The service's `/api` on another origin answers the page's origin with `Access-Control-Allow-Origin` and `Access-Control-Expose-Headers: Date, Retry-After`, which the page reads, and a preflight with `Access-Control-Allow-Methods: GET, POST` and `Access-Control-Allow-Headers: content-type, simplex-session, simplex-signature`. The mock answers so, and also allows `x-forwarded-for`, which the browser tests send to be clients of their own; the workflow's step "API on its own origin" runs `e2e/pages.spec.ts` against a build that asks the mock across origins.
-- Stripe.js runs on the page's own origin, which keeps the owner codes and prepaid codes in `localStorage`; the CSP admits scripts only from this origin and Stripe's script hosts, and the page loads Stripe.js only on the card screen. The owner accepted this on 2026-10-20, rather than a Checkout redirect or a separate card origin.
-- The Stripe publishable key at `GET /api/config`, beside the mode. The service must create each PaymentIntent with `payment_method_types: ["card"]`: the page mounts the Payment Element with Apple Pay, Google Pay and Link off and keeps room for the card form alone, and a form that Stripe cannot load, or that has not loaded after 20 s, leads to the card-not-confirmed page.
+- Stripe.js runs only in the card page, on its own origin. The names page's CSP admits no Stripe host and frames only the card page.
+- The card page holds the Stripe publishable keys, in `src/site.ts`. To move to another Stripe account:
+  1. release the card page with the new key added;
+  2. switch the service to the new account;
+  3. once the old account's open card invoices have closed, release the card page without the old key.
+- The service creates each PaymentIntent with `payment_method_types: ["card"]`. The card page turns off Apple Pay, Google Pay and Link, and the order's page keeps room for the card form alone. A form that fails to load, or has not loaded after 20 s, leads to the card-not-confirmed page.
 - `/manifest.webmanifest` as `application/manifest+json`. With the service worker it makes the site installable as an app; its icons in `img/` are rendered from the SimpleX symbol by `node dev/app-icons.mjs ../img/simplex-symbol-light.svg ../img`.
 
 ## Not decided or not built
