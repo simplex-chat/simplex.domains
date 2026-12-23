@@ -8,6 +8,7 @@ import { foundry } from "viem/chains"
 import { labelHash, YEAR_S } from "../src/crypto/registration.ts"
 import { checksumAddress, hex } from "../src/crypto/wallet.ts"
 import { KEYS, newOwnerCode, walletOf } from "../src/flow.ts"
+import { dateOf } from "../src/format.ts"
 import { readQr } from "../src/scan.ts"
 import { qrPixels } from "../test/qr-image.ts"
 import { mockUrl, pageUrl } from "./slots.ts"
@@ -401,6 +402,17 @@ export const checkoutOwnerCode = (page: Page) => page.evaluate((key) => JSON.par
 // the name code this browser keeps with the order of an invoice
 export const orderOwnerCode = (page: Page, invoiceId: string) => page.evaluate((id) => Object.values({ ...localStorage }).map((v) => { try { return JSON.parse(v) } catch { return null } })
   .find((o) => o?.invoiceId === id)?.ownerCode as string | undefined, invoiceId)
+
+const DAY_S = 86400
+
+export async function termRows(page: Page, years: number): Promise<string[]> {
+  const [termStart, now] = await page.evaluate((key) => [JSON.parse(sessionStorage.getItem(key)!).termStart as number, Date.now() / 1000], CHECKOUT_KEY)
+  const free = Math.ceil((termStart - now) / DAY_S)
+  const term = free > 0
+    ? `Name active for${years} years and ${free === 1 ? "1 day" : `${free} days`}Early adopter bonus: your ${years} years start on ${dateOf(termStart)}.`
+    : `Name active for${years} years`
+  return [term, `until${dateOf(Math.max(now, termStart) + years * YEAR_S)}`]
+}
 
 export const LINKS_HEADING = "Your name's links"
 export const AGREE = /^I accept the SimpleX Names Conditions of Use/

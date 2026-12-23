@@ -8,7 +8,7 @@ import { walletOf } from "../src/flow.ts"
 import { dateOf } from "../src/format.ts"
 import {
   agreeToTerms, answersReserved, blockTimeOf, chainExpiry, channelLink, CHECKOUT_KEY, codeField, commandIn, contactLink, control, fakeRegisteredName, fillLinks, FIT_SIZES, keepOrder, LINKS_HEADING, linksToReview, MOCK, NAMES, offCentre, onCommand, onStep,
-  payButton, previewsShown, qrText, registrationView, search, searchName, selectedToReview, sevenLetters, shot, shownCode, SLOW_FETCH_MS, startOrder, takenHeading, test, textChangesOf, toLinksSkipped, restoreOrder, toReview, uniqueLabel,
+  payButton, previewsShown, qrText, registrationView, search, searchName, selectedToReview, sevenLetters, shot, shownCode, SLOW_FETCH_MS, startOrder, takenHeading, termRows, test, textChangesOf, toLinksSkipped, restoreOrder, toReview, uniqueLabel,
   useCode, waitRegistered,
   acceptedOnChain, COMMUNITY_TERMS_HASH, contractsOwnerLists, GENERAL_TERMS_HASH,
 } from "./helpers.ts"
@@ -97,7 +97,7 @@ test("a prepaid code from Check your code shows a name as Free and registers it 
   await toReview(page)
   await expect(total(page)).toHaveText(FREE_TOTAL)
   // no row nor note words the code as a payment
-  await expect(page.locator(".card.order .trow")).toHaveText([/^Name active for5 years and (\d+ days|1 day)Early adopter bonus: your 5 years start on 1\u00a0January 2027\.$/, /^until/, FREE_TOTAL])
+  await expect(page.locator(".card.order .trow")).toHaveText([...await termRows(page, 5), FREE_TOTAL])
   await expect(onStep(page).locator(".notes")).toHaveCount(0)
   await expect(page.getByRole("radio")).toHaveCount(0)
   await shot(page, "K3-checkout-covered")
