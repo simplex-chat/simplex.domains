@@ -236,7 +236,7 @@ test("an order refuses a wrong signer, a stale timestamp, free days off the term
   const q = await quote(label)
   const { request } = await legacyOrder(draft)
   const stranger = flow.newOwnerCode()
-  const off = (await legacyOrder({ ...draft, termStart: draft.termStart + TERM_SLACK_S + 100 })).request
+  const off = (await legacyOrder({ ...draft, termStart: Math.max(draft.termStart, Math.floor(Date.now() / 1000)) + TERM_SLACK_S + 100 })).request
   const refusals: [string, SignedOrder, number, Json][] = [
     ["another key's signature", await signedAt(stranger, request, request.timestamp), 400, { type: "bad_request" }],
     ["a timestamp past the window", await signedAt(draft.ownerCode, request, request.timestamp - SIGNED_WINDOW_S - 100), 400, { type: "bad_request" }],
@@ -252,7 +252,7 @@ test("an order refuses a wrong signer, a stale timestamp, free days off the term
   const cheap = await call("POST", "/api/invoice", invoiceBody(request, "btc", q.price - 1))
   expect([cheap.status, cheap.json]).toEqual([409, { type: "catalog_changed", price: q.price }])
   // the free days are what is left until the term starts
-  expect(Math.abs(request.duration - q.years * YEAR_S - (TERM_START - request.timestamp))).toBeLessThanOrEqual(1)
+  expect(Math.abs(request.duration - q.years * YEAR_S - Math.max(0, TERM_START - request.timestamp))).toBeLessThanOrEqual(1)
 })
 
 test("an order includes its owner's signed registration: a link of the other kind is invalid_link naming its kind, another name or nonce is bad_request, and a paid order registers with no reveal", async ({ request }) => {
