@@ -120,7 +120,7 @@ export type ToCard =
   | { type: "confirm"; at: FormPlace }
 
 export type FromCard =
-  | { type: "mounted" }
+  | { type: "mounted"; standIn?: true }
   | { type: "height"; px: number }
   | { type: "paid" }
   | { type: "invalid" }

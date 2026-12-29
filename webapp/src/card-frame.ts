@@ -5,7 +5,7 @@ import { CONFIRM_FAILED, type ConfirmOutcome, type FromCard, type MountedCard, t
 export const CARD_FRAME_TIMEOUT_MS = 25_000
 
 const isFromCard = (m: unknown): m is FromCard => typeof m === "object" && m !== null && "type" in m && (
-  m.type === "mounted" || m.type === "paid" || m.type === "invalid" || m.type === "failed"
+  (m.type === "mounted" && (!("standIn" in m) || m.standIn === true)) || m.type === "paid" || m.type === "invalid" || m.type === "failed"
   || (m.type === "height" && "px" in m && typeof m.px === "number" && Number.isFinite(m.px) && m.px >= 0)
   || (m.type === "declined" && "message" in m && typeof m.message === "string"))
 
@@ -51,8 +51,10 @@ export function mountCardFrame(clientSecret: string, target: HTMLElement, theme:
     if (m.type === "height") {
       formPx = m.px
       if (answer === null) frame.style.height = `${m.px}px`
-    } else if (m.type === "mounted") settle(card)
-    else if (m.type === "failed" && answer === null) settle(null)
+    } else if (m.type === "mounted") {
+      target.classList.toggle("stand-in", m.standIn === true)
+      settle(card)
+    } else if (m.type === "failed" && answer === null) settle(null)
     else answer?.(m)
   }
   return new Promise((resolve) => {

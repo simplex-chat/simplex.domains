@@ -47,8 +47,9 @@ function standIn(): MountedCard {
 
 async function mount({ clientSecret }: Extract<ToCard, { type: "mount" }>): Promise<void> {
   const keys = keysOf()
-  card = import.meta.env.DEV && keys.length === 0 ? standIn() : await mountCard(keys, clientSecret, form, theme)
-  send(card ? { type: "mounted" } : { type: "failed" })
+  const standing = import.meta.env.DEV && keys.length === 0
+  card = standing ? standIn() : await mountCard(keys, clientSecret, form, theme)
+  send(!card ? { type: "failed" } : standing ? { type: "mounted", standIn: true } : { type: "mounted" })
 }
 
 async function confirm({ top, left, width }: FormPlace): Promise<void> {
