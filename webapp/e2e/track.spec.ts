@@ -179,10 +179,11 @@ test("a taken order's step fits both windows, its heading, main button and link 
   oneFrame(frames)
 })
 
-// Stripe's card form as Stripe.js dahlia draws it, its least and greatest height: 221-230 px on the 600 px column and
-// 306-320 px on a phone's. A column from 489 px, a 521 px window's, is taken to draw as the 600 px one.
-const STRIPE_FORM_PX = { wide: [221, 230], narrow: [306, 320] } as const
-const STRIPE_WIDE_COLUMN = 489
+// Stripe's card form as Stripe.js dahlia draws it in the tabs layout, its least and greatest height: 167-169 px on the
+// 600 px column, a 632 px window's, and 253-255 px on any narrower one.
+const STRIPE_FORM_PX = { wide: [167, 169], narrow: [253, 255] } as const
+const STRIPE_WIDE_COLUMN = 600
+const STRIPE_WIDE_WINDOW = 632
 // forms taller than the room held for Stripe's, as with a country's postcode field or a longer locale
 const TALL_FORM_PX = [450, 600]
 // the forms each window loads: Stripe's least and greatest, then the tall ones
@@ -227,8 +228,6 @@ const growCard = async (page: Page, by: number) => (await cardFrameOf(page)).eva
 const formHeight = async (page: Page) => { const { form } = await cardPage(page); return form!.bottom - form!.top }
 // the card page's windows: a laptop's, a narrow desktop window's, and two phones'
 const CARD_SIZES = [{ width: 1280, height: 800 }, { width: 600, height: 800 }, { width: 390, height: 844 }, { width: 360, height: 780 }]
-// the widest window drawn as a phone (styles.css)
-const PHONE_WIDTH = 520
 // the least room between Stripe's note under Cancel and the invest note under the step
 const ROOM_ABOVE_INVEST = 16
 const FORGETFUL = /^This order cannot be saved in this browser\. Please keep this page open until the payment is confirmed\.$/
@@ -269,7 +268,7 @@ function cardFollows(drawn: Awaited<ReturnType<typeof cardPage>>, where: string)
 async function cardFits(page: Page, notice: RegExp, open: () => Promise<void>, { declines = false, scrolls = false } = {}): Promise<void> {
   for (const size of CARD_SIZES) {
     for (const px of FORMS_PX) {
-      const wide = size.width > PHONE_WIDTH
+      const wide = size.width >= STRIPE_WIDE_WINDOW
       const formPx = wide ? px.wide : px.narrow
       const room = wide ? STRIPE_FORM_PX.wide[1] : STRIPE_FORM_PX.narrow[1]
       const where = `${size.width}x${size.height}, a form of ${formPx} px`

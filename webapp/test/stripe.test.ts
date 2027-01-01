@@ -7,9 +7,9 @@ type Appearance = { variables: { logoColor: string; fontFamily: string; fontWeig
 type FontSource = { family: string; src: string; weight: string; unicodeRange: string }
 
 // A Stripe.js whose form loads, or reports `loaderror`, once mounted, and whose keys read the PaymentIntent as `reads` says;
-// it records each appearance the elements are given, the fonts, and the key they are made with.
+// it records each appearance the elements are given, the fonts, the key they are made with, and the form's options.
 function fakeStripe(loads: boolean, reads: (key: string) => boolean = () => true) {
-  const seen = { created: [] as Appearance[], updates: [] as Appearance[], fonts: [] as FontSource[][], keys: [] as string[], mounts: 0, destroyed: 0 }
+  const seen = { created: [] as Appearance[], updates: [] as Appearance[], fonts: [] as FontSource[][], keys: [] as string[], options: [] as unknown[], mounts: 0, destroyed: 0 }
   const element = {
     mount: () => { seen.mounts++ },
     on: (event: string, handler: () => void) => { if (event === (loads ? "ready" : "loaderror")) queueMicrotask(handler) },
@@ -21,7 +21,13 @@ function fakeStripe(loads: boolean, reads: (key: string) => boolean = () => true
       seen.created.push(appearance)
       seen.fonts.push(fonts)
       seen.keys.push(key)
-      return { create: () => element, update: ({ appearance: next }: { appearance: Appearance }) => { seen.updates.push(next) } }
+      return {
+        create: (_kind: string, options: unknown) => {
+          seen.options.push(options)
+          return element
+        },
+        update: ({ appearance: next }: { appearance: Appearance }) => { seen.updates.push(next) },
+      }
     },
     confirmPayment: async () => ({}),
   })
@@ -121,10 +127,11 @@ describe("the card form's PaymentIntent", () => {
     expect([stripe.seen.created, stripe.seen.mounts]).toEqual([[], 0])
   })
 
-  it("that the key reads mounts the form", async () => {
+  it("that the key reads mounts the form, in the tabs layout, which draws a card's fields at once, with no wallet", async () => {
     stripe = fakeStripe(true)
     expect(await mountCard(["pk_test"], "pi_secret", TARGET, pageTheme(false).theme)).not.toBeNull()
     expect(stripe.seen.mounts).toBe(1)
+    expect(stripe.seen.options).toEqual([{ layout: "tabs", wallets: { applePay: "never", googlePay: "never", link: "never" } }])
   })
 
   it("that only the second key reads mounts the form with that key", async () => {

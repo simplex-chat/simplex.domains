@@ -1401,7 +1401,7 @@ const STRIPE_STUB = (declines: boolean) => `window.Stripe = () => ({
     const handlers = {}
     return { on: (event, handler) => { handlers[event] = handler }, destroy: () => undefined, mount: (target) => {
       const form = document.createElement("div")
-      form.style.height = (target.clientWidth >= 489 ? 221 : 306) + "px"
+      form.style.height = (target.clientWidth >= 600 ? 167 : 253) + "px"
       target.append(form)
       setTimeout(() => handlers.ready?.(), 0)
     } }

@@ -115,7 +115,7 @@ test("a load of the card frame while a payment is confirmed, as a redirect away,
   expect(await rootOverflow(page)).not.toBe("hidden")
 })
 
-test("the card box holds room for Stripe's form, 320 px on a phone and 230 px from 521 px wide, and none for the dev stand-in", async ({ page }) => {
+test("the card box holds room for Stripe's form, 255 px below 632 px wide and 169 px from 632 px, and none for the dev stand-in", async ({ page }) => {
   const held = async () => {
     const room: number[] = []
     for (const width of [390, 1280]) {
@@ -131,7 +131,7 @@ test("the card box holds room for Stripe's form, 320 px on a phone and 230 px fr
   await page.route("https://js.stripe.com/**", (route) => route.fulfill({ contentType: "text/javascript", body: CONFIRM_WAITS }))
   await page.reload()
   await expect(cardFrame(page).locator(".stub-form")).toBeVisible()
-  await expect.poll(held, "Stripe's form's box").toEqual([320, 230])
+  await expect.poll(held, "Stripe's form's box").toEqual([255, 169])
 })
 
 test("the built names page frames the card page's origin alone, and admits no Stripe host", async ({ page }) => {

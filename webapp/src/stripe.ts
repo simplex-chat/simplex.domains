@@ -13,7 +13,7 @@ interface PaymentElement {
   destroy(): void
 }
 interface StripeElements {
-  create(kind: "payment", options: { wallets: Record<"applePay" | "googlePay" | "link", "never"> }): PaymentElement
+  create(kind: "payment", options: { layout: "tabs"; wallets: Record<"applePay" | "googlePay" | "link", "never"> }): PaymentElement
   update(options: { appearance: Appearance }): void
 }
 interface StripeInstance {
@@ -151,7 +151,7 @@ export async function mountCard(keys: string[], clientSecret: string, target: HT
     if (!sdk) return null
     const elements = sdk.elements({ clientSecret, appearance: appearance(theme.dark()), fonts: fontsOf(location.origin) })
     unwatch = theme.watch((dark) => elements.update({ appearance: appearance(dark) }))
-    const element = elements.create("payment", { wallets: { applePay: "never", googlePay: "never", link: "never" } })
+    const element = elements.create("payment", { layout: "tabs", wallets: { applePay: "never", googlePay: "never", link: "never" } })
     element.mount(target)
     const loaded = await Promise.race([new Promise<boolean>((done) => { element.on("ready", () => done(true)); element.on("loaderror", () => done(false)) }), late])
     if (!loaded) {
