@@ -543,11 +543,12 @@ html:not(.theming) .notice.name-check { transition: background-color 200ms, bord
 .actions-row:has(.edit-count) { container-type: inline-size; }
 .actions-row .edit-count { min-height: 1lh; font-size: min(var(--fs-small), 100cqi / 26); white-space: nowrap; }
 /* Stripe's card form mounts after its step is drawn, so its box holds the form's least height from the start: card only,
-   tabs layout, Stripe.js dahlia, 167-169 px tall on the 600 px column, from a 632 px window, where the number, expiry
-   and CVC share a row, and 253-255 px on any narrower column, in Chromium and Firefox. A taller form, with more fields
-   or error lines, grows the box. */
+   tabs layout, Stripe.js dahlia, in Chromium and Firefox, 167-169 px where the number, expiry and CVC share a row, from a
+   599 px box in Chromium and a 600 px box in Firefox, and 253-255 px in the narrower boxes measured, from 311 px. A box of
+   600 px or more is marked wide as the card frame mounts, so a 599 px box in Chromium holds 88 px more than its form. A
+   taller form, with more fields or error lines, grows the box. */
 .stripe:not(.stand-in) { min-height: 255px; }
-@media (min-width: 632px) { .stripe:not(.stand-in) { min-height: 169px; } }
+.stripe.wide:not(.stand-in) { min-height: 169px; }
 .stripe > iframe { display: block; width: 100%; height: 0; border: 0; }
 .stripe > iframe.covering { position: fixed; inset: 0; height: 100%; z-index: 40; }
 html:has(.stripe > iframe.covering) { overflow: hidden; }

@@ -3,6 +3,7 @@ import { SITE } from "./site.ts"
 import { CONFIRM_FAILED, type ConfirmOutcome, type FromCard, type MountedCard, type Theme, type ToCard } from "./stripe.ts"
 
 export const CARD_FRAME_TIMEOUT_MS = 25_000
+const WIDE_COLUMN_PX = 600
 
 const isFromCard = (m: unknown): m is FromCard => typeof m === "object" && m !== null && "type" in m && (
   (m.type === "mounted" && (!("standIn" in m) || m.standIn === true)) || m.type === "paid" || m.type === "invalid" || m.type === "failed"
@@ -73,5 +74,6 @@ export function mountCardFrame(clientSecret: string, target: HTMLElement, theme:
     })
     unwatch = theme.watch((dark) => post({ type: "theme", dark }))
     target.append(frame)
+    requestAnimationFrame(() => target.classList.toggle("wide", target.clientWidth >= WIDE_COLUMN_PX))
   })
 }

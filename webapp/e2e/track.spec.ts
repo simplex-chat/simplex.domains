@@ -179,11 +179,10 @@ test("a taken order's step fits both windows, its heading, main button and link 
   oneFrame(frames)
 })
 
-// Stripe's card form as Stripe.js dahlia draws it in the tabs layout, its least and greatest height: 167-169 px on the
-// 600 px column, a 632 px window's, and 253-255 px on any narrower one.
+// Stripe's card form as Stripe.js dahlia draws it in the tabs layout, its least and greatest height in Chromium and
+// Firefox: 167-169 px on a 600 px column, and 253-255 px on the narrower columns measured, from 311 px.
 const STRIPE_FORM_PX = { wide: [167, 169], narrow: [253, 255] } as const
 const STRIPE_WIDE_COLUMN = 600
-const STRIPE_WIDE_WINDOW = 632
 // forms taller than the room held for Stripe's, as with a country's postcode field or a longer locale
 const TALL_FORM_PX = [450, 600]
 // the forms each window loads: Stripe's least and greatest, then the tall ones
@@ -268,15 +267,15 @@ function cardFollows(drawn: Awaited<ReturnType<typeof cardPage>>, where: string)
 async function cardFits(page: Page, notice: RegExp, open: () => Promise<void>, { declines = false, scrolls = false } = {}): Promise<void> {
   for (const size of CARD_SIZES) {
     for (const px of FORMS_PX) {
-      const wide = size.width >= STRIPE_WIDE_WINDOW
-      const formPx = wide ? px.wide : px.narrow
-      const room = wide ? STRIPE_FORM_PX.wide[1] : STRIPE_FORM_PX.narrow[1]
-      const where = `${size.width}x${size.height}, a form of ${formPx} px`
       await page.setViewportSize(size)
       await page.unroute("https://js.stripe.com/**")
       await page.route("https://js.stripe.com/**", (route) => route.fulfill({ contentType: "text/javascript", body: stripeOnCue(px, declines) }))
       await open()
-      await expect(onStep(page).getByRole("heading", { name: "Pay by card" }), where).toBeVisible()
+      await expect(onStep(page).getByRole("heading", { name: "Pay by card" }), `${size.width}x${size.height}`).toBeVisible()
+      const wide = await onStep(page).locator(".stripe").evaluate((box, column) => box.clientWidth >= column, STRIPE_WIDE_COLUMN)
+      const formPx = wide ? px.wide : px.narrow
+      const room = wide ? STRIPE_FORM_PX.wide[1] : STRIPE_FORM_PX.narrow[1]
+      const where = `${size.width}x${size.height}, a form of ${formPx} px`
       await expect(onStep(page).locator(".name-check:not(.unchecked)"), `${where}: the notice`).toBeVisible()
       await page.evaluate(() => document.fonts.ready)
       const before = await cardPage(page)
