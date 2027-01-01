@@ -3,7 +3,6 @@ import { afterEach, describe, expect, it, vi } from "vitest"
 import { CONFIG_PATH, configOf, loadConfig, readConfig } from "../src/config.ts"
 import { codesOnly, pageMode, setPageMode } from "../src/mode.ts"
 import { openMethods } from "../src/screens/checkout.ts"
-import { publishableKey, setPublishableKey } from "../src/stripe.ts"
 
 const INDEX = readFileSync(new URL("../index.html", import.meta.url), "utf8")
 
@@ -19,16 +18,13 @@ function serviceAnswering(status: number, body: unknown): ReturnType<typeof vi.f
 afterEach(() => {
   vi.unstubAllGlobals()
   setPageMode("open")
-  setPublishableKey("")
 })
 
 describe("configOf", () => {
-  it("reads the names deployment's key, not the badges site's, with and without a names deployment", () => {
-    const keyed = { ...NAMES, codesOnly: true, stripePublishableKey: " pk_test_names\n" }
-    expect(configOf({ stripePublishableKey: "pk_test_badges", names: keyed })).toEqual({ stripePublishableKey: "pk_test_names", names: keyed })
-    expect(configOf({ stripePublishableKey: "pk_test_badges", names: NAMES })).toEqual({ stripePublishableKey: "", names: NAMES })
-    expect(configOf({ stripePublishableKey: null, names: NAMES })).toEqual({ stripePublishableKey: "", names: NAMES })
-    expect(configOf({ stripePublishableKey: "pk_test_badges", names: null })).toEqual({ stripePublishableKey: "", names: null })
+  it("reads the names deployment, with and without one", () => {
+    expect(configOf({ stripePublishableKey: "pk_test_badges", names: NAMES })).toEqual({ names: NAMES })
+    expect(configOf({ stripePublishableKey: null, names: NAMES })).toEqual({ names: NAMES })
+    expect(configOf({ stripePublishableKey: "pk_test_badges", names: null })).toEqual({ names: null })
   })
   it("refuses an answer that is not the service's, as a portal's, or a deployment it cannot use", () => {
     expect(configOf(null)).toBeNull()
@@ -54,7 +50,7 @@ describe("the payment methods", () => {
 describe("readConfig", () => {
   it("asks GET /api/config with the init given", async () => {
     const fetch = serviceAnswering(200, { stripePublishableKey: null, names: { ...NAMES, codesOnly: true } })
-    expect(await readConfig({ cache: "no-store" })).toEqual({ stripePublishableKey: "", names: { ...NAMES, codesOnly: true } })
+    expect(await readConfig({ cache: "no-store" })).toEqual({ names: { ...NAMES, codesOnly: true } })
     expect(fetch).toHaveBeenCalledWith(CONFIG_PATH, { cache: "no-store" })
   })
   it("is null when the service answers an error or the network fails", async () => {
@@ -66,37 +62,36 @@ describe("readConfig", () => {
 })
 
 describe("loadConfig", () => {
-  it("sets the page's mode and Stripe key from the service", async () => {
-    serviceAnswering(200, { stripePublishableKey: null, names: { ...NAMES, codesOnly: true, stripePublishableKey: "pk_test_load" } })
+  it("sets the page's mode from the service", async () => {
+    serviceAnswering(200, { stripePublishableKey: null, names: { ...NAMES, codesOnly: true } })
     await loadConfig()
-    expect([pageMode(), codesOnly(), publishableKey()]).toEqual(["codes", true, "pk_test_load"])
+    expect([pageMode(), codesOnly()]).toEqual(["codes", true])
   })
-  it("leaves the page open with no card form when the service cannot be read", async () => {
+  it("leaves the page open when the service cannot be read", async () => {
     vi.stubGlobal("fetch", vi.fn(async () => { throw new TypeError("Failed to fetch") }))
     await loadConfig()
-    expect([pageMode(), codesOnly(), publishableKey()]).toEqual(["open", false, ""])
+    expect([pageMode(), codesOnly()]).toEqual(["open", false])
   })
 })
 
 describe("namesSite", () => {
-  it("reads the deployment again when the load could not, with the page's mode and Stripe key, and asks no more once it has it", async () => {
+  it("reads the deployment again when the load could not, with the page's mode, and asks no more once it has it", async () => {
     vi.resetModules()
     const config = await import("../src/config.ts")
     const mode = await import("../src/mode.ts")
-    const stripe = await import("../src/stripe.ts")
     vi.stubGlobal("fetch", vi.fn(async () => { throw new TypeError("Failed to fetch") }))
     await config.loadConfig()
     expect(config.loadedSite()).toBeNull()
     expect(() => config.readSite()).toThrow()
     await expect(config.namesSite()).rejects.toMatchObject({ code: "network" })
-    expect([mode.pageMode(), stripe.publishableKey()]).toEqual(["open", ""])
-    const codes = { ...NAMES, codesOnly: true, stripePublishableKey: "pk_test_again" }
+    expect(mode.pageMode()).toBe("open")
+    const codes = { ...NAMES, codesOnly: true }
     const fetch = serviceAnswering(200, { stripePublishableKey: null, names: codes })
     expect(await config.namesSite()).toEqual(codes)
     expect(await config.namesSite()).toEqual(codes)
     expect(fetch).toHaveBeenCalledTimes(1)
     expect(config.readSite()).toEqual(codes)
-    expect([mode.pageMode(), stripe.publishableKey()]).toEqual(["codes", "pk_test_again"])
+    expect(mode.pageMode()).toBe("codes")
   })
   it("refuses a service that sells no names", async () => {
     vi.resetModules()

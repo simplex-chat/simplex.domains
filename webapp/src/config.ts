@@ -3,18 +3,16 @@
 import { apiOrigin, ApiError, type ChainInfo, type Method } from "./api.ts"
 import { type Mode, setPageMode } from "./mode.ts"
 import { METHODS } from "./screens/checkout.ts"
-import { setPublishableKey } from "./stripe.ts"
 
 export const CONFIG_PATH = "/api/config"
 
 export interface NamesSite extends ChainInfo {
   codesOnly: boolean
   termStart: number
-  stripePublishableKey?: string
   methods?: Method[]
 }
 
-export interface SiteConfig { stripePublishableKey: string; names: NamesSite | null }
+export interface SiteConfig { names: NamesSite | null }
 
 const isText = (v: unknown) => typeof v === "string"
 const isSeconds = (v: unknown) => Number.isInteger(v) && (v as number) >= 0
@@ -27,9 +25,8 @@ export function configOf(body: unknown): SiteConfig | null {
   if (typeof body !== "object" || body === null || !("stripePublishableKey" in body) || !("names" in body)) return null
   const { names } = body as Record<string, unknown>
   if (names !== null && !isNamesSite(names)) return null
-  const key = names?.stripePublishableKey
   const listed = names?.methods
-  return { stripePublishableKey: typeof key === "string" ? key.trim() : "", names: names && { ...names, methods: listed && METHODS.filter((m) => listed.includes(m)) } }
+  return { names: names && { ...names, methods: listed && METHODS.filter((m) => listed.includes(m)) } }
 }
 
 export async function readConfig(init?: RequestInit): Promise<SiteConfig | null> {
@@ -45,13 +42,12 @@ let site: NamesSite | null = null
 
 export const modeOf = (names: NamesSite | null): Mode => names?.codesOnly ? "codes" : "open"
 
-// Unread, the page stays in open mode with no card form, as a page with nothing to pay with, until namesSite reads it.
+// Unread, the page stays in open mode until namesSite reads it.
 export async function loadConfig(): Promise<void> {
   const config = await readConfig()
   if (!config) return
   site = config.names
   setPageMode(modeOf(site))
-  setPublishableKey(config.stripePublishableKey)
 }
 
 export async function namesSite(): Promise<NamesSite> {

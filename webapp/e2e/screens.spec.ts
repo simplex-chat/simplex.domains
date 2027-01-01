@@ -10,6 +10,7 @@ import {
   commandOf, FLAT_BACKGROUND, fixedState, fontsLoaded, keepOrder, type KeptOrder, LINKS_HEADING, MOCK, mockRegistration, NAMES, newClient, okPreview, onCommand, onStep, ownerSetsResolver, ownerSetsText, payButton, plainRead, previewsShown, registeredAnswer, registeredPhase,
   REGISTRATION_MS, registrationOf, registrationView,
   linksToReview, search, searchName, seedPageRandom, selectedToReview, startOrder, takenOrder, test, toFullReview, toLinksSkipped, toReview, useCode, waitRegistered, withMethods, withStripeKey,
+  INTENT_READ,
 } from "./helpers.ts"
 
 const START_S = Date.UTC(2026, 10, 2, 8) / 1000
@@ -1394,12 +1395,15 @@ const nameChecked = (page: Page) => expect(onStep(page).locator(".name-check:not
 const TAKEN_ANSWER = registeredTo(OTHER_OWNER, START_S + 2 * YEAR_S)
 const cancelAnswer = (page: Page, f: (route: Route) => Promise<unknown>) => page.route(NAMES, onCommand("cancel", f))
 const STRIPE_STUB = (declines: boolean) => `window.Stripe = () => ({
+  ${INTENT_READ}
   confirmPayment: async () => (${declines} ? { error: { type: "card_error", message: "Your card was declined." } } : { paymentIntent: { status: "processing" } }),
   elements: () => ({ update: () => undefined, create: () => {
     const handlers = {}
     return { on: (event, handler) => { handlers[event] = handler }, destroy: () => undefined, mount: (target) => {
       const form = document.createElement("div")
-      form.style.height = (target.clientWidth >= 489 ? 221 : 306) + "px"
+      const sized = () => { form.style.height = (target.clientWidth >= 599 ? 167 : 253) + "px" }
+      sized()
+      new ResizeObserver(sized).observe(target)
       target.append(form)
       setTimeout(() => handlers.ready?.(), 0)
     } }
@@ -2647,11 +2651,8 @@ screen(3246, "presale-queue-method-off", async (r) => {
 })
 screen(3248, "order-card-form-failed-method-off", async (r) => {
   await startOrder(r.page, r.id, { method: "card" })
-  await r.page.route((url) => url.pathname === "/api/config", async (route) => {
-    const res = await route.fetch()
-    const body = await res.json()
-    await route.fulfill({ response: res, json: { ...body, names: { ...body.names, stripePublishableKey: "pk_test_e2e", methods: ["card", "btc"] } } })
-  })
+  await withStripeKey(r.page)
+  await withMethods(r.page, () => ["card", "btc"])
   await r.page.route("https://js.stripe.com/**", (route) => route.abort())
   await r.page.reload()
   await heading(r.page, "Card payment not confirmed")

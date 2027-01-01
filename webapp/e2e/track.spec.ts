@@ -5,7 +5,7 @@ import { TX_STALL_MS } from "../src/screens/order.ts"
 import {
   AVAILABLE_BRIEF, brokenNames, channelLink, CHECKOUT_KEY, codeField, contactLink, control, fakeRegisteredName, fillLinks, FIT_SIZES, keepOrder, type KeptOrder, LINKS_HEADING, linksToReview, NAMES, okPreview, onCommand, onStep, payButton, previewsShown,
   lineStarts, offCentre, recordedFrames, recordFrames, REGISTRATION_MS, registeredAnswer, registrationOf, registrationView, rowFit, search, shot, startOrder, takenOrder, TERMS, test,
-  TAKEN_BRIEF, toFullReview, toReview, uniqueLabel, useCode, waitRegistered, withStripeKey,
+  TAKEN_BRIEF, toFullReview, toReview, uniqueLabel, useCode, waitRegistered, withStripeKey, cardFrame, cardFrameOf, INTENT_READ,
 } from "./helpers.ts"
 
 test("the purchase steps swap the whole page, one screen at a time rising in, and Back walks them in reverse", async ({ page }) => {
@@ -179,10 +179,10 @@ test("a taken order's step fits both windows, its heading, main button and link 
   oneFrame(frames)
 })
 
-// Stripe's card form as Stripe.js dahlia draws it, its least and greatest height: 221-230 px on the 600 px column and
-// 306-320 px on a phone's. A column from 489 px, a 521 px window's, is taken to draw as the 600 px one.
-const STRIPE_FORM_PX = { wide: [221, 230], narrow: [306, 320] } as const
-const STRIPE_WIDE_COLUMN = 489
+// Stripe's card form as Stripe.js dahlia draws it in the tabs layout in Manrope, its least and greatest height in Chromium
+// and Firefox: 167-172 px on a column of 599 px or more, and 253-261 px on the narrower columns measured, from 328 px.
+const STRIPE_FORM_PX = { wide: [167, 172], narrow: [253, 261] } as const
+const STRIPE_WIDE_COLUMN = 599
 // forms taller than the room held for Stripe's, as with a country's postcode field or a longer locale
 const TALL_FORM_PX = [450, 600]
 // the forms each window loads: Stripe's least and greatest, then the tall ones
@@ -198,6 +198,7 @@ const DECLINED = "Your card was declined."
 // it declines every card when asked to. It counts its mounts in __mounts, and keeps in __logos Stripe's logo tone of
 // each appearance the form is given once made.
 const stripeOnCue = (px: FormPx, declines = false) => `window.Stripe = () => ({
+  ${INTENT_READ}
   confirmPayment: async () => (${declines} ? { error: { type: "card_error", message: "${DECLINED}" } } : { paymentIntent: { status: "processing" } }),
   elements: () => ({ update: ({ appearance }) => { (window.__logos ??= []).push(appearance.variables.logoColor) }, create: () => {
     const handlers = {}
@@ -214,18 +215,18 @@ const stripeOnCue = (px: FormPx, declines = false) => `window.Stripe = () => ({
   } }),
 })`
 const loadCard = async (page: Page) => {
-  await page.waitForFunction(() => typeof (window as unknown as { __loadCard?: unknown }).__loadCard === "function")
-  await page.evaluate(() => (window as unknown as { __loadCard: () => void }).__loadCard())
+  const frame = await cardFrameOf(page)
+  await frame.waitForFunction(() => typeof (window as unknown as { __loadCard?: unknown }).__loadCard === "function")
+  await frame.evaluate(() => (window as unknown as { __loadCard: () => void }).__loadCard())
 }
-const cardSeen = (page: Page) => page.evaluate(() => {
+const cardSeen = async (page: Page) => (await cardFrameOf(page)).evaluate(() => {
   const w = window as unknown as { __logos?: string[]; __mounts?: number }
   return { logos: w.__logos ?? [], mounts: w.__mounts ?? 0 }
 })
-const growCard = (page: Page, by: number) => page.evaluate((px) => (window as unknown as { __growCard: (by: number) => void }).__growCard(px), by)
+const growCard = async (page: Page, by: number) => (await cardFrameOf(page)).evaluate((px) => (window as unknown as { __growCard: (by: number) => void }).__growCard(px), by)
+const formHeight = async (page: Page) => { const { form } = await cardPage(page); return form!.bottom - form!.top }
 // the card page's windows: a laptop's, a narrow desktop window's, and two phones'
 const CARD_SIZES = [{ width: 1280, height: 800 }, { width: 600, height: 800 }, { width: 390, height: 844 }, { width: 360, height: 780 }]
-// the widest window drawn as a phone (styles.css)
-const PHONE_WIDTH = 520
 // the least room between Stripe's note under Cancel and the invest note under the step
 const ROOM_ABOVE_INVEST = 16
 const FORGETFUL = /^This order cannot be saved in this browser\. Please keep this page open until the payment is confirmed\.$/
@@ -266,20 +267,21 @@ function cardFollows(drawn: Awaited<ReturnType<typeof cardPage>>, where: string)
 async function cardFits(page: Page, notice: RegExp, open: () => Promise<void>, { declines = false, scrolls = false } = {}): Promise<void> {
   for (const size of CARD_SIZES) {
     for (const px of FORMS_PX) {
-      const wide = size.width > PHONE_WIDTH
-      const formPx = wide ? px.wide : px.narrow
-      const room = wide ? STRIPE_FORM_PX.wide[1] : STRIPE_FORM_PX.narrow[1]
-      const where = `${size.width}x${size.height}, a form of ${formPx} px`
       await page.setViewportSize(size)
       await page.unroute("https://js.stripe.com/**")
       await page.route("https://js.stripe.com/**", (route) => route.fulfill({ contentType: "text/javascript", body: stripeOnCue(px, declines) }))
       await open()
-      await expect(onStep(page).getByRole("heading", { name: "Pay by card" }), where).toBeVisible()
+      await expect(onStep(page).getByRole("heading", { name: "Pay by card" }), `${size.width}x${size.height}`).toBeVisible()
+      const wide = await onStep(page).locator(".stripe").evaluate((box, column) => box.clientWidth >= column, STRIPE_WIDE_COLUMN)
+      const formPx = wide ? px.wide : px.narrow
+      const room = wide ? STRIPE_FORM_PX.wide[1] : STRIPE_FORM_PX.narrow[1]
+      const where = `${size.width}x${size.height}, a form of ${formPx} px`
       await expect(onStep(page).locator(".name-check:not(.unchecked)"), `${where}: the notice`).toBeVisible()
       await page.evaluate(() => document.fonts.ready)
       const before = await cardPage(page)
       await loadCard(page)
-      await expect(onStep(page).locator(".stripe > div"), where).toHaveCount(1)
+      await expect(cardFrame(page).locator("#form > div"), where).toHaveCount(1)
+      await expect.poll(() => formHeight(page), `${where}: the frame grown to the form`).toBe(Math.max(formPx, room))
       if (declines) await payButton(page).click()
       await expect(onStep(page).locator(".name-check > :not(.sizer)"), `${where}: the notice`).toHaveText(notice)
       const loaded = await cardPage(page)
@@ -305,6 +307,7 @@ async function cardFits(page: Page, notice: RegExp, open: () => Promise<void>, {
       if (!scrolls && formPx <= room && FIT_SIZES.some((fit) => fit.width === size.width && fit.height === size.height)) expect(await overflow(page), where).toBe(0)
       // an error line under a field: the form grows past its room by the line, and Pay and what follows move down with it
       await growCard(page, ERROR_LINE_PX)
+      await expect.poll(() => formHeight(page), `${where}: the frame grown by the line`).toBe(Math.max(formPx + ERROR_LINE_PX, room))
       for (const dark of [false, true]) {
         await page.evaluate((d) => document.documentElement.classList.toggle("dark", d), dark)
         const grown = await cardPage(page)
@@ -406,7 +409,7 @@ test.describe(() => {
     await open()
     await expect(onStep(page).getByRole("heading", { name: "Pay by card" })).toBeVisible()
     await loadCard(page)
-    await expect(onStep(page).locator(".stripe > div")).toHaveCount(1)
+    await expect(cardFrame(page).locator("#form > div")).toHaveCount(1)
     expect(await cardSeen(page), "made in the light theme").toEqual({ logos: [], mounts: 1 })
     const html = page.locator("html")
     await page.emulateMedia({ colorScheme: "dark" })

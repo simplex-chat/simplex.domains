@@ -543,18 +543,15 @@ html:not(.theming) .notice.name-check { transition: background-color 200ms, bord
 .actions-row:has(.edit-count) { container-type: inline-size; }
 .actions-row .edit-count { min-height: 1lh; font-size: min(var(--fs-small), 100cqi / 26); white-space: nowrap; }
 /* Stripe's card form mounts after its step is drawn, so its box holds the form's least height from the start: card only,
-   with Stripe.js dahlia, 221-230 px tall on the 600 px column and 306-320 px on a phone's, in Chromium and Firefox. A
-   phone's layout holds the phone's height; the column from 489 px is taken to draw as the 600 px one, unmeasured. A
-   taller form, with more fields or error lines, grows the box. */
-.stripe:not(:has(> .label)) { min-height: 320px; }
-@media (min-width: 521px) { .stripe:not(:has(> .label)) { min-height: 230px; } }
-/* the development stand-in, framed as the form it stands in for */
-.stripe:has(> .label) { padding: 18px; border: 1px dashed var(--surface-line); }
-.stripe .label { margin-bottom: 4px; font-size: var(--fs-small); letter-spacing: 0; text-transform: none; color: var(--warn-fg); }
-.stripe .f { display: block; margin-top: 12px; }
-.stripe .f span { display: block; font-size: 13px; font-weight: 700; color: var(--ink-soft); margin-bottom: 6px; }
-.stripe .box { padding: 13px 14px; border-radius: 12px; border: 1px solid var(--surface-line); background: var(--surface); color: var(--ink-soft); font-weight: 600; }
-.stripe .cols { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; }
+   tabs layout, Stripe.js dahlia, in Manrope, in Chromium and Firefox, 167 and 172 px where the number, expiry and CVC
+   share a row, from a 599 px box in Chromium and a 592 px box in Firefox, and 253 and 261 px in the narrower boxes
+   measured, from 328 px. The box is marked wide while it is 599 px or more, so in Firefox a box of 592-598 px holds 89 px
+   more than its form. A taller form, with a postal code field or error lines, grows the box. */
+.stripe:not(.stand-in) { min-height: 261px; }
+.stripe.wide:not(.stand-in) { min-height: 172px; }
+.stripe > iframe { display: block; width: 100%; height: 0; border: 0; }
+.stripe > iframe.covering { position: fixed; inset: 0; height: 100%; z-index: 40; }
+html:has(.stripe > iframe.covering) { overflow: hidden; }
 
 /* the stages as bars, the active one filling as its wait goes by; --done is the wait's share gone by, which the page sets each second */
 .stages { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; list-style: none; }

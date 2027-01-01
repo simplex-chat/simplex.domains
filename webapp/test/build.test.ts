@@ -3,20 +3,22 @@ import { readFileSync } from "node:fs"
 import { fileURLToPath } from "node:url"
 import { build, type Rollup } from "vite"
 import { describe, expect, it } from "vitest"
+import { MAINNET } from "../src/site.ts"
 
 const ROOT = fileURLToPath(new URL("..", import.meta.url))
+const CARD_CONFIG = fileURLToPath(new URL("../card/vite.config.ts", import.meta.url))
 const API_ORIGIN = "https://api.simplex.domains"
 const STAND_IN_LABEL = "Test card form: no Stripe key is set, so Pay simulates a payment."
 const STRIPE_NOTE = "The card form is provided by Stripe. Your card will be charged only when you press Pay."
 const BUILD_MS = 120_000
 
-// the JavaScript a build of the page ships, in the mode given
-async function shipped(mode: "development" | "production"): Promise<string> {
+// the JavaScript a build of the names page, or of the card page, ships, in the mode given
+async function shipped(mode: "development" | "production", configFile?: string): Promise<string> {
   const env = process.env.NODE_ENV
   // Vite takes NODE_ENV over the mode, and vitest's "test" would build development code
   process.env.NODE_ENV = mode
   try {
-    const outputs = await build({ root: ROOT, mode, logLevel: "silent", build: { write: false } }) as Rollup.RollupOutput | Rollup.RollupOutput[]
+    const outputs = await build({ ...configFile ? { configFile } : { root: ROOT }, mode, logLevel: "silent", build: { write: false } }) as Rollup.RollupOutput | Rollup.RollupOutput[]
     return [outputs].flat().flatMap((o) => o.output).map((file) => file.type === "chunk" ? file.code : "").join("\n")
   } finally {
     process.env.NODE_ENV = env
@@ -57,7 +59,7 @@ describe("the page's own policy", () => {
     const html = await pageOf(API_ORIGIN)
     const policy = policyIn(html)
     expect(policy, "a meta element first in the head").not.toBeNull()
-    expect(policy).toContain(`connect-src 'self' ${API_ORIGIN} https://api.stripe.com https://api.simplex.chat;`)
+    expect(policy).toContain(`connect-src 'self' ${API_ORIGIN} https://api.simplex.chat;`)
     const hashes = inlineHashes(html)
     expect(hashes.length, "the inline scripts").toBeGreaterThan(0)
     for (const hash of hashes) expect(policy).toContain(hash)
@@ -70,8 +72,14 @@ describe("the page's own policy", () => {
 
   it("asks the page's own origin in a build that names no API origin", async () => {
     const html = await pageOf(null)
-    expect(policyIn(html)).toContain("connect-src 'self' https://api.stripe.com https://api.simplex.chat;")
+    expect(policyIn(html)).toContain("connect-src 'self' https://api.simplex.chat;")
     expect(html).toContain('<link rel="preload" href="/api/config"')
+  }, BUILD_MS)
+
+  it("frames the card page's origin alone, and admits no Stripe host", async () => {
+    const policy = policyIn(await pageOf(null))!
+    expect(policy).toContain(`frame-src ${MAINNET.cardOrigin};`)
+    expect(policy).not.toContain("stripe")
   }, BUILD_MS)
 
   it("is the shell of each page with a path of its own, and of a path GitHub Pages does not have, a copy of index.html", async () => {
@@ -91,15 +99,25 @@ describe("the page's own policy", () => {
   }, BUILD_MS)
 })
 
-describe("the stand-in card form", () => {
-  it("is labelled as a test in a development build, which the dev server serves", async () => {
-    expect(await shipped("development")).toContain(STAND_IN_LABEL)
+describe("the card form", () => {
+  it("is the card page's, which loads Stripe.js with the held key; the names page frames it and never loads Stripe.js", async () => {
+    const names = await shipped("production")
+    expect(names, "the names page's card step").toContain(STRIPE_NOTE)
+    expect(names).toContain(MAINNET.cardOrigin)
+    expect(names).not.toContain("js.stripe.com")
+    const card = await shipped("production", CARD_CONFIG)
+    expect(card).toContain("https://js.stripe.com/")
+    expect(MAINNET.stripeKeys).not.toHaveLength(0)
+    for (const key of MAINNET.stripeKeys) expect(card).toContain(key)
   }, BUILD_MS)
 
-  it("never ships in a production build, which has the card page", async () => {
-    const code = await shipped("production")
-    expect(code, "the card page is in the build").toContain(STRIPE_NOTE)
-    expect(code).not.toContain(STAND_IN_LABEL)
-    expect(code).not.toContain("Pay simulates a payment")
+  it("has a stand-in labelled as a test, and takes a test key, only in the card page's development build, which its dev server serves", async () => {
+    expect(await shipped("development", CARD_CONFIG)).toContain(STAND_IN_LABEL)
+    for (const config of [undefined, CARD_CONFIG]) {
+      const code = await shipped("production", config)
+      expect(code).not.toContain(STAND_IN_LABEL)
+      expect(code).not.toContain("Pay simulates a payment")
+      expect(code).not.toContain("stripeTestKey")
+    }
   }, BUILD_MS)
 })

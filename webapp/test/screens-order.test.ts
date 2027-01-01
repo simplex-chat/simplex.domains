@@ -198,6 +198,10 @@ describe("reduce", () => {
     expect(failed.cardFailed).toBe(true)
     expect(screenOf(failed)).toBe("status:card-unconfirmed")
   })
+  it("card-failed during a confirm, as the card frame loads again, ends the confirm on the card-unconfirmed page", () => {
+    const lost = reduce(reduce(STATES["pay-card"], { type: "card-started" }), { type: "card-failed" })
+    expect([lost.busy, screenOf(lost)]).toEqual([null, "status:card-unconfirmed"])
+  })
   it("card-started marks the card's confirm at work; card-refused ends it with Stripe's words as the note", () => {
     const note: Note = { tone: "danger", icon: "alert", title: null, text: "Your card was declined." }
     const confirming = reduce(STATES["pay-card"], { type: "card-started" })
