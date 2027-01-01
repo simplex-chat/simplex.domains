@@ -70,31 +70,35 @@ const RUNNING = () => {
   return running.length ? running : null
 }
 
-// Whole-screen swaps, a purchase step's among them, an addition within a step and a change of theme, each animation and
-// transition they start recorded by its start event.
+const recordStarts = (page: Page, on = "*") => page.evaluate((on) => {
+  const started: string[] = (window as unknown as { __started: string[] }).__started = []
+  document.addEventListener("animationstart", (e) => { if ((e.target as Element).matches(on)) started.push(e.animationName) })
+  document.addEventListener("transitionrun", (e) => { if ((e.target as Element).matches(on)) started.push(e.propertyName) })
+}, on)
+
+const recordedStarts = (page: Page) => page.evaluate(() => (window as unknown as { __started: string[] }).__started)
+
+// Whole-screen swaps, a purchase step's among them, an addition within a step and a change of theme, each recorded by its start events and frame by frame.
 async function moveAround(page: Page): Promise<string[]> {
   await page.goto("/register")
   await expect(page.getByLabel("Name", { exact: true })).toBeVisible()
   await page.evaluate(() => document.fonts.ready)
-  await page.evaluate(() => {
-    const started: string[] = (window as unknown as { __started: string[] }).__started = []
-    document.addEventListener("animationstart", (e) => started.push(e.animationName))
-    document.addEventListener("transitionrun", (e) => started.push(e.propertyName))
-  })
+  await recordStarts(page)
+  await recordFrames(page, RUNNING)
   await page.locator("body > header").getByRole("link", { name: "Your names" }).click()
   await expect(page.getByRole("heading", { name: "Your names" })).toBeVisible()
   await page.evaluate(() => { location.hash = "#/register" })
-  // typed into the page, as a new document would lose the starts recorded so far
+  // typed into the page, as a new document would lose the starts and frames recorded so far
   await page.getByLabel("Name", { exact: true }).fill(uniqueLabel("still"))
   await page.getByLabel("Name", { exact: true }).press("Enter")
   await expect(page.locator(".answer .row")).toBeVisible()
   await page.getByRole("button", { name: "Register" }).click()
   await expect(onStep(page).getByRole("heading", { name: LINKS_HEADING })).toBeVisible()
   await page.locator(".top-links .theme-switch").click()
-  // the switch's transitions have started two frames on
+  // the switch's transitions have started two frames on, and are recorded until they end
   await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))))
   await settled(page)
-  return page.evaluate(() => (window as unknown as { __started: string[] }).__started)
+  return [...await recordedStarts(page), ...(await recordedFrames<string[]>(page)).flat()]
 }
 
 test("asking for less movement turns off every animation and transition the same changes run otherwise", async ({ page }) => {
@@ -149,12 +153,14 @@ test("a redraw that only changes the words of what is shown, as a rate limit's w
   await payButton(page).click()
   await expect(onStep(page).getByRole("heading", { name: "Too many attempts" })).toBeVisible()
   await settled(page)
+  await recordStarts(page)
   await recordFrames(page, RUNNING)
   // the wait's end draws the screen again, its notice saying the same thing in other words
   await expect(onStep(page).getByRole("button", { name: "Try again" })).toBeEnabled()
   await expect(onStep(page).locator(".notice")).toHaveText(/Please try again\.$/)
   await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))))
   expect((await recordedFrames<string[]>(page)).flat(), "animations run as the wait ends").not.toContain("arrive")
+  expect(await recordedStarts(page), "animations started as the wait ends").not.toContain("arrive")
 })
 
 // longer than an arrival, as a real preview takes
@@ -170,6 +176,7 @@ test("a link's profile takes its placeholder's place as it is, rather than arriv
   await onStep(page).getByRole("button", { name: "Register" }).click()
   await expect(onStep(page).getByRole("heading", { name: LINKS_HEADING })).toBeVisible()
   await settled(page)
+  await recordStarts(page, "body > main .link-field .entity:not(.skeleton)")
   // each frame's opacity of the profile drawn in the field, once it is there
   await recordFrames(page, () => {
     const card = document.querySelector("body > main .link-field .entity:not(.skeleton)")
@@ -184,6 +191,7 @@ test("a link's profile takes its placeholder's place as it is, rather than arriv
   const frames = await recordedFrames<string>(page)
   expect(frames.length, "frames with the profile").toBeGreaterThan(0)
   expect([...new Set(frames)], "the profile's opacity, frame by frame").toEqual(["1"])
+  expect(await recordedStarts(page), "animations the profile starts").not.toContain("arrive")
 })
 
 // each frame's theme tokens beside the colours of the controls drawn with them
