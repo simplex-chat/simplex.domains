@@ -337,7 +337,7 @@ coin link shows a tooltip on hover, tap or keyboard focus, and a disabled Pay or
   1. release the card page with the new key added;
   2. switch the service to the new account;
   3. once the old account's open card invoices have closed, release the card page without the old key.
-- The service creates each PaymentIntent with `payment_method_types: ["card"]`. The card page turns off Apple Pay, Google Pay and Link and mounts the form in the tabs layout, which for a card alone draws its fields at once, and the order's page keeps room for the card form alone. A form that fails to load, or has not loaded after 20 s, leads to the card-not-confirmed page.
+- The service creates each PaymentIntent with `allowed_payment_method_types: ["card"]`. The card page turns off Apple Pay, Google Pay and Link and mounts the form in the tabs layout, which for a card alone draws its fields at once, and the order's page keeps room for the card form alone. A form that fails to load, or has not loaded after 20 s, leads to the card-not-confirmed page.
 - `/manifest.webmanifest` as `application/manifest+json`. With the service worker it makes the site installable as an app; its icons in `img/` are rendered from the SimpleX symbol by `node dev/app-icons.mjs ../img/simplex-symbol-light.svg ../img`.
 
 ## Not decided or not built
