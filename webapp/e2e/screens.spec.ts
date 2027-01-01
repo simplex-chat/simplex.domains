@@ -6,7 +6,7 @@ import { fromBase64url } from "../src/crypto/code.ts"
 import { checksumAddress, hex } from "../src/crypto/wallet.ts"
 import { newOwnerCode, walletOf } from "../src/flow.ts"
 import {
-  addNameCode, agreeToTerms, answersReserved, CHAIN, channelLink, CHECKOUT_KEY, checkoutOwnerCode, codeField, COMMUNITY_HEADING, contactLink, contractsOwnerLists, control, fillLinks,
+  addNameCode, agreeToTerms, answersReserved, cacheableFonts, CHAIN, channelLink, CHECKOUT_KEY, checkoutOwnerCode, codeField, COMMUNITY_HEADING, contactLink, contractsOwnerLists, control, fillLinks,
   commandOf, FLAT_BACKGROUND, fixedState, fontsLoaded, keepOrder, type KeptOrder, LINKS_HEADING, MOCK, mockRegistration, NAMES, newClient, okPreview, onCommand, onStep, ownerSetsResolver, ownerSetsText, payButton, plainRead, previewsShown, registeredAnswer, registeredPhase,
   REGISTRATION_MS, registrationOf, registrationView,
   linksToReview, search, searchName, seedPageRandom, selectedToReview, startOrder, takenOrder, test, toFullReview, toLinksSkipped, toReview, useCode, waitRegistered, withMethods, withStripeKey,
@@ -38,6 +38,7 @@ function screen(slot: number, id: string, reach: (r: Reach) => Promise<Page | vo
   test(id, async ({ page, request, browser, baseURL }) => {
     if (timeout) test.setTimeout(timeout)
     const now = START_S + slot * STEP_S
+    await cacheableFonts(page.context())
     await fixedState(page, request, id, now)
     if (before) await page.setViewportSize(SIZES.find(([size]) => size === before)![1])
     const shown = await reach({ page, request, browser, baseURL: baseURL!, id, now }) ?? page
@@ -75,6 +76,7 @@ test.afterEach(async ({ page, request }) => {
 async function elsewhere({ browser, id, now }: Reach, url: string): Promise<Page> {
   const context = await browser.newContext()
   opened.push(context)
+  await cacheableFonts(context)
   await context.clock.install({ time: now * 1000 })
   await context.addInitScript(seedPageRandom, `${id} elsewhere`)
   const page = await context.newPage()
@@ -89,6 +91,7 @@ async function cameraPage({ baseURL, id, now }: Reach, grant: boolean): Promise<
     baseURL, viewport: SIZES[1][1], hasTouch: true, reducedMotion: "reduce", timezoneId: "UTC", locale: "en-US", extraHTTPHeaders: newClient(),
   })
   opened.push(context)
+  await cacheableFonts(context)
   if (grant) await context.grantPermissions(["camera"])
   await context.clock.install({ time: now * 1000 })
   await context.addInitScript(seedPageRandom, `${id} camera`)
@@ -98,6 +101,7 @@ async function cameraPage({ baseURL, id, now }: Reach, grant: boolean): Promise<
 async function touchPage({ browser, baseURL, id, now }: Reach): Promise<Page> {
   const context = await browser.newContext({ baseURL, viewport: SIZES[1][1], hasTouch: true, reducedMotion: "reduce", timezoneId: "UTC", locale: "en-US" })
   opened.push(context)
+  await cacheableFonts(context)
   await context.clock.install({ time: now * 1000 })
   await context.addInitScript(seedPageRandom, `${id} touch`)
   return context.newPage()

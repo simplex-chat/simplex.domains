@@ -70,26 +70,31 @@ const RUNNING = () => {
   return running.length ? running : null
 }
 
-// Whole-screen swaps, a purchase step's among them, an addition within a step and a change of theme, each recorded frame by frame.
+// Whole-screen swaps, a purchase step's among them, an addition within a step and a change of theme, each animation and
+// transition they start recorded by its start event.
 async function moveAround(page: Page): Promise<string[]> {
   await page.goto("/register")
   await expect(page.getByLabel("Name", { exact: true })).toBeVisible()
   await page.evaluate(() => document.fonts.ready)
-  await recordFrames(page, RUNNING)
+  await page.evaluate(() => {
+    const started: string[] = (window as unknown as { __started: string[] }).__started = []
+    document.addEventListener("animationstart", (e) => started.push(e.animationName))
+    document.addEventListener("transitionrun", (e) => started.push(e.propertyName))
+  })
   await page.locator("body > header").getByRole("link", { name: "Your names" }).click()
   await expect(page.getByRole("heading", { name: "Your names" })).toBeVisible()
   await page.evaluate(() => { location.hash = "#/register" })
-  // typed into the page, as a new document would lose the frames recorded so far
+  // typed into the page, as a new document would lose the starts recorded so far
   await page.getByLabel("Name", { exact: true }).fill(uniqueLabel("still"))
   await page.getByLabel("Name", { exact: true }).press("Enter")
   await expect(page.locator(".answer .row")).toBeVisible()
   await page.getByRole("button", { name: "Register" }).click()
   await expect(onStep(page).getByRole("heading", { name: LINKS_HEADING })).toBeVisible()
   await page.locator(".top-links .theme-switch").click()
-  // the switch's transitions have started two frames on, and are recorded until they end
+  // the switch's transitions have started two frames on
   await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))))
   await settled(page)
-  return (await recordedFrames<string[]>(page)).flat()
+  return page.evaluate(() => (window as unknown as { __started: string[] }).__started)
 }
 
 test("asking for less movement turns off every animation and transition the same changes run otherwise", async ({ page }) => {

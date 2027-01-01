@@ -234,6 +234,11 @@ export async function shot(page: Page, name: string): Promise<void> {
 
 export const FLAT_BACKGROUND = fileURLToPath(new URL("screens.css", import.meta.url))
 
+export const cacheableFonts = (context: BrowserContext) => context.route("**/fonts/**", async (route) => {
+  const response = await route.fetch()
+  await route.fulfill({ response, headers: { ...response.headers(), "cache-control": "max-age=31536000, immutable" } })
+})
+
 export function seedPageRandom(seed: string): void {
   let state = [...seed].reduce((h, c) => Math.imul(h ^ c.charCodeAt(0), 16777619) >>> 0, 2166136261) || 1
   const next = () => {
