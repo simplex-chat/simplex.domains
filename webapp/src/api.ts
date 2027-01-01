@@ -303,7 +303,7 @@ export interface RevealBody {
 }
 export type SentOrder = OrderRequest & { reveal: RevealBody }
 
-interface OrderFields { labelHash: string; length: number; duration: number; commitment: string; sealed: string; terms: AgreedTerms }
+export interface OrderFields { labelHash: string; length: number; duration: number; commitment: string; sealed: string; terms: AgreedTerms }
 
 const agreedTerms = (terms: string): AgreedTerms => ({ communityName: terms.startsWith(COMMUNITY_TERMS), termsHash: signedHash(terms)! })
 export const orderFields = (o: Omit<SentOrder, "owner" | "reveal">): OrderFields =>
@@ -554,10 +554,13 @@ const signingTerms = (sent: Promise<unknown>, chainId: number) => sent.catch((e:
 
 export type Ordered = { type: "invoice"; invoice: InvoiceView } | { type: "waiting"; registrationId: string }
 
-export const createOrder = (signer: Signer, order: SentOrder, method: Method, price: number, chainId: number) =>
-  checked<Record<string, unknown>>(signingTerms(names(signer, { type: "order", order: orderFields(order), method, price, reveal: order.reveal }), chainId),
-    (a) => isInvoice(a) || (isText(a.registrationId) && Object.keys(a).length === 1))
+const ordered = (sent: Promise<unknown>) =>
+  checked<Record<string, unknown>>(sent, (a) => isInvoice(a) || (isText(a.registrationId) && Object.keys(a).length === 1))
     .then((a): Ordered => isInvoice(a) ? { type: "invoice", invoice: clampDue(a as unknown as InvoiceView) } : { type: "waiting", registrationId: a.registrationId as string })
+export const createOrder = (signer: Signer, order: SentOrder, method: Method, price: number, chainId: number) =>
+  ordered(signingTerms(names(signer, { type: "order", order: orderFields(order), method, price, reveal: order.reveal }), chainId))
+export const createSignedOrder = (signer: Signer, order: OrderFields, reveal: RevealBody, method: Method, price: number) =>
+  ordered(names(signer, { type: "order", order, method, price, reveal }))
 export const registerWithCode = (signer: Signer, order: SentOrder, code: string, chainId: number) =>
   checked<{ registrationId: string }>(signingTerms(names(signer, { type: "codeOrder", order: orderFields(order), code, reveal: order.reveal }), chainId), (a) => isText(a.registrationId))
 
