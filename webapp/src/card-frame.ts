@@ -74,6 +74,6 @@ export function mountCardFrame(clientSecret: string, target: HTMLElement, theme:
     })
     unwatch = theme.watch((dark) => post({ type: "theme", dark }))
     target.append(frame)
-    requestAnimationFrame(() => target.classList.toggle("wide", target.clientWidth >= WIDE_COLUMN_PX))
+    queueMicrotask(() => target.classList.toggle("wide", target.clientWidth >= WIDE_COLUMN_PX))
   })
 }
