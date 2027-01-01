@@ -115,27 +115,33 @@ test("a load of the card frame while a payment is confirmed, as a redirect away,
   expect(await rootOverflow(page)).not.toBe("hidden")
 })
 
-test("the card box holds room for Stripe's form by its own width at the mount, 255 px up to 599 px and 169 px from 600 px, in a page 17 px narrower than its window, as with a classic scrollbar, and none for the dev stand-in", async ({ page }) => {
-  await page.addInitScript(() => { if (window === window.top) document.documentElement.style.paddingRight = "17px" })
+test("the card box holds room for Stripe's form by its own width at the mount, 261 px up to 598 px and 172 px from 599 px, in a page 17 px narrower than its window, as with a classic scrollbar, and none for the dev stand-in", async ({ page }) => {
+  await page.addInitScript(() => {
+    if (window !== window.top) return
+    const padded = new CSSStyleSheet()
+    padded.replaceSync("html { padding-right: 17px }")
+    document.adoptedStyleSheets = [padded]
+  })
   const box = page.locator("body > main .stripe")
   const room = () => box.evaluate((b) => parseFloat(getComputedStyle(b).minHeight) || 0)
   await startOrder(page, uniqueLabel("room"), { method: "card" })
   await expect(cardFrame(page).locator(".stand-in")).toBeVisible()
   await page.setViewportSize({ width: 500, height: 844 })
   const gutter = 500 - await box.evaluate((b) => b.clientWidth)
+  expect(gutter, "the page's 17 px padding and the step's 32 px").toBe(49)
   const mountedIn = async (width: number, form: Locator) => {
     await page.setViewportSize({ width: width + gutter, height: 844 })
     await page.reload()
     await expect(form).toBeVisible()
     expect(await box.evaluate((b) => b.clientWidth), "the box's width").toBe(width)
   }
-  for (const width of [599, 600]) {
+  for (const width of [598, 599]) {
     await mountedIn(width, cardFrame(page).locator(".stand-in"))
     await expect.poll(room, `the stand-in's box of ${width} px`).toBe(0)
   }
   await withStripeKey(page)
   await page.route("https://js.stripe.com/**", (route) => route.fulfill({ contentType: "text/javascript", body: CONFIRM_WAITS }))
-  for (const [width, px] of [[599, 255], [600, 169]]) {
+  for (const [width, px] of [[598, 261], [599, 172]]) {
     await mountedIn(width, cardFrame(page).locator(".stub-form"))
     await expect.poll(room, `Stripe's form's box of ${width} px`).toBe(px)
   }

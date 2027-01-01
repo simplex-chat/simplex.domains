@@ -179,10 +179,10 @@ test("a taken order's step fits both windows, its heading, main button and link 
   oneFrame(frames)
 })
 
-// Stripe's card form as Stripe.js dahlia draws it in the tabs layout, its least and greatest height in Chromium and
-// Firefox: 167-169 px on a 600 px column, and 253-255 px on the narrower columns measured, from 311 px.
-const STRIPE_FORM_PX = { wide: [167, 169], narrow: [253, 255] } as const
-const STRIPE_WIDE_COLUMN = 600
+// Stripe's card form as Stripe.js dahlia draws it in the tabs layout in Manrope, its least and greatest height in Chromium
+// and Firefox: 167-172 px on a column of 599 px or more, and 253-261 px on the narrower columns measured, from 328 px.
+const STRIPE_FORM_PX = { wide: [167, 172], narrow: [253, 261] } as const
+const STRIPE_WIDE_COLUMN = 599
 // forms taller than the room held for Stripe's, as with a country's postcode field or a longer locale
 const TALL_FORM_PX = [450, 600]
 // the forms each window loads: Stripe's least and greatest, then the tall ones

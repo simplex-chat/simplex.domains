@@ -3,7 +3,7 @@ import { SITE } from "./site.ts"
 import { CONFIRM_FAILED, type ConfirmOutcome, type FromCard, type MountedCard, type Theme, type ToCard } from "./stripe.ts"
 
 export const CARD_FRAME_TIMEOUT_MS = 25_000
-const WIDE_COLUMN_PX = 600
+const WIDE_COLUMN_PX = 599
 
 const isFromCard = (m: unknown): m is FromCard => typeof m === "object" && m !== null && "type" in m && (
   (m.type === "mounted" && (!("standIn" in m) || m.standIn === true)) || m.type === "paid" || m.type === "invalid" || m.type === "failed"
@@ -20,14 +20,18 @@ export function mountCardFrame(clientSecret: string, target: HTMLElement, theme:
   let unwatch: () => void = () => undefined
   let formPx = 0
   let loads = 0
+  const markWide = () => target.classList.toggle("wide", target.clientWidth >= WIDE_COLUMN_PX)
+  const widths = new ResizeObserver(markWide)
   const cover = (on: boolean) => {
     target.style.minHeight = on ? `${target.offsetHeight}px` : ""
+    document.documentElement.style.paddingRight = on ? `${innerWidth - document.documentElement.clientWidth}px` : ""
     frame.classList.toggle("covering", on)
     frame.style.height = on ? "" : `${formPx}px`
   }
   const stop = () => {
     removeEventListener("message", onMessage)
     unwatch()
+    widths.disconnect()
     answer?.({ type: "failed" })
     frame.remove()
   }
@@ -74,6 +78,7 @@ export function mountCardFrame(clientSecret: string, target: HTMLElement, theme:
     })
     unwatch = theme.watch((dark) => post({ type: "theme", dark }))
     target.append(frame)
-    queueMicrotask(() => target.classList.toggle("wide", target.clientWidth >= WIDE_COLUMN_PX))
+    queueMicrotask(markWide)
+    widths.observe(target)
   })
 }
