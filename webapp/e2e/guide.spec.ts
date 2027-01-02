@@ -1,7 +1,7 @@
 import { expect, type Page, type Route } from "@playwright/test"
 import { mkdirSync, readFileSync } from "node:fs"
 import {
-  channelLink, checkoutOwnerCode, codeField, contactLink, contractsOwnerPrices, control, FLAT_BACKGROUND, fixedState, fontsLoaded, LINKS_HEADING, linksToReview, okPreview, onStep, oraclePrices,
+  cacheableFonts, channelLink, checkoutOwnerCode, codeField, contactLink, contractsOwnerPrices, control, FLAT_BACKGROUND, fixedState, fontsLoaded, LINKS_HEADING, linksToReview, okPreview, onStep, oraclePrices,
   payButton, previewsShown, REGISTRATION_MS, SCREENSHOTS, search, seedPageRandom, test, waitRegistered,
 } from "./helpers.ts"
 
@@ -52,6 +52,7 @@ test("the user guide's screens, with the guide's buttons, at the size of an iPho
   mkdirSync(GUIDE_SCREENS, { recursive: true })
   const prices = await oraclePrices()
   await page.setViewportSize(IPHONE_PAGE)
+  await cacheableFonts(page.context())
   await fixedState(page, request, "guide", NOW)
   await contractsOwnerPrices(PRODUCTION_PRICES)
   await page.route("**/api/link/preview", (route) => route.fulfill({ json: PREVIEWS[kindOf(route.request().postDataJSON().link)] }))
@@ -134,6 +135,7 @@ test("the user guide's screens, with the guide's buttons, at the size of an iPho
     await capture(page, "your-names")
 
     const other = await browser.newContext({ viewport: IPHONE_PAGE })
+    await cacheableFonts(other)
     await other.clock.install({ time: NOW * 1000 })
     await other.addInitScript(seedPageRandom, "guide elsewhere")
     const elsewhere = await other.newPage()
